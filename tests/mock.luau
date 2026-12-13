@@ -810,6 +810,15 @@ M.imSpiel = function(inst)
 end
 
 local tagSignale = {} -- [tag] = { hinzu, weg }
+local tagIndex = {} -- [tag] = { [instanz] = true }
+local function tagMerken(inst, tag)
+	local t = tagIndex[tag]
+	if not t then
+		t = {}
+		tagIndex[tag] = t
+	end
+	t[inst] = true
+end
 local function tagSignal(tag)
 	local t = tagSignale[tag]
 	if not t then
@@ -942,6 +951,9 @@ local function kopieren(inst, eltern)
 	zn.gesetzt = table.clone(z.gesetzt)
 	zn.attribute = table.clone(z.attribute)
 	zn.tags = table.clone(z.tags)
+	for tag in zn.tags do
+		tagMerken(neu, tag)
+	end
 	if z.extra then
 		zn.extra = table.clone(z.extra)
 	end
@@ -1963,6 +1975,7 @@ impl.CollectionService = {
 			return
 		end
 		z.tags[tag] = true
+		tagMerken(inst, tag)
 		if imSpiel(inst) then
 			tagSignal(tag).hinzu:Fire(inst)
 		end
@@ -1973,6 +1986,9 @@ impl.CollectionService = {
 			return
 		end
 		z.tags[tag] = nil
+		if tagIndex[tag] then
+			tagIndex[tag][inst] = nil
+		end
 		if imSpiel(inst) then
 			tagSignal(tag).weg:Fire(inst)
 		end
@@ -1985,11 +2001,15 @@ impl.CollectionService = {
 	end,
 	GetTagged = function(self, tag)
 		local l = {}
-		for _, d in nachfahren(DataModel, {}) do
-			if S[d].tags[tag] then
+		for d in tagIndex[tag] or {} do
+			local z = S[d]
+			if z and not z.zerstoert and imSpiel(d) then
 				table.insert(l, d)
 			end
 		end
+		table.sort(l, function(a, b)
+			return S[a].nr < S[b].nr
+		end)
 		return l
 	end,
 	GetInstanceAddedSignal = function(self, tag)
@@ -2384,16 +2404,15 @@ impl.Seat = {
 	Sit = function(self, humanoid)
 		S[self].props.Occupant = humanoid
 		S[humanoid].extra = S[humanoid].extra or {}
+		S[humanoid].extra.sitz = self
 		eigenschaftGesetzt(self, S[self], "Occupant", humanoid)
 	end,
 }
 impl.VehicleSeat = impl.Seat
 eigenschaftGet.Humanoid.SeatPart = function(self, z)
-	for _, d in nachfahren(DataModel.Workspace, {}) do
-		local zd = S[d]
-		if (zd.Klasse == "Seat" or zd.Klasse == "VehicleSeat") and zd.props.Occupant == self then
-			return d
-		end
+	local sitz = z.extra and z.extra.sitz
+	if sitz and S[sitz] and not S[sitz].zerstoert and S[sitz].props.Occupant == self then
+		return sitz
 	end
 	return nil
 end
@@ -2402,14 +2421,14 @@ eigenschaftGet.Humanoid.Sit = function(self, z)
 end
 eigenschaftSet.Humanoid = {
 	Sit = function(self, z, v)
-		if not v then
-			for _, d in nachfahren(DataModel.Workspace, {}) do
-				local zd = S[d]
-				if (zd.Klasse == "Seat" or zd.Klasse == "VehicleSeat") and zd.props.Occupant == self then
-					zd.props.Occupant = nil
-					eigenschaftGesetzt(d, zd, "Occupant", nil)
-				end
+		local d = not v and z.extra and z.extra.sitz
+		if d and S[d] then
+			local zd = S[d]
+			if zd.props.Occupant == self then
+				zd.props.Occupant = nil
+				eigenschaftGesetzt(d, zd, "Occupant", nil)
 			end
+			z.extra.sitz = nil
 		end
 	end,
 	Jump = function(self, z, v)
@@ -2858,6 +2877,7 @@ function M.weltNeu()
 	plan = {}
 	frameSignale = {}
 	tagSignale = {}
+	tagIndex = {}
 	aktionen = {}
 	voxel = {}
 	bloecke = {}
