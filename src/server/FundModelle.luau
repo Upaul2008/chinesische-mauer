@@ -58,9 +58,15 @@ function FundModelle.erstellen(fundId, position, eltern)
 	bauplan(modell)
 	modell.PrimaryPart = modell:FindFirstChildWhichIsA("BasePart")
 
-	-- Glitzern, damit man den Fund in der Grube sieht
-	local glitzer = Instance.new("Sparkles")
-	glitzer.SparkleColor = Color3.fromRGB(255, 230, 120)
+	-- Leichtes Glitzern, damit man den Fund in der Grube sieht (nur ein paar kleine Funken)
+	local glitzer = Instance.new("ParticleEmitter")
+	glitzer.Color = ColorSequence.new(Color3.fromRGB(255, 230, 120))
+	glitzer.LightEmission = 1
+	glitzer.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 0) })
+	glitzer.Lifetime = NumberRange.new(0.6, 1)
+	glitzer.Rate = 3 -- Funken pro Sekunde
+	glitzer.Speed = NumberRange.new(0.5, 1.5)
+	glitzer.SpreadAngle = Vector2.new(180, 180)
 	glitzer.Parent = modell.PrimaryPart
 
 	-- Anklicken zum Aufheben

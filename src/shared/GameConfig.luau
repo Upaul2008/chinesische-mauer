@@ -102,7 +102,8 @@ GameConfig.Abbau = {
 -- Materialien = aus diesen Terrain-Materialien besteht die Steinart in der Grube.
 --   Achtung: Terrain kennt nur bestimmte Materialien (z. B. Rock, Slate, Basalt, Sandstone,
 --   Limestone, Salt). Granite und Marble gibt es nur für Parts, nicht für Terrain!
---   Darum sind Granit und Marmor hier Sandstone und Limestone, nur umgefärbt.
+--   Darum bekommen Granit, Marmor und Jade ähnlich aussehende Terrain-Materialien, umgefärbt.
+--   Jedes Terrain-Material darf nur zu EINER Steinart gehören (die Farbe gilt überall).
 -- Farbe = so sieht die Steinart aus (auch in der Anzeige oben rechts).
 GameConfig.Steinarten = {
 	{
@@ -112,8 +113,11 @@ GameConfig.Steinarten = {
 		Farbe = Color3.fromRGB(150, 145, 135),
 		Materialien = { Enum.Material.Rock, Enum.Material.Slate, Enum.Material.Basalt },
 	},
-	{ Id = "Granit", Name = "Granit", Wert = 3, Farbe = Color3.fromRGB(175, 105, 95), Materialien = { Enum.Material.Sandstone } },
+	{ Id = "Sandstein", Name = "Sandstein", Wert = 2, Farbe = Color3.fromRGB(215, 185, 130), Materialien = { Enum.Material.Sandstone } },
+	{ Id = "Granit", Name = "Granit", Wert = 4, Farbe = Color3.fromRGB(175, 105, 95), Materialien = { Enum.Material.Concrete } },
 	{ Id = "Marmor", Name = "Marmor", Wert = 8, Farbe = Color3.fromRGB(235, 235, 228), Materialien = { Enum.Material.Limestone } },
+	{ Id = "Jade", Name = "Jade", Wert = 15, Farbe = Color3.fromRGB(80, 170, 110), Materialien = { Enum.Material.Glacier } },
+	{ Id = "Lavastein", Name = "Lavastein", Wert = 30, Farbe = Color3.fromRGB(70, 40, 35), Materialien = { Enum.Material.CrackedLava } },
 }
 
 -- Steinart über ihre Id finden, z. B. GameConfig.steinart("Granit").Wert
@@ -152,9 +156,13 @@ GameConfig.Grube = {
 	-- FundChance = Chance auf einen Fund pro abgebautem Stein in dieser Lage.
 	Lagen = {
 		{ Material = Enum.Material.Rock, Seltene = {}, FundChance = 0.02 },
-		{ Material = Enum.Material.Slate, Seltene = { Granit = 0.15 }, FundChance = 0.03 },
-		{ Material = Enum.Material.Basalt, Seltene = { Granit = 0.2, Marmor = 0.06 }, FundChance = 0.05 },
-		{ Material = Enum.Material.Basalt, Seltene = { Granit = 0.2, Marmor = 0.15 }, FundChance = 0.07 },
+		{ Material = Enum.Material.Rock, Seltene = { Sandstein = 0.15 }, FundChance = 0.025 },
+		{ Material = Enum.Material.Slate, Seltene = { Sandstein = 0.2, Granit = 0.08 }, FundChance = 0.03 },
+		{ Material = Enum.Material.Slate, Seltene = { Sandstein = 0.1, Granit = 0.2, Marmor = 0.04 }, FundChance = 0.04 },
+		{ Material = Enum.Material.Basalt, Seltene = { Granit = 0.2, Marmor = 0.12 }, FundChance = 0.05 },
+		{ Material = Enum.Material.Basalt, Seltene = { Granit = 0.1, Marmor = 0.2, Jade = 0.05 }, FundChance = 0.06 },
+		{ Material = Enum.Material.Basalt, Seltene = { Marmor = 0.15, Jade = 0.12, Lavastein = 0.04 }, FundChance = 0.07 },
+		{ Material = Enum.Material.Basalt, Seltene = { Jade = 0.15, Lavastein = 0.1 }, FundChance = 0.08 },
 	},
 }
 

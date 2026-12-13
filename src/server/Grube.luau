@@ -124,6 +124,10 @@ function Grube.bauen(eltern)
 			materialien[x][y] = {}
 			local lage = g.Lagen[anzahlY - y + 1] -- y = 1 ist ganz unten, Lage 1 ganz oben
 			for z = 1, anzahlZ do
+				-- In der Ecke (1, 1) bleibt ein Schacht frei, darin steht die Leiter
+				if x == 1 and z == 1 then
+					continue
+				end
 				local material = materialAuswuerfeln(lage)
 				materialien[x][y][z] = material
 				workspace.Terrain:FillBlock(CFrame.new(Grube.voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), material)
@@ -131,6 +135,18 @@ function Grube.bauen(eltern)
 		end
 	end
 	Grube.original = materialien
+
+	-- Leiter im freien Schacht in der Ecke: Damit kommt man aus der tiefen Grube wieder raus.
+	-- (Ein TrussPart ist in Roblox automatisch kletterbar.)
+	local schacht = Grube.voxelMitte(1, 1, 1)
+	local leiter = Instance.new("TrussPart")
+	leiter.Name = "Leiter"
+	leiter.Size = Vector3.new(2, tiefe + 2, 2)
+	leiter.Position = Vector3.new(schacht.X - 1, -tiefe + (tiefe + 2) / 2, schacht.Z - 1) -- an der Wand, ragt oben etwas raus
+	leiter.Anchored = true
+	leiter.Color = Color3.fromRGB(120, 80, 45)
+	leiter.Material = Enum.Material.Wood
+	leiter.Parent = ordner
 
 	-- Kontrolle im Ausgabe-Fenster: Ist die Grube wirklich gefüllt?
 	local _, fuellung = workspace.Terrain:ReadVoxels(Grube.bereich(), VOXEL)
@@ -144,7 +160,7 @@ function Grube.bauen(eltern)
 			end
 		end
 	end
-	print("[Server] Grube gefüllt: " .. volle .. " von " .. anzahlX * anzahlY * anzahlZ .. " Stein-Würfeln")
+	print("[Server] Grube gefüllt: " .. volle .. " von " .. anzahlX * anzahlY * anzahlZ - anzahlY .. " Stein-Würfeln")
 
 	-- Schild über der Grube
 	BauHelfer.neuesSchild("Grube", mitte + Vector3.new(0, 12, 0), ordner)
