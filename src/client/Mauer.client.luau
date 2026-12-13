@@ -19,6 +19,7 @@ local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local MeilensteinConfig = require(ReplicatedStorage.Shared.MeilensteinConfig)
 
 local spieler = Players.LocalPlayer
 
@@ -185,6 +186,11 @@ RunService.Heartbeat:Connect(function()
 		text ..= "  ·  Rebirth bereit!"
 	else
 		text ..= "  ·  Rebirth ab " .. ziel .. " Abschnitten"
+	end
+	-- Das nächste besondere Ziel an der Mauer (Tor, Dorf, ...), siehe MeilensteinConfig
+	local meilenstein = MeilensteinConfig.naechsterNach(fertig)
+	if meilenstein then
+		text ..= "  ·  Ziel: " .. meilenstein.Name .. " (Abschnitt " .. meilenstein.Abschnitt .. ")"
 	end
 
 	-- Weit weg vom Bauende? Dann zeigen, wie weit
