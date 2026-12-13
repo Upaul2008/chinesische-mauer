@@ -539,10 +539,17 @@ game:GetService("RunService").Heartbeat:Connect(function()
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
 	local nah = false
 	if wurzel and TouchSteuerung.istTouch() then
+		-- In der Nähe irgendeines Steinbruchs (alle Gruben, siehe GameConfig.Steinbrueche)
 		local p = wurzel.Position
-		nah = math.abs(p.X - grubenMitte.X) <= GameConfig.Grube.Breite / 2 + 30
-			and math.abs(p.Z - grubenMitte.Z) <= GameConfig.Grube.Laenge / 2 + 30
-			and p.Y <= 40
+		for _, bruch in GameConfig.Steinbrueche do
+			if math.abs(p.X - bruch.Position.X) <= bruch.Breite / 2 + 30
+				and math.abs(p.Z - bruch.Position.Z) <= bruch.Laenge / 2 + 30
+				and p.Y <= 40
+			then
+				nah = true
+				break
+			end
+		end
 	end
 	if nah then
 		fadenkreuzSetzen()

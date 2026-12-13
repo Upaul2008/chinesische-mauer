@@ -13,7 +13,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
-local Fortschritt = require(script.Parent.Fortschritt)
 
 local FahrzeugBesitz = {}
 

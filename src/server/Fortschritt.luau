@@ -71,7 +71,6 @@ local function neueDaten()
 			Gelernt = {}, -- [FaehigkeitId] = true
 		},
 		Upgrades = {}, -- [UpgradeId] = Stufe
-		Rebirths = 0, -- so oft hat der Spieler schon neu angefangen (bleibt immer)
 		Steinbrueche = {}, -- [SteinbruchId] = true: freigeschaltete Steinbrüche (bleiben bei Rebirth)
 		Rebirths = 0, -- so oft hat der Spieler seit dem letzten Prestige neu angefangen
 		Prestige = {
