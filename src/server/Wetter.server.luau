@@ -70,7 +70,7 @@ task.spawn(function()
 end)
 
 ----------------------------------------------------------------------
--- Test in Roblox Studio: K = Uhr 3 Stunden vor, L = nächstes Wetter
+-- Test in Roblox Studio: U = Uhr 3 Stunden vor, O = nächstes Wetter
 ----------------------------------------------------------------------
 
 local remotesOrdner = ReplicatedStorage:FindFirstChild("Remotes")

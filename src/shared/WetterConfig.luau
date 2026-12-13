@@ -6,7 +6,7 @@
 --   src/client/TagNacht.client.luau     (Licht, Himmel, Regen, Uhr-Anzeige, Lichter an/aus)
 --   src/server/Abbau.server.luau + src/client/Abbau.client.luau (Regen macht den Abbau etwas langsamer)
 --
--- Zum Ausprobieren in Roblox Studio: Taste K = 3 Stunden vorspulen, Taste L = nächstes Wetter.
+-- Zum Ausprobieren in Roblox Studio: Taste U = 3 Stunden vorspulen, Taste O = nächstes Wetter.
 
 local WetterConfig = {}
 

@@ -9,7 +9,7 @@
 -- Welches Wetter gerade ist und wann der Tag begonnen hat, sagt der Server (src/server/Wetter.server.luau)
 -- über Attribute an workspace. Einstellungen: src/shared/WetterConfig.luau
 --
--- Nur in Roblox Studio: K = Uhr 3 Stunden vor, L = nächstes Wetter
+-- Nur in Roblox Studio: U = Uhr 3 Stunden vor, O = nächstes Wetter
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -473,9 +473,9 @@ if RunService:IsStudio() then
 		if verarbeitet then
 			return
 		end
-		if eingabe.KeyCode == Enum.KeyCode.K then
+		if eingabe.KeyCode == Enum.KeyCode.U then
 			testEvent:FireServer("Uhr")
-		elseif eingabe.KeyCode == Enum.KeyCode.L then
+		elseif eingabe.KeyCode == Enum.KeyCode.O then
 			testEvent:FireServer("Wetter")
 		end
 	end)
