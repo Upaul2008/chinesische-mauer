@@ -98,7 +98,12 @@ local function fortsetzen(co, ...)
 	if abgebrochen[co] or coroutine.status(co) ~= "suspended" then
 		return
 	end
+	local t0 = os.clock()
 	local ok, err = coroutine.resume(co, ...)
+	if M.profil then
+		local n = (kontext[co] or M.standardKontext).name
+		M.profil[n] = (M.profil[n] or 0) + os.clock() - t0
+	end
 	if not ok then
 		local ktx = kontext[co] or M.standardKontext
 		fehlerMelden(ktx.name, tostring(err) .. "\n" .. debug.traceback(co))
@@ -351,6 +356,7 @@ local OverlapParams = { new = paramsNeu("OverlapParams") }
 -- Instanzen
 ----------------------------------------------------------------------
 local S = {} -- [instanz] = innerer Zustand
+local teileGeneration = 0 -- zählt jede Änderung am Baum (für den Teile-Cache)
 local InstMT = {}
 local impl = {} -- [Klasse][Methode] = function(self, ...)
 local eigenschaftGet = {} -- [Klasse][Eigenschaft] = function(self, zustand) -> Wert
@@ -825,6 +831,7 @@ elternSetzen = function(inst, neu)
 		error("Attempt to set " .. vollerName(inst) .. " as its own parent", 3)
 	end
 	local alt = z.Parent
+	teileGeneration += 1
 	local warImSpiel = imSpiel(inst)
 	local alle = nachfahren(inst, { inst })
 	if alt then
@@ -1569,7 +1576,7 @@ local function gefiltert(params)
 		end
 	end
 	local liste = params.FilterDescendantsInstances or {}
-	local include = params.FilterType == Enum.RaycastFilterType.Include or params.FilterType == Enum.RaycastFilterType.Whitelist
+	local include = params.FilterType == Enum.RaycastFilterType.Include
 	return function(teil)
 		local drin = false
 		for _, f in liste do
@@ -1587,14 +1594,14 @@ end
 
 local alleTeileCache, alleTeileZeit = nil, -1
 local function alleTeile()
-	if alleTeileZeit ~= jetzt then
+	if alleTeileZeit ~= teileGeneration then
 		alleTeileCache = {}
 		for _, d in nachfahren(DataModel.Workspace, {}) do
 			if istA(S[d].Klasse, "BasePart") and S[d].Klasse ~= "Terrain" then
 				table.insert(alleTeileCache, d)
 			end
 		end
-		alleTeileZeit = jetzt
+		alleTeileZeit = teileGeneration
 	end
 	return alleTeileCache
 end
@@ -1639,15 +1646,71 @@ local function strahlTeil(start, richtung, teil)
 	return tmin, nv
 end
 
+-- Raster über alle Teile, damit ein Strahl nicht alle 20 000 Teile prüfen muss.
+-- Wird neu gebaut, wenn Teile dazukommen/wegfallen, sonst höchstens jede Sekunde.
+local ZELLE = 32
+local raster, rasterGen, rasterZeit = nil, -1, -1
+local function rasterBauen()
+	raster = {}
+	for _, t in alleTeile() do
+		local p, h = teilAABB(t)
+		local ax, az = math.floor((p.X - h.X) / ZELLE), math.floor((p.Z - h.Z) / ZELLE)
+		local bx, bz = math.floor((p.X + h.X) / ZELLE), math.floor((p.Z + h.Z) / ZELLE)
+		if (bx - ax + 1) * (bz - az + 1) > 20000 then
+			bx, bz = ax + 140, az + 140
+		end
+		for x = ax, bx do
+			for z = az, bz do
+				local k = x * 100000 + z
+				local l = raster[k]
+				if not l then
+					l = {}
+					raster[k] = l
+				end
+				table.insert(l, t)
+			end
+		end
+	end
+	rasterGen, rasterZeit = teileGeneration, jetzt
+end
+local function kandidaten(lo, hi)
+	if rasterGen ~= teileGeneration or jetzt - rasterZeit >= 1 then
+		rasterBauen()
+	end
+	local ax, az = math.floor(lo.X / ZELLE), math.floor(lo.Z / ZELLE)
+	local bx, bz = math.floor(hi.X / ZELLE), math.floor(hi.Z / ZELLE)
+	local gesehen, liste = {}, {}
+	for x = ax, bx do
+		for z = az, bz do
+			local l = raster[x * 100000 + z]
+			if l then
+				for _, t in l do
+					if not gesehen[t] then
+						gesehen[t] = true
+						table.insert(liste, t)
+					end
+				end
+			end
+		end
+	end
+	return liste
+end
+
 local function raycast(start, richtung, params)
 	local passt = gefiltert(params)
 	local bestT, bestTeil, bestN = math.huge, nil, nil
 	local ende = start + richtung
 	local lo = Vector3.new(math.min(start.X, ende.X), math.min(start.Y, ende.Y), math.min(start.Z, ende.Z))
 	local hi = Vector3.new(math.max(start.X, ende.X), math.max(start.Y, ende.Y), math.max(start.Z, ende.Z))
-	for _, t in alleTeile() do
+	local liste
+	if (hi.X - lo.X) * (hi.Z - lo.Z) > 4 * ZELLE * ZELLE * 64 then
+		liste = alleTeile()
+	else
+		liste = kandidaten(lo, hi)
+	end
+	for _, t in liste do
 		local z = S[t]
-		if z.props.CanQuery ~= false and (not params or not params.RespectCanCollide or z.props.CanCollide ~= false) then
+		if z and not z.zerstoert and z.props.CanQuery ~= false and (not params or not params.RespectCanCollide or z.props.CanCollide ~= false) then
 			local p, h = teilAABB(t)
 			if p.X + h.X >= lo.X and p.X - h.X <= hi.X and p.Y + h.Y >= lo.Y and p.Y - h.Y <= hi.Y and p.Z + h.Z >= lo.Z and p.Z - h.Z <= hi.Z then
 				if passt(t) then
@@ -1705,7 +1768,7 @@ impl.WorldRoot = {
 		local passt = gefiltert(params)
 		local p, h = cf.Position, groesse / 2
 		local liste = {}
-		for _, t in alleTeile() do
+		for _, t in kandidaten(p - h, p + h) do
 			local tp, th = teilAABB(t)
 			if math.abs(tp.X - p.X) <= th.X + h.X and math.abs(tp.Y - p.Y) <= th.Y + h.Y and math.abs(tp.Z - p.Z) <= th.Z + h.Z and passt(t) then
 				table.insert(liste, t)
@@ -2595,6 +2658,8 @@ impl.Player = {
 			z.props.ViewSizeX = 1280
 			z.props.ViewSizeY = 720
 			z.props.Icon = ""
+			z.props.UnitRay = roblox.Ray.new(Vector3.new(-900, 40, 40), Vector3.new(0, -0.7, -0.7).Unit)
+			z.props.Origin = CFrame.new(-900, 40, 40)
 		end
 		return maus
 	end,
@@ -2773,6 +2838,7 @@ impl.Workspace.__neu = function(self, z)
 	S[terrain].Name = "Terrain"
 	S[terrain].Parent = self
 	table.insert(z.kinder, terrain)
+	z.props.Terrain = terrain
 	local kamera = erzeugen("Camera")
 	S[kamera].Name = "Camera"
 	S[kamera].Parent = self
@@ -3117,7 +3183,12 @@ local function umgebung(inst, ktx)
 		modulCache[s][m] = { wert = erg[2] }
 		return erg[2]
 	end
-	return setmetatable(env, { __index = GLOBALE })
+	for k, v in GLOBALE do
+		if env[k] == nil then
+			env[k] = v
+		end
+	end
+	return env
 end
 
 function M.modulCacheLeeren()

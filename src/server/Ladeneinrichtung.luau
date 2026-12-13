@@ -610,8 +610,8 @@ function Auslagen.Fahrzeuge()
 	local liste = {}
 	for _, fahrzeug in GameConfig.Fahrzeuge do
 		local text = "Tempo " .. fahrzeug.Tempo
-		if fahrzeug.Tragkraft > 0 then
-			text ..= ", Ladefläche +" .. fahrzeug.Tragkraft .. " Steine"
+		if (fahrzeug.Ladeplatz or 0) > 0 then
+			text ..= ", Ladefläche " .. fahrzeug.Ladeplatz .. " Steine"
 		end
 		table.insert(liste, {
 			Name = fahrzeug.Name,
