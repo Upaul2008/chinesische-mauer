@@ -40,6 +40,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Fortschritt = require(script.Parent.Fortschritt)
 local FahrzeugBesitz = require(script.Parent.FahrzeugBesitz)
 local MauerSlots = require(script.Parent.MauerSlots)
+local Meilensteine = require(script.Parent.Meilensteine)
 local Einstellungen = GameConfig.DataStore
 
 ----------------------------------------------------------------------
@@ -125,6 +126,7 @@ local function spielstandSammeln(spieler)
 		Rebirths = Fortschritt.rebirthsSpeichern(spieler),
 		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
 		Mauer = MauerSlots.speichern(),
+		Meilensteine = Meilensteine.speichern(spieler), -- weitester je gebauter Abschnitt
 	}
 
 	-- Steine, die noch in der Werkbank liegen, kommen als Rohsteine zurück ins Inventar
@@ -262,6 +264,7 @@ local function laden(spieler)
 
 	-- Mauer
 	mauerAufbauen(stand.Mauer)
+	Meilensteine.laden(spieler, stand.Meilensteine)
 
 	print("[DataStore] Geladen: " .. spieler.Name .. " (" .. (stand.Gold or 0) .. " Gold)")
 	meldung(spieler, "Willkommen zurück! Dein Spielstand ist geladen.")
