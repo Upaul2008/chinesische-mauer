@@ -63,9 +63,6 @@ GameConfig.Laeden = {
 	{ Id = "Faehigkeiten", Name = "Fähigkeiten", X = 63.5, Seite = 1, Farbe = Color3.fromRGB(150, 90, 170) },
 }
 
--- Steinbruch: so viele abbaubare Steine gibt es.
-GameConfig.AnzahlSteinvorkommen = 8
-
 -- Mauer: die erhöhte Plattform, auf der gebaut wird.
 GameConfig.MauerPlattformHoehe = 6 -- so hoch ist die Plattform (in Studs)
 GameConfig.MauerPlattformBreite = 16 -- Breite der Plattform (X)
@@ -85,30 +82,78 @@ GameConfig.AnzahlBaeume = 160
 GameConfig.AnzahlBuesche = 140
 GameConfig.AnzahlBlumen = 220
 
--- Abbauen im Steinbruch.
+-- Abbauen in der Grube.
 -- Spätere Upgrades und Werkzeuge verändern diese Werte pro Spieler.
 -- Jeder Spieler bekommt beim Beitreten eine eigene Kopie als "Attribut"
--- (Tragkraft, Ertrag), die Upgrades dann erhöhen können.
+-- (Tragkraft, Kraft), die Upgrades und Werkzeuge dann erhöhen können.
 GameConfig.Abbau = {
-	Tragkraft = 10, -- so viele Rohsteine kann man am Anfang tragen
-	Ertrag = 1, -- so viele Rohsteine gibt ein Schlag (Upgrades erhöhen das)
+	Tragkraft = 10, -- so viele Steine (alle Arten zusammen) kann man am Anfang tragen
+	Kraft = 1, -- so viel Stein schlägt ein Schlag ab (= so viele Steine bekommt man)
 	Abklingzeit = 0.7, -- Sekunden Pause zwischen zwei Schlägen
-	TrefferProStein = 3, -- so oft muss man ein Steinvorkommen schlagen, bis es weg ist
-	RespawnZeit = 10, -- Sekunden, bis ein abgebautes Steinvorkommen wieder da ist
-	Reichweite = 15, -- so nah (in Studs) muss man am Stein stehen
+	Reichweite = 18, -- so nah (in Studs) muss man am Block stehen
+}
+
+-- Steinarten: Normaler Rohstein liegt überall, seltenere Steine findet man nur tiefer unten.
+-- Wert = so viel mehr Geld gibt ein Ziegel aus diesem Stein beim Platzieren (kommt später).
+-- Leben = so viel Stein steckt in einem Block (bei Kraft 1 = so viele Schläge).
+GameConfig.Steinarten = {
+	{ Id = "Rohstein", Name = "Rohstein", Wert = 1, Leben = 3, Farbe = Color3.fromRGB(150, 145, 135), Material = Enum.Material.Rock },
+	{ Id = "Granit", Name = "Granit", Wert = 3, Leben = 4, Farbe = Color3.fromRGB(175, 105, 95), Material = Enum.Material.Granite },
+	{ Id = "Marmor", Name = "Marmor", Wert = 8, Leben = 5, Farbe = Color3.fromRGB(235, 235, 228), Material = Enum.Material.Marble },
+}
+
+-- Steinart über ihre Id finden, z. B. GameConfig.steinart("Granit").Wert
+function GameConfig.steinart(id)
+	for _, art in GameConfig.Steinarten do
+		if art.Id == id then
+			return art
+		end
+	end
+	return nil
+end
+
+-- Die Grube im Steinbruch: ein Loch im Boden, voll mit Steinblöcken.
+-- Jeder Schlag macht einen Block niedriger, bis er weg ist. So gräbt man sich nach unten.
+GameConfig.Grube = {
+	BlockGroesse = 3, -- jeder Block ist ein Würfel mit dieser Kantenlänge (Studs)
+	BloeckeX = 8, -- so viele Blöcke nebeneinander (Ost-West)
+	BloeckeZ = 8, -- so viele Blöcke nebeneinander (Nord-Süd)
+	NachwachsZeit = 45, -- Sekunden, bis ein abgebauter Block wieder auftaucht
+	FundVerschwindetNach = 120, -- Sekunden, bis ein liegengelassener Fund wieder weg ist
+
+	-- Die Lagen von oben nach unten. Mehr Einträge = tiefere Grube.
+	-- Abdunkeln = wie viel dunkler der normale Rohstein in dieser Lage aussieht.
+	-- Seltene = Chance, dass ein Block aus einer besseren Steinart ist (0.15 = 15 %).
+	-- FundChance = Chance auf einen Fund, wenn ein Block ganz abgebaut ist.
+	Lagen = {
+		{ Abdunkeln = 0, Seltene = {}, FundChance = 0.04 },
+		{ Abdunkeln = 0.12, Seltene = { Granit = 0.15 }, FundChance = 0.06 },
+		{ Abdunkeln = 0.22, Seltene = { Granit = 0.2, Marmor = 0.06 }, FundChance = 0.09 },
+		{ Abdunkeln = 0.3, Seltene = { Granit = 0.2, Marmor = 0.15 }, FundChance = 0.12 },
+	},
+}
+
+-- Funde: Dinge, die man beim Graben zufällig findet.
+-- Gewicht = wie oft er vorkommt (höher = häufiger). Wert = Preis im Antiquitätenladen (kommt später).
+GameConfig.Funde = {
+	{ Id = "Stiefel", Name = "Alter Stiefel", Gewicht = 50, Wert = 5 },
+	{ Id = "Muenze", Name = "Alte Münze", Gewicht = 30, Wert = 15 },
+	{ Id = "Vase", Name = "Tonvase", Gewicht = 15, Wert = 40 },
+	{ Id = "Schatztruhe", Name = "Schatztruhe", Gewicht = 5, Wert = 200 },
 }
 
 -- Namen der RemoteEvents (Nachrichten zwischen Client und Server).
 -- Der Server legt sie in ReplicatedStorage im Ordner "Remotes" an.
 GameConfig.Remotes = {
-	SteinAbbauen = "SteinAbbauen", -- Client -> Server: "Ich habe auf diesen Stein geklickt"
+	SteinAbbauen = "SteinAbbauen", -- Client -> Server: "Ich habe auf diesen Block geklickt"
 	AbbauMeldung = "AbbauMeldung", -- Server -> Client: kurzer Hinweis, z. B. "Inventar voll!"
 }
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.
 -- Beispiel: CollectionService:GetTagged(GameConfig.Tags.Steinvorkommen)
 GameConfig.Tags = {
-	Steinvorkommen = "Steinvorkommen",
+	Steinvorkommen = "Steinvorkommen", -- die abbaubaren Blöcke in der Grube
+	Fund = "Fund", -- ein Fund, der zum Aufheben bereitliegt
 	Werkbank = "Werkbank",
 	MauerSlot = "MauerSlot",
 	Laden = "Laden",
