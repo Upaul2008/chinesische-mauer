@@ -480,7 +480,7 @@ GameConfig.Upgrades = {
 	--   LagerGroesse = +100 Platz im Steinlager
 	{ Id = "Hacken", Station = "Arbeiterlager", Name = "Bessere Hacken", Text = "Steinhauer arbeiten schneller", MaxStufe = 10, Preis = 800, PreisFaktor = 1.5, ProStufe = { HauerTempo = 0.15 } },
 	{ Id = "Tiefer", Station = "Arbeiterlager", Name = "Tiefer graben", Text = "Steinhauer finden seltenere Steine", MaxStufe = 7, Preis = 2000, PreisFaktor = 1.8, ProStufe = { HauerLage = 1 } },
-	{ Id = "Karren", Station = "Arbeiterlager", Name = "Größere Karren", Text = "Träger nehmen mehr Steine mit", MaxStufe = 10, Preis = 1000, PreisFaktor = 1.5, ProStufe = { TraegerLadung = 10 } },
+	{ Id = "Karren", Station = "Arbeiterlager", Name = "Größere Körbe", Text = "Träger nehmen mehr Steine mit", MaxStufe = 10, Preis = 1000, PreisFaktor = 1.5, ProStufe = { TraegerLadung = 10 } },
 	{ Id = "Schritte", Station = "Arbeiterlager", Name = "Flinke Träger", Text = "Träger laufen schneller", MaxStufe = 8, Preis = 1200, PreisFaktor = 1.5, ProStufe = { TraegerTempo = 0.12 } },
 	{ Id = "Steinlager", Station = "Arbeiterlager", Name = "Größeres Steinlager", Text = "Mehr Platz im Steinlager", MaxStufe = 10, Preis = 600, PreisFaktor = 1.5, ProStufe = { LagerGroesse = 100 } },
 
@@ -579,7 +579,7 @@ GameConfig.Test = {
 -- "Vorarbeiter" im Skilltree, Zweig "Betrieb"). Sie arbeiten von selbst, auch wenn du woanders bist:
 --   Steinhauer: hauen am Rand der Grube Steine ab und legen sie ins Steinlager.
 --               Aus dem Steinlager kannst du die Steine auch selbst nehmen ("Steine nehmen").
---   Träger:     bringen Steine mit dem Handkarren vom Steinlager zur Fabrik (ins Fabriklager).
+--   Träger:     bringen Steine in Körben an einer Schulterstange vom Steinlager zur Fabrik (ins Fabriklager).
 -- Die Upgrades für die Mitarbeiter stehen bei GameConfig.Upgrades (die mit Station = "Arbeiterlager").
 --   Preis       = Preis für den ersten Mitarbeiter, jeder weitere kostet PreisFaktor-mal so viel
 --   Max         = so viele kann man höchstens einstellen
@@ -588,7 +588,7 @@ GameConfig.Mitarbeiter = {
 	BrauchtFaehigkeit = "Vorarbeiter",
 	Arten = {
 		{ Id = "Steinhauer", Name = "Steinhauer", Preis = 1500, PreisFaktor = 1.35, Max = 10, Farbe = Color3.fromRGB(190, 90, 60), Text = "Haut Steine aus der Grube und legt sie ins Steinlager." },
-		{ Id = "Traeger", Name = "Träger", Preis = 2500, PreisFaktor = 1.4, Max = 8, Farbe = Color3.fromRGB(70, 130, 190), Text = "Bringt Steine mit dem Karren vom Steinlager zur Fabrik." },
+		{ Id = "Traeger", Name = "Träger", Preis = 2500, PreisFaktor = 1.4, Max = 8, Farbe = Color3.fromRGB(70, 130, 190), Text = "Trägt Steine in zwei Körben vom Steinlager zur Fabrik." },
 	},
 	SteineProMinute = 12, -- so viele Steine haut ein Steinhauer pro Minute (ohne Upgrades)
 	TraegerLadung = 20, -- so viele Steine nimmt ein Träger pro Fahrt mit

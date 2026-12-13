@@ -294,35 +294,146 @@ do
 end
 
 ----------------------------------------------------------------------
--- Maschinen-Modelle
--- Jede Maschine steht auf einem Band (die Paletten laufen unten durch) und hat oben ihr
--- Gehäuse. Gebaut wird mit Blick nach Osten (+X), dann gedreht.
+-- Maschinen-Modelle im chinesischen Stil
+-- Jede Maschine steht auf einem Band (die Paletten laufen unten durch). Darüber sitzt ihr
+-- Gehäuse auf rot lackierten Säulen, mit Goldkanten, einem geschwungenen Ziegeldach und
+-- einem Namensschild. Gebaut wird mit Blick nach Osten (+X), dann gedreht.
+--
+-- Teile, die sich bewegen, haben das Attribut "Anim". Bewegt werden sie auf dem Client
+-- (src/client/FabrikEffekte.client.luau), immer, auch wenn die Maschine gerade nichts tut,
+-- dann nur ruhiger. Das Attribut "Arbeitet" am Model sagt, ob sie gerade eine Palette hat.
 ----------------------------------------------------------------------
 
-local function bandBauen(m, cf, farbe)
-	teil("Rahmen", Vector3.new(ZELLE - 0.2, BAND_HOEHE - 0.1, ZELLE - 1.6), cf * CFrame.new(0, (BAND_HOEHE - 0.1) / 2, 0), farbe or STAHL, Enum.Material.Metal, m)
-	teil("Gurt", Vector3.new(ZELLE - 0.2, 0.1, ZELLE - 2.4), cf * CFrame.new(0, BAND_HOEHE - 0.05, 0), Color3.fromRGB(30, 30, 32), Enum.Material.Rubber, m)
-	-- gelber Pfeil ">" in Laufrichtung
-	for _, seite in { -1, 1 } do
-		deko(teil("Pfeil", Vector3.new(1.6, 0.06, 0.3), cf * CFrame.new(0.6, BAND_HOEHE + 0.02, seite * 0.5) * CFrame.Angles(0, seite * math.rad(45), 0), GELB, Enum.Material.Neon, m))
+local ROT = Color3.fromRGB(165, 30, 25)
+local GOLD = Color3.fromRGB(215, 170, 60)
+local DACHZIEGEL = Color3.fromRGB(45, 70, 62)
+local DUNKELHOLZ = Color3.fromRGB(70, 45, 30)
+
+local function anim(t, art, extra)
+	t:SetAttribute("Anim", art)
+	for name, wert in extra or {} do
+		t:SetAttribute(name, wert)
 	end
-	-- Rollen an den Seiten
-	for _, x in { -2.4, 0, 2.4 } do
-		local rolle = deko(teil("Rolle", Vector3.new(0.5, 0.5, ZELLE - 1.4), cf * CFrame.new(x, BAND_HOEHE - 0.4, 0), Color3.fromRGB(150, 150, 155), Enum.Material.Metal, m))
+	return t
+end
+
+local function bandBauen(m, cf)
+	local innen = ZELLE - 1.6
+	teil("Rahmen", Vector3.new(ZELLE - 0.2, BAND_HOEHE - 0.2, innen), cf * CFrame.new(0, (BAND_HOEHE - 0.2) / 2, 0), DUNKELHOLZ, Enum.Material.Wood, m)
+	teil("Gurt", Vector3.new(ZELLE - 0.2, 0.1, innen - 0.6), cf * CFrame.new(0, BAND_HOEHE - 0.05, 0), Color3.fromRGB(30, 30, 32), Enum.Material.Fabric, m)
+	-- rot lackierte Seitenleisten mit goldenen Nieten
+	for _, seite in { -1, 1 } do
+		local z = seite * (innen / 2 + 0.1)
+		teil("Leiste", Vector3.new(ZELLE - 0.2, 0.45, 0.25), cf * CFrame.new(0, BAND_HOEHE + 0.05, z), ROT, Enum.Material.SmoothPlastic, m)
+		deko(teil("Goldkante", Vector3.new(ZELLE - 0.2, 0.08, 0.3), cf * CFrame.new(0, BAND_HOEHE + 0.3, z), GOLD, Enum.Material.Metal, m))
+		for _, x in { -2.2, 0, 2.2 } do
+			deko(teil("Niete", Vector3.new(0.18, 0.18, 0.1), cf * CFrame.new(x, BAND_HOEHE + 0.05, z + seite * 0.15), GOLD, Enum.Material.Metal, m))
+		end
+	end
+	-- kurze Füße
+	for _, x in { -2.4, 2.4 } do
+		for _, seite in { -1, 1 } do
+			teil("Fuss", Vector3.new(0.4, 0.3, 0.4), cf * CFrame.new(x, 0.15, seite * (innen / 2 - 0.2)), GOLD, Enum.Material.Metal, m)
+		end
+	end
+	-- gelber Pfeil ">" in Laufrichtung, der über das Band wandert
+	for _, seite in { -1, 1 } do
+		anim(deko(teil("Pfeil", Vector3.new(1.4, 0.05, 0.25), cf * CFrame.new(0.6, BAND_HOEHE + 0.03, seite * 0.45) * CFrame.Angles(0, seite * math.rad(45), 0), GELB, Enum.Material.Neon, m)), "Pfeil")
+	end
+	-- Rollen unter dem Gurt (drehen sich)
+	for _, x in { -2.5, -1.25, 0, 1.25, 2.5 } do
+		local rolle = deko(teil("Rolle", Vector3.new(innen - 0.4, 0.45, 0.45), cf * CFrame.new(x, BAND_HOEHE - 0.35, 0) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(160, 160, 165), Enum.Material.Metal, m))
 		rolle.Shape = Enum.PartType.Cylinder
-		rolle.CFrame = cf * CFrame.new(x, BAND_HOEHE - 0.4, 0) * CFrame.Angles(0, math.rad(90), 0)
-		rolle.Size = Vector3.new(ZELLE - 1.4, 0.5, 0.5)
+		anim(rolle, "Rolle")
 	end
 end
 
--- Vier Beine und ein Gehäuse über dem Band
+-- Geschwungenes Ziegeldach mit hochgebogenen Ecken (wie bei einer Pagode)
+local function dach(m, cf, y, breite)
+	teil("Traufe", Vector3.new(breite + 1.4, 0.3, breite + 1.4), cf * CFrame.new(0, y, 0), DACHZIEGEL, Enum.Material.Slate, m)
+	teil("Dach", Vector3.new(breite + 0.2, 0.45, breite + 0.2), cf * CFrame.new(0, y + 0.35, 0), DACHZIEGEL, Enum.Material.Slate, m)
+	teil("Dach", Vector3.new(breite - 1.2, 0.45, breite - 1.2), cf * CFrame.new(0, y + 0.75, 0), DACHZIEGEL, Enum.Material.Slate, m)
+	teil("First", Vector3.new(breite - 1.8, 0.35, 0.5), cf * CFrame.new(0, y + 1.15, 0), DACHZIEGEL:Lerp(Color3.new(0, 0, 0), 0.3), Enum.Material.Slate, m)
+	for _, seite in { -1, 1 } do
+		deko(teil("Firstende", Vector3.new(0.5, 0.7, 0.5), cf * CFrame.new(seite * (breite / 2 - 0.8), y + 1.4, 0), GOLD, Enum.Material.Metal, m))
+	end
+	-- goldene Spitzen an den vier Ecken, schräg nach oben
+	local h = (breite + 1.4) / 2
+	for _, ex in { -1, 1 } do
+		for _, ez in { -1, 1 } do
+			local ecke = cf * CFrame.new(ex * h, y + 0.15, ez * h)
+			deko(teil("Eckspitze", Vector3.new(0.3, 0.3, 1.1), ecke * CFrame.Angles(0, math.atan2(-ex, -ez), 0) * CFrame.Angles(math.rad(35), 0, 0) * CFrame.new(0, 0, -0.3), GOLD, Enum.Material.Metal, m))
+		end
+	end
+end
+
+-- Rote Säulen mit Steinsockel und Goldkappe, darauf das Gehäuse mit Goldkanten
 local function gehaeuse(m, cf, farbe, material, hoehe)
 	for _, x in { -2.5, 2.5 } do
 		for _, z in { -2.5, 2.5 } do
-			teil("Bein", Vector3.new(0.6, 3.2, 0.6), cf * CFrame.new(x, 1.6, z), STAHL, Enum.Material.Metal, m)
+			teil("Sockel", Vector3.new(0.9, 0.35, 0.9), cf * CFrame.new(x, 0.18, z), Color3.fromRGB(140, 135, 125), Enum.Material.Granite, m)
+			teil("Saeule", Vector3.new(0.6, 2.9, 0.6), cf * CFrame.new(x, 1.8, z), ROT, Enum.Material.SmoothPlastic, m)
+			deko(teil("Kappe", Vector3.new(0.8, 0.2, 0.8), cf * CFrame.new(x, 3.15, z), GOLD, Enum.Material.Metal, m))
 		end
 	end
-	return teil("Gehaeuse", Vector3.new(ZELLE - 0.4, hoehe, ZELLE - 0.4), cf * CFrame.new(0, 3.2 + hoehe / 2, 0), farbe, material, m)
+	local breite = ZELLE - 0.4
+	local g = teil("Gehaeuse", Vector3.new(breite, hoehe, breite), cf * CFrame.new(0, 3.25 + hoehe / 2, 0), farbe, material, m)
+	deko(teil("Goldkante", Vector3.new(breite + 0.1, 0.2, breite + 0.1), cf * CFrame.new(0, 3.3, 0), GOLD, Enum.Material.Metal, m))
+	deko(teil("Goldkante", Vector3.new(breite + 0.1, 0.2, breite + 0.1), cf * CFrame.new(0, 3.2 + hoehe, 0), GOLD, Enum.Material.Metal, m))
+	dach(m, cf, 3.45 + hoehe, breite)
+	return g, 3.25 + hoehe
+end
+
+-- Rotes Namensschild mit goldener Schrift an der Nordseite des Gehäuses
+local function namensschild(m, cf, text, y)
+	local tafel = deko(teil("Schild", Vector3.new(3.4, 0.9, 0.12), cf * CFrame.new(0, y, -(ZELLE - 0.4) / 2 - 0.08), ROT, Enum.Material.Wood, m))
+	deko(teil("Schildrahmen", Vector3.new(3.6, 1.1, 0.08), cf * CFrame.new(0, y, -(ZELLE - 0.4) / 2 - 0.02), GOLD, Enum.Material.Metal, m))
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 50
+	gui.Parent = tafel
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Fondamento
+	label.TextScaled = true
+	label.TextColor3 = Color3.fromRGB(255, 215, 110)
+	label.Text = text
+	label.Parent = gui
+end
+
+-- Rote Papierlaterne, die an einer Schnur hängt und sanft schaukelt
+local function laterne(m, aufhaengung)
+	local function lt(name, groesse, versatz, farbe, material, form)
+		local t = deko(teil(name, groesse, aufhaengung * versatz, farbe, material, m))
+		if form then
+			t.Shape = form
+		end
+		return anim(t, "Pendel", { Pendel = aufhaengung })
+	end
+	lt("Schnur", Vector3.new(0.06, 0.8, 0.06), CFrame.new(0, -0.4, 0), Color3.fromRGB(40, 30, 25), Enum.Material.Fabric)
+	lt("LaterneOben", Vector3.new(0.5, 0.15, 0.5), CFrame.new(0, -0.85, 0), GOLD, Enum.Material.Metal)
+	local ball = lt("Laterne", Vector3.new(1.1, 1.1, 1.1), CFrame.new(0, -1.45, 0), Color3.fromRGB(220, 40, 30), Enum.Material.Neon, Enum.PartType.Ball)
+	ball.Transparency = 0.1
+	lt("LaterneUnten", Vector3.new(0.45, 0.15, 0.45), CFrame.new(0, -2.05, 0), GOLD, Enum.Material.Metal)
+	lt("Quaste", Vector3.new(0.12, 0.6, 0.12), CFrame.new(0, -2.45, 0), Color3.fromRGB(200, 30, 30), Enum.Material.Fabric)
+	local licht = Instance.new("PointLight")
+	licht.Name = "Laternenlicht"
+	licht.Color = Color3.fromRGB(255, 120, 80)
+	licht.Range = 8
+	licht.Brightness = 0.8
+	licht:SetAttribute("Immer", true)
+	licht.Parent = ball
+end
+
+-- Runde Anzeige (Manometer) mit Zeiger, der beim Arbeiten zittert
+local function anzeigeUhr(m, cf)
+	local scheibe = deko(teil("Uhr", Vector3.new(0.15, 1, 1), cf * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(240, 235, 220), Enum.Material.SmoothPlastic, m))
+	scheibe.Shape = Enum.PartType.Cylinder
+	local ring = deko(teil("UhrRing", Vector3.new(0.12, 1.15, 1.15), cf * CFrame.new(0, 0, 0.03) * CFrame.Angles(0, math.rad(90), 0), GOLD, Enum.Material.Metal, m))
+	ring.Shape = Enum.PartType.Cylinder
+	anim(deko(teil("Zeiger", Vector3.new(0.06, 0.4, 0.04), cf * CFrame.new(0, 0.15, -0.1), Color3.fromRGB(180, 20, 20), Enum.Material.SmoothPlastic, m)), "Zeiger", { Mitte = cf * CFrame.new(0, 0, -0.1) })
 end
 
 local MASCHINEN_BAU = {}
@@ -333,14 +444,20 @@ end
 
 MASCHINEN_BAU.Ofen = function(m, cf, maschine)
 	bandBauen(m, cf)
-	gehaeuse(m, cf, maschine.Farbe, Enum.Material.Brick, 3)
-	teil("Schornstein", Vector3.new(1.4, 4, 1.4), cf * CFrame.new(-1.5, 8, 1.5), maschine.Farbe, Enum.Material.Brick, m)
-	-- Glut unten am Gehäuse (leuchtet beim Arbeiten)
-	local glut = deko(teil("Glut", Vector3.new(ZELLE - 1, 0.2, ZELLE - 1.5), cf * CFrame.new(0, 3.1, 0), Color3.fromRGB(90, 40, 20), Enum.Material.Neon, m))
+	local _, oben = gehaeuse(m, cf, maschine.Farbe, Enum.Material.Brick, 3)
+	namensschild(m, cf, "Schmelzofen", 4.4)
+	-- runde Ofentür mit Goldrand auf der Südseite, durch die man die Glut sieht
+	local tuer = deko(teil("Ofentuer", Vector3.new(0.2, 2.2, 2.2), cf * CFrame.new(0, 4.6, (ZELLE - 0.4) / 2 + 0.05) * CFrame.Angles(0, math.rad(90), 0), GOLD, Enum.Material.Metal, m))
+	tuer.Shape = Enum.PartType.Cylinder
+	local loch = deko(teil("Glut", Vector3.new(0.22, 1.7, 1.7), cf * CFrame.new(0, 4.6, (ZELLE - 0.4) / 2 + 0.08) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(120, 50, 20), Enum.Material.Neon, m))
+	loch.Shape = Enum.PartType.Cylinder
+	anim(loch, "Glut")
+	-- Glut auch unten am Gehäuse, über dem Band
+	local glut = anim(deko(teil("Glut", Vector3.new(ZELLE - 1, 0.2, ZELLE - 1.5), cf * CFrame.new(0, 3.15, 0), Color3.fromRGB(120, 50, 20), Enum.Material.Neon, m)), "Glut")
 	local licht = Instance.new("PointLight")
 	licht.Name = "Licht"
 	licht.Color = Color3.fromRGB(255, 130, 40)
-	licht.Range = 12
+	licht.Range = 14
 	licht.Enabled = false
 	licht.Parent = glut
 	partikel("Funken", glut, {
@@ -354,7 +471,10 @@ MASCHINEN_BAU.Ofen = function(m, cf, maschine)
 		Rate = 25,
 		EmissionDirection = Enum.NormalId.Bottom,
 	})
-	local rauch = deko(teil("Rauchquelle", Vector3.new(1, 0.2, 1), cf * CFrame.new(-1.5, 10.1, 1.5), Color3.new(), nil, m))
+	-- Schornstein mit eigenem kleinen Dach
+	teil("Schornstein", Vector3.new(1.4, 4.5, 1.4), cf * CFrame.new(-1.6, oben + 2.6, 1.6), maschine.Farbe, Enum.Material.Brick, m)
+	teil("Schornsteindach", Vector3.new(2.2, 0.3, 2.2), cf * CFrame.new(-1.6, oben + 5.1, 1.6), DACHZIEGEL, Enum.Material.Slate, m)
+	local rauch = deko(teil("Rauchquelle", Vector3.new(1, 0.2, 1), cf * CFrame.new(-1.6, oben + 5.4, 1.6), Color3.new(), nil, m))
 	rauch.Transparency = 1
 	partikel("Rauch", rauch, {
 		Color = ColorSequence.new(Color3.fromRGB(90, 90, 90), Color3.fromRGB(200, 200, 200)),
@@ -365,25 +485,51 @@ MASCHINEN_BAU.Ofen = function(m, cf, maschine)
 		Rate = 8,
 		EmissionDirection = Enum.NormalId.Top,
 	})
+	-- Blasebalg aus Holz und Leder an der Westseite (pumpt)
+	anim(deko(teil("Balg", Vector3.new(0.9, 1.2, 1.8), cf * CFrame.new(-(ZELLE - 0.4) / 2 - 0.5, 4.2, 0), Color3.fromRGB(110, 75, 45), Enum.Material.Leather, m)), "Balg")
+	laterne(m, cf * CFrame.new(2.9, 3.45 + 3 + 0.1, 2.9))
 end
 
 MASCHINEN_BAU.Presse = function(m, cf, maschine)
 	bandBauen(m, cf)
-	gehaeuse(m, cf, maschine.Farbe, Enum.Material.Metal, 2)
-	teil("Zylinder", Vector3.new(1.2, 2, 1.2), cf * CFrame.new(0, 6.2, 0), STAHL, Enum.Material.Metal, m)
-	-- Die Pressplatte fährt beim Arbeiten auf und ab
-	local platte = deko(teil("Pressplatte", Vector3.new(4, 0.5, 3.5), cf * CFrame.new(0, 2.9, 0), Color3.fromRGB(180, 180, 190), Enum.Material.DiamondPlate, m))
+	local _, oben = gehaeuse(m, cf, DUNKELHOLZ, Enum.Material.WoodPlanks, 2)
+	namensschild(m, cf, "Formpresse", 4.25)
+	-- dicker Holzbalken und eiserne Spindel, darunter die steinerne Pressplatte
+	teil("Spindel", Vector3.new(0.7, 1.8, 0.7), cf * CFrame.new(0, oben + 1.8, 0), Color3.fromRGB(90, 95, 105), Enum.Material.Metal, m)
+	local rad = deko(teil("Handrad", Vector3.new(0.25, 2.6, 2.6), cf * CFrame.new(0, oben + 2.9, 0) * CFrame.Angles(0, 0, math.rad(90)), GOLD, Enum.Material.Metal, m))
+	rad.Shape = Enum.PartType.Cylinder
+	anim(rad, "Rad", { Achse = "X" })
+	for i = 0, 3 do
+		anim(deko(teil("Speiche", Vector3.new(0.3, 0.15, 2.4), cf * CFrame.new(0, oben + 2.9, 0) * CFrame.Angles(0, i * math.pi / 4, 0), ROT, Enum.Material.SmoothPlastic, m)), "Rad", { Achse = "Y" })
+	end
+	local platte = deko(teil("Pressplatte", Vector3.new(4, 0.5, 3.5), cf * CFrame.new(0, 2.95, 0), Color3.fromRGB(150, 145, 135), Enum.Material.Granite, m))
 	platte:SetAttribute("Oben", platte.CFrame)
 	platte:SetAttribute("Unten", cf * CFrame.new(0, BAND_HOEHE + 1.6, 0))
+	anim(platte, "Presse")
+	anzeigeUhr(m, cf * CFrame.new(0, 4.3, (ZELLE - 0.4) / 2 + 0.1) * CFrame.Angles(0, math.pi, 0))
+	partikel("Staub", platte, {
+		Color = ColorSequence.new(Color3.fromRGB(200, 120, 70)),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1.5) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) }),
+		Lifetime = NumberRange.new(0.5, 0.9),
+		Speed = NumberRange.new(2, 4),
+		SpreadAngle = Vector2.new(80, 10),
+		Rate = 10,
+		EmissionDirection = Enum.NormalId.Bottom,
+	})
+	local _ = maschine
 end
 
 MASCHINEN_BAU.Kuehler = function(m, cf, maschine)
 	bandBauen(m, cf)
-	local tank = gehaeuse(m, cf, maschine.Farbe, Enum.Material.Glass, 3)
-	tank.Transparency = 0.3
-	-- Wasserdampf, der unten herauszischt
-	local dampf = deko(teil("Duese", Vector3.new(3, 0.2, 3), cf * CFrame.new(0, 3.1, 0), Color3.fromRGB(200, 230, 255), Enum.Material.Neon, m))
-	partikel("Dampf", dampf, {
+	local tank, oben = gehaeuse(m, cf, maschine.Farbe, Enum.Material.Glass, 3)
+	tank.Transparency = 0.45
+	namensschild(m, cf, "Kühler", 6.85)
+	-- Wasser im Tank, das sich bewegt
+	anim(deko(teil("Wasser", Vector3.new(ZELLE - 0.9, 2.2, ZELLE - 0.9), cf * CFrame.new(0, 4.4, 0), Color3.fromRGB(60, 140, 210), Enum.Material.Glass, m)), "Wasser").Transparency = 0.3
+	-- Dampf zischt unten heraus
+	local duese = deko(teil("Duese", Vector3.new(3, 0.2, 3), cf * CFrame.new(0, 3.15, 0), Color3.fromRGB(200, 230, 255), Enum.Material.Neon, m))
+	partikel("Dampf", duese, {
 		Color = ColorSequence.new(Color3.fromRGB(235, 245, 255)),
 		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 2.5) }),
 		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }),
@@ -393,18 +539,37 @@ MASCHINEN_BAU.Kuehler = function(m, cf, maschine)
 		Rate = 20,
 		EmissionDirection = Enum.NormalId.Bottom,
 	})
+	-- Bambusrohre oben, aus denen Wasser tropft
 	for _, z in { -1.5, 1.5 } do
-		local rohr = teil("Rohr", Vector3.new(6, 0.5, 0.5), cf * CFrame.new(0, 7.2, z), Color3.fromRGB(150, 160, 170), Enum.Material.Metal, m)
+		local rohr = teil("Bambusrohr", Vector3.new(ZELLE + 1, 0.45, 0.45), cf * CFrame.new(0, oben + 2.2, z), Color3.fromRGB(150, 170, 90), Enum.Material.Wood, m)
 		rohr.Shape = Enum.PartType.Cylinder
+		for _, x in { -2, 0, 2 } do
+			deko(teil("Bambusring", Vector3.new(0.12, 0.55, 0.55), cf * CFrame.new(x, oben + 2.2, z), Color3.fromRGB(120, 140, 70), Enum.Material.Wood, m)).Shape = Enum.PartType.Cylinder
+		end
 	end
+	local tropfen = deko(teil("Tropfen", Vector3.new(0.3, 0.2, 0.3), cf * CFrame.new(3.4, oben + 2, 1.5), Color3.new(), nil, m))
+	tropfen.Transparency = 1
+	partikel("Tropfen", tropfen, {
+		Color = ColorSequence.new(Color3.fromRGB(150, 200, 255)),
+		Size = NumberSequence.new(0.15),
+		Lifetime = NumberRange.new(0.6, 0.8),
+		Speed = NumberRange.new(0, 1),
+		Acceleration = Vector3.new(0, -30, 0),
+		Rate = 6,
+		EmissionDirection = Enum.NormalId.Bottom,
+	})
 end
 
 MASCHINEN_BAU.Polierer = function(m, cf, maschine)
 	bandBauen(m, cf)
-	gehaeuse(m, cf, maschine.Farbe, Enum.Material.Metal, 2)
-	-- Schleifrad, das sich beim Arbeiten dreht
-	local rad = deko(teil("Schleifrad", Vector3.new(0.6, 2.6, 2.6), cf * CFrame.new(0, 3, 0) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(220, 220, 230), Enum.Material.Metal, m))
+	gehaeuse(m, cf, maschine.Farbe, Enum.Material.Marble, 2)
+	namensschild(m, cf, "Poliermaschine", 4.25)
+	-- großes Schleifrad mit Goldnabe, dreht sich über dem Band
+	local rad = deko(teil("Schleifrad", Vector3.new(0.6, 2.6, 2.6), cf * CFrame.new(0, 3.0, 0) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(220, 220, 230), Enum.Material.Sandstone, m))
 	rad.Shape = Enum.PartType.Cylinder
+	anim(rad, "Rad", { Achse = "X", Schnell = 14 })
+	local nabe = deko(teil("Nabe", Vector3.new(0.8, 0.7, 0.7), cf * CFrame.new(0, 3.0, 0) * CFrame.Angles(0, math.rad(90), 0), GOLD, Enum.Material.Metal, m))
+	nabe.Shape = Enum.PartType.Cylinder
 	partikel("Glitzer", rad, {
 		Color = ColorSequence.new(Color3.fromRGB(200, 240, 255)),
 		LightEmission = 1,
@@ -414,19 +579,28 @@ MASCHINEN_BAU.Polierer = function(m, cf, maschine)
 		SpreadAngle = Vector2.new(80, 80),
 		Rate = 30,
 	})
+	anzeigeUhr(m, cf * CFrame.new(0, 4.3, (ZELLE - 0.4) / 2 + 0.1) * CFrame.Angles(0, math.pi, 0))
+	laterne(m, cf * CFrame.new(-2.9, 3.45 + 2 + 0.1, 2.9))
 end
 
 MASCHINEN_BAU.Zauberer = function(m, cf, maschine)
 	bandBauen(m, cf)
-	gehaeuse(m, cf, Color3.fromRGB(60, 40, 80), Enum.Material.Slate, 1.5)
-	-- schwebender Kristall
-	local kristall = deko(teil("Kristall", Vector3.new(1.4, 2.4, 1.4), cf * CFrame.new(0, 6.5, 0) * CFrame.Angles(0, math.rad(45), math.rad(45)), maschine.Farbe, Enum.Material.Neon, m))
+	local _, oben = gehaeuse(m, cf, Color3.fromRGB(60, 40, 80), Enum.Material.Slate, 1.5)
+	namensschild(m, cf, "Zaubermaschine", 4)
+	-- schwebender Jade-Kristall über dem Dach, umkreist von acht leuchtenden Bagua-Zeichen
+	local mitte = cf * CFrame.new(0, oben + 3.8, 0)
+	local kristall = deko(teil("Kristall", Vector3.new(1.4, 2.4, 1.4), mitte * CFrame.Angles(0, math.rad(45), math.rad(45)), maschine.Farbe, Enum.Material.Neon, m))
+	anim(kristall, "Schweben")
 	local licht = Instance.new("PointLight")
 	licht.Name = "Licht"
 	licht.Color = maschine.Farbe
 	licht.Range = 14
 	licht.Enabled = false
 	licht.Parent = kristall
+	for i = 0, 7 do
+		local w = i * math.pi / 4
+		anim(deko(teil("Zeichen", Vector3.new(0.5, 0.12, 0.25), mitte * CFrame.Angles(0, w, 0) * CFrame.new(0, -0.3, -2.1), Color3.fromRGB(255, 215, 120), Enum.Material.Neon, m)), "Ring", { Mitte = mitte })
+	end
 	partikel("Magie", kristall, {
 		Color = ColorSequence.new(maschine.Farbe, Color3.fromRGB(255, 220, 255)),
 		LightEmission = 1,
@@ -436,6 +610,10 @@ MASCHINEN_BAU.Zauberer = function(m, cf, maschine)
 		SpreadAngle = Vector2.new(180, 180),
 		Rate = 30,
 	})
+	-- magischer Schimmer über dem Band
+	local schimmer = deko(teil("Schimmer", Vector3.new(ZELLE - 1, 0.1, ZELLE - 1.5), cf * CFrame.new(0, 3.15, 0), maschine.Farbe, Enum.Material.Neon, m))
+	anim(schimmer, "Glut", { Farbe = maschine.Farbe })
+	laterne(m, cf * CFrame.new(2.9, 3.45 + 1.5 + 0.1, -2.9))
 end
 
 local function maschineBauen(typ, x, z, richtung)
@@ -446,6 +624,7 @@ local function maschineBauen(typ, x, z, richtung)
 	m:SetAttribute("X", x)
 	m:SetAttribute("Z", z)
 	m:SetAttribute("Richtung", richtung)
+	m:SetAttribute("Arbeitet", false)
 	local position = GameConfig.fabrikZellenMitte(x, z)
 	local cf = CFrame.new(position.X, BODEN, position.Z) * CFrame.Angles(0, -richtung * math.pi / 2, 0)
 	MASCHINEN_BAU[typ](m, cf, maschine)
@@ -453,50 +632,18 @@ local function maschineBauen(typ, x, z, richtung)
 	return m
 end
 
--- Maschine an- oder ausschalten (Funken, Dampf, Licht, Bewegung)
-local laufendeTweens = {} -- [Modell] = { Tween, ... }
+-- Maschine an- oder ausschalten: Funken, Dampf und Licht. Die Bewegungen (Presse, Räder,
+-- Kristall, Glut) liest der Client aus dem Attribut "Arbeitet".
 local function arbeitet(m, an)
-	if not m or m:GetAttribute("Arbeitet") == an then
+	if not m or not m.Parent or m:GetAttribute("Arbeitet") == an then
 		return
 	end
 	m:SetAttribute("Arbeitet", an)
-	for _, t in laufendeTweens[m] or {} do
-		t:Cancel()
-	end
-	laufendeTweens[m] = nil
 	for _, d in m:GetDescendants() do
-		if d:IsA("ParticleEmitter") or d:IsA("PointLight") then
+		if (d:IsA("ParticleEmitter") or d:IsA("PointLight")) and not d:GetAttribute("Immer") then
 			d.Enabled = an
 		end
 	end
-	local glut = m:FindFirstChild("Glut")
-	if glut then
-		glut.Color = if an then Color3.fromRGB(255, 130, 40) else Color3.fromRGB(90, 40, 20)
-	end
-	if not an then
-		local platte = m:FindFirstChild("Pressplatte")
-		if platte then
-			platte.CFrame = platte:GetAttribute("Oben")
-		end
-		return
-	end
-	local tweens = {}
-	local platte = m:FindFirstChild("Pressplatte")
-	if platte then
-		table.insert(tweens, TweenService:Create(platte, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In, -1, true, 0.15), { CFrame = platte:GetAttribute("Unten") }))
-	end
-	local rad = m:FindFirstChild("Schleifrad")
-	if rad then
-		table.insert(tweens, TweenService:Create(rad, TweenInfo.new(0.5, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1), { CFrame = rad.CFrame * CFrame.Angles(math.pi, 0, 0) }))
-	end
-	local kristall = m:FindFirstChild("Kristall")
-	if kristall then
-		table.insert(tweens, TweenService:Create(kristall, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { CFrame = kristall.CFrame * CFrame.new(0, 0.6, 0) * CFrame.Angles(0, math.pi / 2, 0) }))
-	end
-	for _, t in tweens do
-		t:Play()
-	end
-	laufendeTweens[m] = tweens
 end
 
 ----------------------------------------------------------------------
@@ -514,7 +661,6 @@ local function rasterLeeren()
 		palette:Destroy()
 	end
 	maschinenOrdner:ClearAllChildren()
-	laufendeTweens = {}
 	zellen = {}
 	for x = 1, F.Breite do
 		zellen[x] = {}
@@ -973,7 +1119,6 @@ AKTIONEN.Entfernen = function(_spieler, d, x, z)
 		return
 	end
 	wareZurueck(d, feld)
-	laufendeTweens[feld.Modell] = nil
 	feld.Modell:Destroy()
 	zellen[x][z] = nil
 	for i, eintrag in d.Fabrik.Platziert do
@@ -995,7 +1140,6 @@ AKTIONEN.Drehen = function(_spieler, d, x, z)
 	local r = (feld.Richtung + 1) % 4
 	wareZurueck(d, feld)
 	feld.Modell:Destroy()
-	laufendeTweens[feld.Modell] = nil
 	feld.Richtung = r
 	feld.Modell = maschineBauen(feld.Typ, x, z, r)
 	for _, eintrag in d.Fabrik.Platziert do

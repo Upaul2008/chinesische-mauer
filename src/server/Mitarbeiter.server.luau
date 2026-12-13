@@ -9,7 +9,7 @@
 -- (Upgrade "Tiefer graben"): Sie benutzen dieselben Chancen wie die Lagen der Grube.
 -- Die Grube selbst wird dabei nicht kleiner (sonst wäre sie für dich schnell leer).
 --
--- Träger holen eine Ladung aus dem Steinlager, schieben ihren Handkarren die Straße entlang
+-- Träger holen eine Ladung aus dem Steinlager, tragen sie in zwei Körben an einer Schulterstange die Straße entlang
 -- bis zur Fabrik, legen die Steine ins Fabriklager und laufen zurück.
 -- Ist das Fabriklager voll, warten sie vor der Fabrik.
 --
@@ -18,13 +18,12 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Automatik = require(script.Parent.Automatik)
 local Fortschritt = require(script.Parent.Fortschritt)
 local BauHelfer = require(script.Parent.BauHelfer)
+local TraegerWeg = require(ReplicatedStorage.Shared.TraegerWeg)
 
 local Einstellungen = GameConfig.Mitarbeiter
 local zone = GameConfig.Zonen.Arbeiterlager
@@ -149,7 +148,7 @@ huettePrompt.RequiresLineOfSight = false
 huettePrompt.Parent = pult
 
 -- Das Steinlager: eine große Holzkiste (östliche Hälfte), vorne an der Straße
-local lagerCF = CFrame.new(mitte + Vector3.new(8, 0, 4))
+local lagerCF = CFrame.new(mitte + TraegerWeg.LagerVersatz)
 local lagerSteine = {} -- Steine in der Kiste, die je nach Füllstand sichtbar werden
 local lagerText
 do
@@ -257,52 +256,172 @@ huettePrompt.Triggered:Connect(function(spieler)
 end)
 
 ----------------------------------------------------------------------
--- Figuren: einfache Männchen aus Blöcken, mit Strohhut
+-- Figuren: chinesische Arbeiter mit Strohhut (Dǒulì), Tunika, roter Schärpe und Zopf
+--
+-- Jede Figur ist ein Model aus festen (verankerten) Teilen. Jedes Teil hat zwei Attribute:
+--   Glied   = zu welchem Körperteil es gehört ("Koerper", "Kopf", "ArmL", "ArmR", "BeinL",
+--             "BeinR", "KorbV", "KorbH")
+--   Versatz = wo es in der Grundhaltung sitzt, gemessen von der "Wurzel" (Mitte des Oberkörpers)
+-- Am Model steht für jedes Glied sein Drehpunkt (Attribut "Drehpunkt_<Glied>", z. B. die Schulter).
+-- Die Bewegung (Hacke schwingen, Laufen, Körbe schaukeln) macht der Client in
+-- src/client/MitarbeiterAnimation.client.luau. So läuft alles flüssig, ohne den Server zu bremsen.
 ----------------------------------------------------------------------
 
-local HAUT = { Color3.fromRGB(240, 200, 160), Color3.fromRGB(210, 165, 120), Color3.fromRGB(170, 120, 85) }
+local HAUT = { Color3.fromRGB(245, 210, 170), Color3.fromRGB(225, 180, 135), Color3.fromRGB(195, 145, 100) }
+local HAARE = Color3.fromRGB(25, 20, 20)
+local SCHAERPE = Color3.fromRGB(175, 35, 30)
+local SCHUH = Color3.fromRGB(30, 28, 26)
+local WICKEL = Color3.fromRGB(205, 195, 170)
+local BAMBUS = Color3.fromRGB(195, 175, 105)
+local KORB = Color3.fromRGB(165, 125, 70)
 
--- Baut eine Figur. Alle Teile hängen (verschweißt) an "Wurzel": Bewegt man die Wurzel,
--- bewegt sich die ganze Figur. Der rechte Arm ist extra, damit er schwingen kann.
-local function figurBauen(name, kleidung, zufall)
+local ARTEN = {
+	Steinhauer = { Tunika = Color3.fromRGB(150, 100, 65), Hose = Color3.fromRGB(80, 68, 55), Saum = Color3.fromRGB(110, 70, 45) },
+	Traeger = { Tunika = Color3.fromRGB(55, 85, 145), Hose = Color3.fromRGB(45, 48, 60), Saum = Color3.fromRGB(35, 55, 100) },
+}
+
+local function figurBauen(art, zufall)
+	local farben = ARTEN[art]
 	local modell = Instance.new("Model")
-	modell.Name = name
-	local wurzel = geist(teil("Wurzel", Vector3.new(2, 2, 1), CFrame.new(), Color3.new(1, 1, 1), nil, modell))
+	modell.Name = art
+	modell:SetAttribute("Art", art)
+	local wurzel = geist(teil("Wurzel", Vector3.new(0.2, 0.2, 0.2), CFrame.new(), Color3.new(1, 1, 1), nil, modell))
 	wurzel.Transparency = 1
 	modell.PrimaryPart = wurzel
 	local haut = HAUT[zufall:NextInteger(1, #HAUT)]
 
-	local function stueck(n, groesse, versatz, farbe, material)
-		local t = geist(teil(n, groesse, versatz, farbe, material, modell))
-		t.Anchored = false
-		t.Massless = true
-		local schweiss = Instance.new("WeldConstraint")
-		schweiss.Part0 = wurzel
-		schweiss.Part1 = t
-		schweiss.Parent = t
+	local function p(glied, name, groesse, versatz, farbe, material, form)
+		local t = geist(teil(name, groesse, versatz, farbe, material or Enum.Material.SmoothPlastic, modell))
+		if form then
+			t.Shape = form
+		end
+		t:SetAttribute("Glied", glied)
+		t:SetAttribute("Versatz", versatz)
 		return t
 	end
+	local function drehpunkt(glied, cf)
+		modell:SetAttribute("Drehpunkt_" .. glied, cf)
+	end
+	local stoff = Enum.Material.Fabric
 
-	stueck("Bein", Vector3.new(0.9, 2, 0.9), CFrame.new(-0.5, -2, 0), Color3.fromRGB(60, 55, 50))
-	stueck("Bein", Vector3.new(0.9, 2, 0.9), CFrame.new(0.5, -2, 0), Color3.fromRGB(60, 55, 50))
-	stueck("Koerper", Vector3.new(2, 2, 1), CFrame.new(0, 0, 0), kleidung, Enum.Material.Fabric)
-	stueck("Guertel", Vector3.new(2.05, 0.3, 1.05), CFrame.new(0, -0.7, 0), Color3.fromRGB(70, 45, 30))
-	stueck("Kopf", Vector3.new(1.2, 1.2, 1.2), CFrame.new(0, 1.6, 0), haut)
-	stueck("Arm", Vector3.new(0.8, 2, 0.8), CFrame.new(-1.4, 0, 0), kleidung, Enum.Material.Fabric)
-	-- Strohhut: flache, breite Scheibe und ein kleiner Kegel obendrauf
-	local hut = stueck("Hut", Vector3.new(0.3, 3, 3), CFrame.new(0, 2.3, 0) * CFrame.Angles(0, 0, math.rad(90)), STROH, Enum.Material.Grass)
-	hut.Shape = Enum.PartType.Cylinder
-	local spitze = stueck("Hutspitze", Vector3.new(0.6, 1.4, 1.4), CFrame.new(0, 2.6, 0) * CFrame.Angles(0, 0, math.rad(90)), STROH, Enum.Material.Grass)
-	spitze.Shape = Enum.PartType.Cylinder
+	-- Oberkörper: Tunika mit Kreuzkragen, Saum über den Hüften, rote Schärpe mit Knoten
+	p("Koerper", "Tunika", Vector3.new(2, 1.9, 1.05), CFrame.new(0, 0.05, 0), farben.Tunika, stoff)
+	p("Koerper", "Saum", Vector3.new(2.15, 0.75, 1.15), CFrame.new(0, -1.15, 0), farben.Tunika, stoff)
+	p("Koerper", "Saumkante", Vector3.new(2.17, 0.15, 1.17), CFrame.new(0, -1.5, 0), farben.Saum, stoff)
+	p("Koerper", "Schaerpe", Vector3.new(2.2, 0.35, 1.2), CFrame.new(0, -0.7, 0), SCHAERPE, stoff)
+	p("Koerper", "Knoten", Vector3.new(0.35, 0.35, 0.2), CFrame.new(0.55, -0.7, -0.66), SCHAERPE, stoff)
+	p("Koerper", "Band", Vector3.new(0.18, 0.7, 0.08), CFrame.new(0.5, -1.15, -0.67) * CFrame.Angles(0, 0, math.rad(8)), SCHAERPE, stoff)
+	p("Koerper", "Band", Vector3.new(0.18, 0.6, 0.08), CFrame.new(0.65, -1.1, -0.67) * CFrame.Angles(0, 0, math.rad(-10)), SCHAERPE, stoff)
+	p("Koerper", "Kragen", Vector3.new(0.22, 1.5, 0.06), CFrame.new(0.2, 0.35, -0.55) * CFrame.Angles(0, 0, math.rad(32)), farben.Saum, stoff)
+	p("Koerper", "Kragen", Vector3.new(1.1, 0.22, 0.06), CFrame.new(0, 0.9, -0.55), farben.Saum, stoff)
+	p("Koerper", "Knopf", Vector3.new(0.14, 0.14, 0.06), CFrame.new(0.55, 0.35, -0.57), Color3.fromRGB(220, 190, 90), Enum.Material.Metal)
+	p("Koerper", "Hals", Vector3.new(0.5, 0.35, 0.5), CFrame.new(0, 1.15, 0), haut)
+	if art == "Steinhauer" then
+		-- Lederschurz und ein Flicken auf dem Rücken
+		p("Koerper", "Schurz", Vector3.new(1.5, 1.5, 0.1), CFrame.new(0, -1.05, -0.65), Color3.fromRGB(110, 75, 45), Enum.Material.Leather)
+		p("Koerper", "Flicken", Vector3.new(0.6, 0.6, 0.06), CFrame.new(-0.4, 0.2, 0.55), farben.Saum, stoff)
+	end
 
-	-- rechter Arm (an der Schulter drehbar)
-	local arm = stueck("ArmRechts", Vector3.new(0.8, 2, 0.8), CFrame.new(1.4, 0, 0), kleidung, Enum.Material.Fabric)
-	return modell, wurzel, arm
+	-- Kopf mit Gesicht, Haaren und Zopf, darauf der spitze Strohhut
+	drehpunkt("Kopf", CFrame.new(0, 1.2, 0))
+	p("Kopf", "Kopf", Vector3.new(1.15, 1.2, 1.1), CFrame.new(0, 1.85, 0), haut)
+	for _, seite in { -1, 1 } do
+		p("Kopf", "Auge", Vector3.new(0.2, 0.1, 0.05), CFrame.new(seite * 0.25, 1.95, -0.56), Color3.fromRGB(20, 15, 15))
+		p("Kopf", "Braue", Vector3.new(0.3, 0.06, 0.05), CFrame.new(seite * 0.26, 2.1, -0.56) * CFrame.Angles(0, 0, seite * math.rad(-8)), HAARE)
+	end
+	p("Kopf", "Nase", Vector3.new(0.14, 0.22, 0.08), CFrame.new(0, 1.8, -0.59), haut)
+	p("Kopf", "Mund", Vector3.new(0.34, 0.06, 0.05), CFrame.new(0, 1.55, -0.56), Color3.fromRGB(140, 60, 55))
+	p("Kopf", "Haare", Vector3.new(1.2, 1.0, 0.4), CFrame.new(0, 1.95, 0.42), HAARE)
+	p("Kopf", "Zopf", Vector3.new(0.22, 1.9, 0.22), CFrame.new(0, 1.05, 0.66) * CFrame.Angles(math.rad(-6), 0, 0), HAARE, stoff)
+	p("Kopf", "Zopfband", Vector3.new(0.27, 0.2, 0.27), CFrame.new(0, 0.15, 0.72), SCHAERPE, stoff)
+	-- Strohhut aus Scheiben, die nach oben kleiner werden (sieht aus wie ein flacher Kegel)
+	local hutY = 2.5
+	for i, durchmesser in { 3.8, 3.0, 2.2, 1.45, 0.75, 0.3 } do
+		local farbe = STROH:Lerp(Color3.fromRGB(170, 135, 70), (i % 2) * 0.25 + zufall:NextNumber(0, 0.1))
+		p("Kopf", "Hut", Vector3.new(0.14, durchmesser, durchmesser), CFrame.new(0, hutY + (i - 1) * 0.13, 0) * CFrame.Angles(0, 0, math.rad(90)), farbe, Enum.Material.Grass, Enum.PartType.Cylinder)
+	end
+	p("Kopf", "Hutband", Vector3.new(0.08, 1.5, 1.5), CFrame.new(0, hutY + 0.33, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(120, 45, 35), stoff, Enum.PartType.Cylinder)
+	p("Kopf", "Kinnband", Vector3.new(1.2, 0.05, 0.05), CFrame.new(0, 1.3, -0.35), Color3.fromRGB(90, 60, 35), stoff)
+
+	-- Beine: Hose, Wadenwickel, Stoffschuhe. Drehpunkt an der Hüfte.
+	for _, s in { { "BeinL", -0.5 }, { "BeinR", 0.5 } } do
+		local glied, x = s[1], s[2]
+		drehpunkt(glied, CFrame.new(x, -1.0, 0))
+		p(glied, "Hose", Vector3.new(0.85, 1.55, 0.85), CFrame.new(x, -1.9, 0), farben.Hose, stoff)
+		p(glied, "Wickel", Vector3.new(0.9, 0.4, 0.9), CFrame.new(x, -2.5, 0), WICKEL, stoff)
+		p(glied, "Schuh", Vector3.new(0.85, 0.35, 1.2), CFrame.new(x, -2.83, -0.15), SCHUH, stoff)
+	end
+
+	-- Arme: weiter Ärmel, Stulpe, Hand. Drehpunkt an der Schulter.
+	for _, s in { { "ArmL", -1.38 }, { "ArmR", 1.38 } } do
+		local glied, x = s[1], s[2]
+		drehpunkt(glied, CFrame.new(x, 0.8, 0))
+		p(glied, "Aermel", Vector3.new(0.75, 1.35, 0.8), CFrame.new(x, 0.25, 0), farben.Tunika, stoff)
+		p(glied, "Stulpe", Vector3.new(0.95, 0.4, 0.95), CFrame.new(x, -0.6, 0), farben.Saum, stoff)
+		p(glied, "Hand", Vector3.new(0.55, 0.55, 0.55), CFrame.new(x, -1.05, 0), haut)
+	end
+
+	if art == "Steinhauer" then
+		-- Spitzhacke in der rechten Hand: Holzstiel nach vorne, eiserner Kopf mit zwei Spitzen
+		p("ArmR", "Stiel", Vector3.new(0.25, 0.25, 3.2), CFrame.new(1.38, -1.05, -1.4), Color3.fromRGB(120, 80, 45), Enum.Material.Wood)
+		p("ArmR", "Bindung", Vector3.new(0.35, 0.35, 0.4), CFrame.new(1.38, -1.05, -2.85), Color3.fromRGB(80, 55, 30), stoff)
+		p("ArmR", "Hacke", Vector3.new(0.3, 1.0, 0.4), CFrame.new(1.38, -0.55, -2.95) * CFrame.Angles(math.rad(-15), 0, 0), Color3.fromRGB(85, 88, 95), Enum.Material.Metal)
+		local spitze = p("ArmR", "Spitze", Vector3.new(0.3, 1.2, 0.35), CFrame.new(1.38, -1.75, -3.05) * CFrame.Angles(math.rad(20), 0, 0), Color3.fromRGB(110, 115, 125), Enum.Material.Metal)
+		local splitter = Instance.new("ParticleEmitter")
+		splitter.Name = "Splitter"
+		splitter.Color = ColorSequence.new(Color3.fromRGB(150, 145, 135), Color3.fromRGB(110, 105, 100))
+		splitter.Size = NumberSequence.new(0.3, 0.05)
+		splitter.Lifetime = NumberRange.new(0.4, 0.8)
+		splitter.Speed = NumberRange.new(6, 11)
+		splitter.SpreadAngle = Vector2.new(60, 60)
+		splitter.Acceleration = Vector3.new(0, -35, 0)
+		splitter.Rate = 0 -- der Client lässt sie bei jedem Schlag sprühen (Emit)
+		splitter.Parent = spitze
+		local staub = Instance.new("ParticleEmitter")
+		staub.Name = "Staub"
+		staub.Color = ColorSequence.new(Color3.fromRGB(190, 180, 165))
+		staub.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 2) })
+		staub.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+		staub.Lifetime = NumberRange.new(0.6, 1)
+		staub.Speed = NumberRange.new(1, 3)
+		staub.SpreadAngle = Vector2.new(180, 180)
+		staub.Rate = 0
+		staub.Parent = spitze
+	else
+		-- Schulterstange aus Bambus mit zwei geflochtenen Körben vorne und hinten
+		p("Koerper", "Stange", Vector3.new(0.22, 0.22, 7.2), CFrame.new(0.95, 1.2, 0), BAMBUS, Enum.Material.Wood)
+		for _, z in { -2.4, -0.8, 0.8, 2.4 } do
+			p("Koerper", "Knoten", Vector3.new(0.28, 0.28, 0.12), CFrame.new(0.95, 1.2, z), Color3.fromRGB(160, 140, 80), Enum.Material.Wood)
+		end
+		for _, s in { { "KorbV", -3.3 }, { "KorbH", 3.3 } } do
+			local glied, z = s[1], s[2]
+			drehpunkt(glied, CFrame.new(0.95, 1.2, z))
+			for _, dx in { -0.55, 0.55 } do
+				p(glied, "Seil", Vector3.new(0.06, 1.9, 0.06), CFrame.new(0.95 + dx * 0.6, 0.25, z) * CFrame.Angles(0, 0, -dx * 0.5), Color3.fromRGB(150, 120, 80), stoff)
+			end
+			p(glied, "Korb", Vector3.new(1.5, 1.0, 1.5), CFrame.new(0.95, -1.15, z), KORB, Enum.Material.Wood)
+			p(glied, "Rand", Vector3.new(1.65, 0.15, 1.65), CFrame.new(0.95, -0.62, z), Color3.fromRGB(130, 95, 50), Enum.Material.Wood)
+			p(glied, "Boden", Vector3.new(1.3, 0.12, 1.3), CFrame.new(0.95, -1.7, z), Color3.fromRGB(130, 95, 50), Enum.Material.Wood)
+			for i = 1, 3 do
+				local stein = p(glied, "Stein", Vector3.new(0.7, 0.6, 0.7), CFrame.new(0.95 + (i - 2) * 0.4, -0.45, z + (i % 2 - 0.5) * 0.4) * CFrame.Angles(i, i * 2, 0), GameConfig.Steinarten[1].Farbe, Enum.Material.Slate)
+				stein.Transparency = 1
+			end
+		end
+	end
+	return modell, wurzel
 end
 
--- Achtung: WeldConstraints merken sich den Abstand, den die Teile haben, wenn die Figur in den
--- Workspace kommt. Darum wird jede Figur bei (0,0,0) gebaut, dann in den Workspace gelegt
--- und erst danach an ihren Platz geschoben.
+-- Teile an ihren Platz stellen: Wurzel bei "cf", jedes Teil an seinem Versatz (Grundhaltung).
+-- (Der Client bewegt sie danach weiter.)
+local function figurHinstellen(modell, cf)
+	modell:SetAttribute("Wurzel", cf)
+	for _, t in modell:GetChildren() do
+		if t:IsA("BasePart") then
+			local versatz = t:GetAttribute("Versatz")
+			t.CFrame = if versatz then cf * versatz else cf
+		end
+	end
+end
 
 ----------------------------------------------------------------------
 -- Steinhauer am Rand der Grube
@@ -317,16 +436,15 @@ for i = 1, 10 do
 	local seite = if i % 2 == 1 then -1 else 1
 	local spalte = math.ceil(i / 2) -- 1 bis 5
 	local x = grube.X + (spalte - 3) * 7
-	local position = Vector3.new(x, 3, grube.Z + seite * randAbstand)
-	hauerPlaetze[i] = CFrame.lookAt(position, Vector3.new(x, 3, grube.Z))
+	local position = Vector3.new(x, 3.3, grube.Z + seite * randAbstand)
+	hauerPlaetze[i] = CFrame.lookAt(position, Vector3.new(x, 3.3, grube.Z))
 end
 
-local hauer = {} -- Liste von { Modell, Tween }
+local hauer = {} -- Liste von Modellen
 
 local function hauerEntfernen()
 	for _, h in hauer do
-		h.Tween:Cancel()
-		h.Modell:Destroy()
+		h:Destroy()
 	end
 	hauer = {}
 end
@@ -335,130 +453,34 @@ local function hauerBauen(anzahl)
 	hauerEntfernen()
 	local zufall = Random.new(11)
 	for i = 1, math.min(anzahl, #hauerPlaetze) do
-		local modell, wurzel, arm = figurBauen("Steinhauer", Color3.fromRGB(170, 80, 55), zufall)
-		-- Spitzhacke in der rechten Hand (hängt am Arm)
-		local stiel = geist(teil("Stiel", Vector3.new(0.3, 3, 0.3), CFrame.new(1.4, -1.2, -1.2) * CFrame.Angles(math.rad(90), 0, 0), HOLZ, Enum.Material.Wood, modell))
-		stiel.Anchored = false
-		stiel.Massless = true
-		local kopf = geist(teil("Hacke", Vector3.new(0.3, 0.4, 2.4), CFrame.new(1.4, -1.2, -2.6) * CFrame.Angles(math.rad(90), 0, 0), Color3.fromRGB(90, 95, 105), Enum.Material.Metal, modell))
-		kopf.Anchored = false
-		kopf.Massless = true
-		for _, t in { stiel, kopf } do
-			local schweiss = Instance.new("WeldConstraint")
-			schweiss.Part0 = arm
-			schweiss.Part1 = t
-			schweiss.Parent = t
-		end
-		-- Steinsplitter, die beim Schlagen fliegen
-		local splitter = Instance.new("ParticleEmitter")
-		splitter.Name = "Splitter"
-		splitter.Color = ColorSequence.new(Color3.fromRGB(150, 145, 135))
-		splitter.Size = NumberSequence.new(0.25, 0.05)
-		splitter.Lifetime = NumberRange.new(0.4, 0.8)
-		splitter.Speed = NumberRange.new(5, 9)
-		splitter.SpreadAngle = Vector2.new(50, 50)
-		splitter.Acceleration = Vector3.new(0, -30, 0)
-		splitter.Rate = 6
-		splitter.Parent = kopf
-
-		modell.Parent = figurenOrdner
+		local modell = figurBauen("Steinhauer", zufall)
 		local platz = hauerPlaetze[i]
-		wurzel.CFrame = platz
-
-		-- Der Arm wird fest (verankert) und schwingt: hoch über dem Kopf, dann runter.
-		-- Hacke und Stiel hängen am Arm und schwingen mit.
-		for _, w in arm:GetChildren() do
-			if w:IsA("WeldConstraint") then
-				w:Destroy()
-			end
+		-- Ein Felsbrocken vor dem Steinhauer, an dem er arbeitet, und ein kleiner Haufen daneben
+		local fels = geist(teil("Fels", Vector3.new(2.6, 2.2, 2.4), platz * CFrame.new(0.6, -2.4, -3.6) * CFrame.Angles(0.3, 0.7, 0.2), Color3.fromRGB(125, 120, 112), Enum.Material.Slate, modell))
+		fels.CanCollide = true
+		for k = 1, 4 do
+			geist(teil("Brocken", Vector3.new(0.7, 0.6, 0.7) * zufall:NextNumber(0.7, 1.3), platz * CFrame.new(-1.6 + zufall:NextNumber(-0.6, 0.6), -3.0, -2 + k * 0.4) * CFrame.Angles(k, k * 2, 0), Color3.fromRGB(145, 140, 130), Enum.Material.Slate, modell))
 		end
-		arm.Anchored = true
-		local schulter = platz * CFrame.new(1.4, 0.8, 0)
-		local oben = schulter * CFrame.Angles(math.rad(150), 0, 0) * CFrame.new(0, -0.8, 0)
-		local unten = schulter * CFrame.Angles(math.rad(40), 0, 0) * CFrame.new(0, -0.8, 0)
-		arm.CFrame = oben
-		local tween = TweenService:Create(
-			arm,
-			TweenInfo.new(zufall:NextNumber(0.35, 0.5), Enum.EasingStyle.Quad, Enum.EasingDirection.In, -1, true, zufall:NextNumber(0.2, 0.5)),
-			{ CFrame = unten }
-		)
-		task.delay(zufall:NextNumber(0, 1), function()
-			tween:Play()
-		end)
-		table.insert(hauer, { Modell = modell, Tween = tween })
+		-- Takt und Startzeit, damit nicht alle im Gleichschritt hacken
+		modell:SetAttribute("Takt", zufall:NextNumber(1.1, 1.5))
+		modell:SetAttribute("Versetzt", zufall:NextNumber(0, 2))
+		modell.Parent = figurenOrdner
+		figurHinstellen(modell, platz)
+		table.insert(hauer, modell)
 	end
 end
 
 ----------------------------------------------------------------------
--- Träger mit Handkarren
+-- Träger mit Schulterstange und zwei Körben
 ----------------------------------------------------------------------
 
--- Der Weg: vom Steinlager über die Straße bis vor die Tür der Fabrik.
-local fabrik = GameConfig.Fabrik.Position
-local fabrikTuerZ = fabrik.Z - (GameConfig.Fabrik.Tiefe * GameConfig.Fabrik.Zelle) / 2 - GameConfig.Fabrik.Rand - 6 -- vor der Nordwand
-local SPUR_Z = 5 -- auf der rechten Fahrspur der Hauptstraße (die Träger sind nicht anfassbar)
-local wegEcken = {
-	Vector3.new(lagerCF.X, 0, lagerCF.Z + 6),
-	Vector3.new(lagerCF.X, 0, SPUR_Z),
-	Vector3.new(fabrik.X, 0, SPUR_Z),
-	Vector3.new(fabrik.X, 0, fabrikTuerZ),
-}
-
-local pfad = nil -- { Punkte = { Vector3 }, Strecke = { bis hierher gelaufene Studs }, Laenge }
-
--- Den Weg in kleine Stücke teilen und für jedes Stück die Bodenhöhe suchen
-local function pfadBerechnen()
-	local karte = workspace:FindFirstChild("Karte")
-	local parameter = RaycastParams.new()
-	parameter.FilterType = Enum.RaycastFilterType.Include
-	parameter.FilterDescendantsInstances = if karte then { karte } else {}
-	local punkte, strecke = {}, {}
-	local gelaufen = 0
-	local function hinzu(p)
-		local treffer = workspace:Raycast(Vector3.new(p.X, 4, p.Z), Vector3.new(0, -12, 0), parameter)
-		local y = if treffer then math.clamp(treffer.Position.Y, -1, 3) else 0
-		local punkt = Vector3.new(p.X, y, p.Z)
-		if #punkte > 0 then
-			gelaufen += (punkt - punkte[#punkte]).Magnitude
-		end
-		table.insert(punkte, punkt)
-		table.insert(strecke, gelaufen)
-	end
-	hinzu(wegEcken[1])
-	for i = 2, #wegEcken do
-		local von, bis = wegEcken[i - 1], wegEcken[i]
-		local schritte = math.max(1, math.ceil((bis - von).Magnitude / 6))
-		for s = 1, schritte do
-			hinzu(von:Lerp(bis, s / schritte))
-		end
-	end
-	return { Punkte = punkte, Strecke = strecke, Laenge = gelaufen }
-end
+local pfad = nil
 
 local function holePfad()
 	if not pfad then
-		pfad = pfadBerechnen()
+		pfad = TraegerWeg.berechnen()
 	end
 	return pfad
-end
-
--- Wo ist man nach "s" Studs auf dem Weg? Gibt Position und Blickrichtung zurück.
-local function pfadPunkt(s)
-	local p = holePfad()
-	s = math.clamp(s, 0, p.Laenge)
-	local lo, hi = 1, #p.Strecke
-	while hi - lo > 1 do
-		local m = (lo + hi) // 2
-		if p.Strecke[m] <= s then
-			lo = m
-		else
-			hi = m
-		end
-	end
-	local a, b = p.Punkte[lo], p.Punkte[hi]
-	local stueck = p.Strecke[hi] - p.Strecke[lo]
-	local t = if stueck > 0 then (s - p.Strecke[lo]) / stueck else 0
-	return a:Lerp(b, t), (b - a)
 end
 
 -- Für die Rechnung "Während du weg warst": eine ganze Fahrt hin und zurück, plus Laden
@@ -466,7 +488,7 @@ Automatik.fahrtDauer = function(werte)
 	return 2 * holePfad().Laenge / werte.TraegerTempo + 6
 end
 
-local traeger = {} -- Liste von { Modell, Wurzel, Steine = { Teile }, Phase, Start, Dauer, Ladung, Nummer }
+local traeger = {} -- Liste von { Modell, Steine = { Teile }, Phase, Start, Dauer, Ladung, Nummer }
 
 local function traegerEntfernen()
 	for _, t in traeger do
@@ -475,69 +497,36 @@ local function traegerEntfernen()
 	traeger = {}
 end
 
+-- Phase am Model eintragen: Daraus rechnet der Client, wo der Träger gerade läuft
+local function phaseSetzen(t, phase, start, dauer)
+	t.Phase, t.Start, t.Dauer = phase, start, dauer
+	t.Modell:SetAttribute("Phase", phase)
+	t.Modell:SetAttribute("Start", start)
+	t.Modell:SetAttribute("Dauer", dauer)
+end
+
 local function traegerBauen(anzahl)
 	traegerEntfernen()
 	local zufall = Random.new(23)
+	local jetzt = workspace:GetServerTimeNow()
 	for i = 1, anzahl do
-		local modell, wurzel, arm = figurBauen("Traeger", Color3.fromRGB(70, 110, 170), zufall)
-		-- Arme nach vorne zum Karren (Schweißnaht neu, damit sie die neue Haltung merkt)
-		local function armHalten(t, x)
-			for _, w in t:GetChildren() do
-				if w:IsA("WeldConstraint") then
-					w:Destroy()
-				end
-			end
-			t.CFrame = CFrame.new(x, 0.2, -0.8) * CFrame.Angles(math.rad(70), 0, 0)
-			local schweiss = Instance.new("WeldConstraint")
-			schweiss.Part0 = wurzel
-			schweiss.Part1 = t
-			schweiss.Parent = t
-		end
-		armHalten(arm, 1.4)
-		armHalten(modell:FindFirstChild("Arm"), -1.4)
-		-- Der Handkarren vor dem Träger
-		local function karrenTeil(n, groesse, cf, farbe, material)
-			local t = geist(teil(n, groesse, cf, farbe, material, modell))
-			t.Anchored = false
-			t.Massless = true
-			local schweiss = Instance.new("WeldConstraint")
-			schweiss.Part0 = wurzel
-			schweiss.Part1 = t
-			schweiss.Parent = t
-			return t
-		end
-		karrenTeil("Ladeflaeche", Vector3.new(3, 0.4, 3.4), CFrame.new(0, -1.3, -4), HOLZ, Enum.Material.WoodPlanks)
-		karrenTeil("Rand", Vector3.new(3, 1, 0.3), CFrame.new(0, -0.6, -5.6), HOLZ_DUNKEL, Enum.Material.Wood)
-		karrenTeil("Rand", Vector3.new(0.3, 1, 3.4), CFrame.new(-1.4, -0.6, -4), HOLZ_DUNKEL, Enum.Material.Wood)
-		karrenTeil("Rand", Vector3.new(0.3, 1, 3.4), CFrame.new(1.4, -0.6, -4), HOLZ_DUNKEL, Enum.Material.Wood)
-		karrenTeil("Griff", Vector3.new(0.25, 0.25, 2.4), CFrame.new(-1.3, -0.6, -1.6), HOLZ_DUNKEL, Enum.Material.Wood)
-		karrenTeil("Griff", Vector3.new(0.25, 0.25, 2.4), CFrame.new(1.3, -0.6, -1.6), HOLZ_DUNKEL, Enum.Material.Wood)
-		local rad = karrenTeil("Rad", Vector3.new(0.4, 2, 2), CFrame.new(0, -2, -4.2), HOLZ_DUNKEL, Enum.Material.Wood)
-		rad.Shape = Enum.PartType.Cylinder
+		local modell = figurBauen("Traeger", zufall)
 		local steine = {}
-		for s = 1, 5 do
-			local stein = karrenTeil("Stein", Vector3.new(1.1, 1.1, 1.1), CFrame.new((s % 3 - 1) * 0.9, -0.6 + (if s > 3 then 0.8 else 0), -4 + (s % 2 - 0.5) * 1.2), GameConfig.Steinarten[1].Farbe, Enum.Material.Slate)
-			stein.Transparency = 1
-			table.insert(steine, stein)
+		for _, t in modell:GetChildren() do
+			if t.Name == "Stein" then
+				table.insert(steine, t)
+			end
 		end
-
 		modell.Parent = figurenOrdner
-		local start, richtung = pfadPunkt(0)
-		wurzel.CFrame = CFrame.lookAt(start + Vector3.new(0, 3, 0), start + Vector3.new(0, 3, 0) + richtung)
-		table.insert(traeger, {
-			Modell = modell,
-			Wurzel = wurzel,
-			Steine = steine,
-			Phase = "Warten",
-			Start = os.clock() + (i - 1) * 3, -- nicht alle gleichzeitig losschicken
-			Dauer = 0,
-			Ladung = {},
-			Nummer = i,
-		})
+		local start, richtung = TraegerWeg.punkt(holePfad(), 0)
+		figurHinstellen(modell, CFrame.lookAt(start + Vector3.new(0, 3, 0), start + Vector3.new(0, 3, 0) + richtung))
+		local t = { Modell = modell, Steine = steine, Ladung = {}, Nummer = i }
+		phaseSetzen(t, "Warten", jetzt + (i - 1) * 3, 0) -- nicht alle gleichzeitig losschicken
+		table.insert(traeger, t)
 	end
 end
 
--- Was gerade auf den Karren liegt (zum Speichern: kommt zurück ins Steinlager)
+-- Was gerade in den Körben liegt (zum Speichern: kommt zurück ins Steinlager)
 local letzterBesitzer = Automatik.besitzer() -- für wen die Träger gerade laufen
 Automatik.karrenLadung = function(spieler)
 	local summe = {}
@@ -551,8 +540,8 @@ Automatik.karrenLadung = function(spieler)
 	return summe
 end
 
--- Steine auf dem Karren zeigen (Farbe der wertvollsten Steinart)
-local function karrenFuellen(t)
+-- Steine in den Körben zeigen (Farbe der wertvollsten Steinart)
+local function koerbeFuellen(t)
 	local summe = Automatik.summe(t.Ladung)
 	local beste = nil
 	for _, art in GameConfig.Steinarten do
@@ -560,15 +549,17 @@ local function karrenFuellen(t)
 			beste = art
 		end
 	end
+	local sichtbar = if summe > 0 then math.clamp(math.ceil(summe / 4), 2, #t.Steine) else 0
 	for i, stein in t.Steine do
-		stein.Transparency = if summe > 0 and i <= math.ceil(summe / 4) then 0 else 1
+		stein.Transparency = if i <= sichtbar then 0 else 1
 		if beste then
 			stein.Color = beste.Farbe
 		end
 	end
 end
 
--- Jeden Frame: Träger weiterlaufen lassen und an den Enden Steine laden/abladen
+-- Alle 0,2 Sekunden: Ist ein Träger angekommen? Dann laden, abladen oder umkehren.
+-- (Das Laufen selbst zeigt der Client.)
 local function traegerSchritt()
 	local besitzer = Automatik.besitzer()
 	if not besitzer or #traeger == 0 then
@@ -576,7 +567,7 @@ local function traegerSchritt()
 	end
 	local d = Automatik.holen(besitzer)
 	local werte = Automatik.werte(besitzer)
-	local jetzt = os.clock()
+	local jetzt = workspace:GetServerTimeNow()
 	local p = holePfad()
 
 	for _, t in traeger do
@@ -587,14 +578,12 @@ local function traegerSchritt()
 				local ladung, gesamt = Automatik.nehmen(d.Steinlager, werte.TraegerLadung)
 				if gesamt > 0 then
 					t.Ladung = ladung
-					t.Phase = "Hin"
-					t.Start = jetzt
-					t.Dauer = p.Laenge / werte.TraegerTempo
-					karrenFuellen(t)
+					koerbeFuellen(t)
 					lagerAnzeigen()
 					Automatik.geaendert(besitzer)
+					phaseSetzen(t, "Hin", jetzt, p.Laenge / werte.TraegerTempo)
 				else
-					t.Start = jetzt + 2 -- in 2 Sekunden noch mal schauen
+					t.Start = jetzt + 2 -- in 2 Sekunden noch mal schauen (steht weiter da)
 				end
 			end
 		elseif t.Phase == "Abladen" then
@@ -605,37 +594,19 @@ local function traegerSchritt()
 					Automatik.dazu(d.Fabriklager, id, n)
 				end
 				Automatik.geaendert(besitzer)
-				karrenFuellen(t)
+				koerbeFuellen(t)
 				if Automatik.summe(t.Ladung) > 0 then
 					t.Start = jetzt + 3 -- Fabriklager voll: warten
 				else
-					t.Phase = "Zurueck"
-					t.Start = jetzt
-					t.Dauer = p.Laenge / werte.TraegerTempo
+					phaseSetzen(t, "Zurueck", jetzt, p.Laenge / werte.TraegerTempo)
 				end
 			end
-		else
-			-- unterwegs
-			local anteil = math.clamp(vergangen / math.max(0.1, t.Dauer), 0, 1)
-			local s = if t.Phase == "Hin" then anteil * p.Laenge else (1 - anteil) * p.Laenge
-			local position, richtung = pfadPunkt(s)
-			if t.Phase == "Zurueck" then
-				richtung = -richtung
-			end
-			-- leichtes Auf und Ab beim Laufen
-			local wippen = math.abs(math.sin(vergangen * 8)) * 0.25
-			local oben = position + Vector3.new(0, 3 + wippen, 0)
-			if richtung.Magnitude > 0.01 then
-				t.Wurzel.CFrame = CFrame.lookAt(oben, oben + Vector3.new(richtung.X, 0, richtung.Z))
-			end
-			if anteil >= 1 then
-				t.Phase = if t.Phase == "Hin" then "Abladen" else "Warten"
-				t.Start = jetzt + 1 -- kurz stehen bleiben
-			end
+		elseif vergangen >= t.Dauer then
+			-- angekommen: kurz stehen bleiben (Körbe absetzen oder aufnehmen)
+			phaseSetzen(t, if t.Phase == "Hin" then "Abladen" else "Warten", jetzt + 1.5, 0)
 		end
 	end
 end
-
 ----------------------------------------------------------------------
 -- Steinhauer: alle paar Sekunden ein Stein ins Steinlager
 ----------------------------------------------------------------------
@@ -704,7 +675,7 @@ Automatik.NeuAufbauen.Event:Connect(function(spieler)
 	end
 end)
 Automatik.BesitzerGeaendert.Event:Connect(function(neuer)
-	-- Ladungen auf den Karren gehören dem alten Besitzer: zurück in sein Steinlager
+	-- Ladungen in den Körben gehören dem alten Besitzer: zurück in sein Steinlager
 	if letzterBesitzer then
 		local alt = Automatik.holen(letzterBesitzer)
 		for _, t in traeger do
@@ -788,7 +759,12 @@ end)
 -- Los geht's
 ----------------------------------------------------------------------
 
-RunService.Heartbeat:Connect(traegerSchritt)
+task.spawn(function()
+	while true do
+		task.wait(0.2)
+		traegerSchritt()
+	end
+end)
 
 task.spawn(function()
 	while true do
@@ -801,7 +777,7 @@ end)
 task.defer(function()
 	workspace:WaitForChild("Karte", 30)
 	task.wait(1)
-	pfad = pfadBerechnen()
+	pfad = TraegerWeg.berechnen()
 	aufbauen()
 end)
 

@@ -296,7 +296,7 @@ end)
 Automatik.palettenAufBand = function(_spieler)
 	return {}
 end
--- Dasselbe für die Steine auf den Karren der Träger (setzt Mitarbeiter.server.luau),
+-- Dasselbe für die Steine in den Körben der Träger (setzt Mitarbeiter.server.luau),
 -- die kommen zurück ins Steinlager.
 Automatik.karrenLadung = function(_spieler)
 	return {}
