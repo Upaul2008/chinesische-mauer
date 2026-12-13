@@ -1,0 +1,493 @@
+-- Fahrzeuge (Client): Händler-Fenster, Rufen-Knopf und das Fahren selbst.
+--
+-- Was dieses Skript macht:
+--   1. Vor dem Fahrzeughändler E drücken -> Fenster mit allen Fahrzeugen. Kaufen, Rufen, Wegschicken.
+--   2. Unten rechts gibt es den Knopf "Fahrzeug rufen (V)", sobald du ein Fahrzeug hast.
+--   3. Sitzt du in deinem Fahrzeug, steuerst du es: W = Gas, S = Bremse/Rückwärts, A/D = Lenken,
+--      Leertaste = Aussteigen. Unten in der Mitte steht dein Tempo.
+--
+-- Was gekauft wird und wo ein Fahrzeug erscheint, entscheidet der Server
+-- (siehe src/server/Fahrzeuge.server.luau).
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Fahren = GameConfig.Fahren
+
+local spieler = Players.LocalPlayer
+local remotesOrdner = ReplicatedStorage:WaitForChild("Remotes")
+local aktionEvent = remotesOrdner:WaitForChild(Fahren.RemoteAktion)
+local datenEvent = remotesOrdner:WaitForChild(Fahren.RemoteDaten)
+local vorlagen = ReplicatedStorage:WaitForChild("FahrzeugVorlagen")
+
+-- Farben wie in den anderen Läden
+local DUNKEL = Color3.fromRGB(40, 35, 30)
+local MITTEL = Color3.fromRGB(60, 54, 47)
+local HELL = Color3.fromRGB(235, 230, 220)
+local GRAU = Color3.fromRGB(170, 160, 150)
+local GRUEN = Color3.fromRGB(90, 160, 90)
+local GOLD = Color3.fromRGB(230, 170, 40)
+local AUS = Color3.fromRGB(90, 85, 80)
+local ROT = Color3.fromRGB(180, 80, 70)
+
+local daten = { Besitz = {}, Ausgewaehlt = nil, Unterwegs = nil }
+
+local function goldWert()
+	local leaderstats = spieler:FindFirstChild("leaderstats")
+	local gold = leaderstats and leaderstats:FindFirstChild("Gold")
+	return if gold then gold.Value else 0
+end
+
+local function zahlText(zahl)
+	local text = tostring(math.floor(zahl))
+	while true do
+		local neu, anzahl = text:gsub("^(%d+)(%d%d%d)", "%1.%2")
+		text = neu
+		if anzahl == 0 then
+			break
+		end
+	end
+	return text
+end
+
+local function hatFahrzeug()
+	return next(daten.Besitz) ~= nil
+end
+
+----------------------------------------------------------------------
+-- Bau-Werkzeuge für die Oberfläche
+----------------------------------------------------------------------
+
+local function ecken(objekt, radius)
+	local ecke = Instance.new("UICorner")
+	ecke.CornerRadius = UDim.new(0, radius)
+	ecke.Parent = objekt
+end
+
+local function label(eltern, textGroesse, fett)
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Font = if fett then Enum.Font.GothamBold else Enum.Font.GothamMedium
+	l.TextSize = textGroesse
+	l.TextColor3 = HELL
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.Text = ""
+	l.Parent = eltern
+	return l
+end
+
+local function knopf(eltern, textGroesse)
+	local k = Instance.new("TextButton")
+	k.Font = Enum.Font.GothamBold
+	k.TextSize = textGroesse
+	k.TextColor3 = Color3.new(1, 1, 1)
+	k.BackgroundColor3 = GRUEN
+	k.AutoButtonColor = true
+	k.Parent = eltern
+	ecken(k, 8)
+	return k
+end
+
+local function knopfAktiv(k, aktiv, farbe)
+	k.Active = aktiv
+	k.AutoButtonColor = aktiv
+	k.BackgroundColor3 = if aktiv then farbe else AUS
+	k.TextColor3 = if aktiv then Color3.new(1, 1, 1) else Color3.fromRGB(200, 195, 190)
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "Fahrzeuge"
+gui.ResetOnSpawn = false
+gui.Parent = spieler:WaitForChild("PlayerGui")
+
+----------------------------------------------------------------------
+-- Händler-Fenster
+----------------------------------------------------------------------
+
+local BREITE, HOEHE = 620, 500
+
+local fenster = Instance.new("Frame")
+fenster.Name = "Fenster"
+fenster.AnchorPoint = Vector2.new(0.5, 0.5)
+fenster.Position = UDim2.fromScale(0.5, 0.5)
+fenster.Size = UDim2.fromOffset(BREITE, HOEHE)
+fenster.BackgroundColor3 = DUNKEL
+fenster.BackgroundTransparency = 0.05
+fenster.Visible = false
+fenster.Parent = gui
+ecken(fenster, 12)
+
+local skalierung = Instance.new("UIScale")
+skalierung.Parent = fenster
+local function anpassen()
+	local bildschirm = workspace.CurrentCamera.ViewportSize
+	skalierung.Scale = math.min(1, (bildschirm.X - 20) / BREITE, (bildschirm.Y - 60) / HOEHE)
+end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(anpassen)
+anpassen()
+
+local titel = label(fenster, 24, true)
+titel.Position = UDim2.fromOffset(16, 10)
+titel.Size = UDim2.new(1, -70, 0, 32)
+titel.Text = "Fahrzeughändler"
+
+local schliessen = knopf(fenster, 18)
+schliessen.AnchorPoint = Vector2.new(1, 0)
+schliessen.Position = UDim2.new(1, -12, 0, 12)
+schliessen.Size = UDim2.fromOffset(30, 30)
+schliessen.BackgroundColor3 = Color3.fromRGB(80, 70, 60)
+schliessen.Text = "X"
+-- Modal = true: Solange das Fenster offen ist, ist die Maus frei
+schliessen.Modal = true
+schliessen.Activated:Connect(function()
+	fenster.Visible = false
+end)
+
+local info = label(fenster, 15, false)
+info.Position = UDim2.fromOffset(16, 44)
+info.Size = UDim2.new(1, -32, 0, 36)
+info.TextColor3 = GRAU
+info.TextWrapped = true
+info.TextYAlignment = Enum.TextYAlignment.Top
+info.Text = "Einmal kaufen, für immer behalten. Mit V rufst du dein Fahrzeug überall auf der Karte. Die Ladefläche lässt dich mehr Steine tragen."
+
+local liste = Instance.new("ScrollingFrame")
+liste.Position = UDim2.fromOffset(12, 86)
+liste.Size = UDim2.new(1, -24, 1, -98)
+liste.BackgroundTransparency = 1
+liste.BorderSizePixel = 0
+liste.ScrollBarThickness = 6
+liste.AutomaticCanvasSize = Enum.AutomaticSize.Y
+liste.CanvasSize = UDim2.new()
+liste.Parent = fenster
+
+local layout = Instance.new("UIListLayout")
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Padding = UDim.new(0, 6)
+layout.Parent = liste
+
+-- Kleines 3D-Bild des Fahrzeugs (dreht sich langsam)
+local bilder = {}
+local function fahrzeugBild(eltern, fahrzeugId)
+	local bild = Instance.new("ViewportFrame")
+	bild.Size = UDim2.fromOffset(120, 84)
+	bild.Position = UDim2.fromOffset(8, 8)
+	bild.BackgroundColor3 = Color3.fromRGB(85, 105, 120)
+	bild.Ambient = Color3.fromRGB(170, 170, 170)
+	bild.LightColor = Color3.fromRGB(255, 255, 255)
+	bild.LightDirection = Vector3.new(-1, -2, -1)
+	bild.Parent = eltern
+	ecken(bild, 8)
+
+	local vorlage = vorlagen:FindFirstChild(fahrzeugId)
+	if not vorlage then
+		return
+	end
+	local welt = Instance.new("WorldModel")
+	welt.Parent = bild
+	local modell = vorlage:Clone()
+	for _, teil in modell:GetDescendants() do
+		if teil:IsA("BasePart") then
+			teil.Anchored = true
+		elseif teil:IsA("Constraint") or teil:IsA("ProximityPrompt") then
+			teil:Destroy()
+		end
+	end
+	modell:PivotTo(CFrame.new())
+	modell.Parent = welt
+
+	local _, groesse = modell:GetBoundingBox()
+	local abstand = math.max(groesse.X, groesse.Z) * 1.25 + 4
+	local kamera = Instance.new("Camera")
+	kamera.FieldOfView = 40
+	kamera.Parent = bild
+	bild.CurrentCamera = kamera
+	table.insert(bilder, { Kamera = kamera, Abstand = abstand, Hoehe = groesse.Y / 2 })
+end
+
+local karten = {}
+
+for nummer, fahrzeug in GameConfig.Fahrzeuge do
+	local karte = Instance.new("Frame")
+	karte.Name = fahrzeug.Id
+	karte.LayoutOrder = nummer
+	karte.Size = UDim2.new(1, -8, 0, 100)
+	karte.BackgroundColor3 = MITTEL
+	karte.Parent = liste
+	ecken(karte, 10)
+
+	fahrzeugBild(karte, fahrzeug.Id)
+
+	local name = label(karte, 19, true)
+	name.Position = UDim2.fromOffset(140, 8)
+	name.Size = UDim2.new(1, -290, 0, 22)
+	name.Text = fahrzeug.Name
+
+	local werte = label(karte, 14, true)
+	werte.Position = UDim2.fromOffset(140, 32)
+	werte.Size = UDim2.new(1, -290, 0, 18)
+	werte.TextColor3 = Color3.fromRGB(150, 200, 255)
+	local ladeText = if fahrzeug.Tragkraft > 0 then "Ladefläche +" .. fahrzeug.Tragkraft .. " Steine" else "keine Ladefläche"
+	werte.Text = "Tempo " .. fahrzeug.Tempo .. "  ·  " .. ladeText
+
+	local beschreibung = label(karte, 13, false)
+	beschreibung.Position = UDim2.fromOffset(140, 54)
+	beschreibung.Size = UDim2.new(1, -290, 0, 40)
+	beschreibung.TextColor3 = GRAU
+	beschreibung.TextWrapped = true
+	beschreibung.TextYAlignment = Enum.TextYAlignment.Top
+	beschreibung.Text = fahrzeug.Text or ""
+
+	local hauptKnopf = knopf(karte, 15)
+	hauptKnopf.AnchorPoint = Vector2.new(1, 0)
+	hauptKnopf.Position = UDim2.new(1, -10, 0, 12)
+	hauptKnopf.Size = UDim2.fromOffset(135, 36)
+
+	local zweiterKnopf = knopf(karte, 14)
+	zweiterKnopf.AnchorPoint = Vector2.new(1, 0)
+	zweiterKnopf.Position = UDim2.new(1, -10, 0, 54)
+	zweiterKnopf.Size = UDim2.fromOffset(135, 32)
+	zweiterKnopf.Text = "Wegschicken"
+	zweiterKnopf.BackgroundColor3 = ROT
+
+	hauptKnopf.Activated:Connect(function()
+		if not hauptKnopf.Active then
+			return
+		end
+		if daten.Besitz[fahrzeug.Id] then
+			aktionEvent:FireServer("Rufen", fahrzeug.Id)
+			fenster.Visible = false -- Fenster zu, damit man gleich einsteigen kann
+		else
+			aktionEvent:FireServer("Kaufen", fahrzeug.Id)
+		end
+	end)
+	zweiterKnopf.Activated:Connect(function()
+		aktionEvent:FireServer("Wegschicken")
+	end)
+
+	karten[fahrzeug.Id] = { Haupt = hauptKnopf, Zweiter = zweiterKnopf, Info = fahrzeug }
+end
+
+local function fensterAktualisieren()
+	local gold = goldWert()
+	for id, karte in karten do
+		local fahrzeug = karte.Info
+		if daten.Besitz[id] then
+			karte.Haupt.Text = if daten.Unterwegs == id then "Herholen" else "Rufen"
+			knopfAktiv(karte.Haupt, true, GRUEN)
+			karte.Zweiter.Visible = daten.Unterwegs == id
+		else
+			karte.Haupt.Text = zahlText(fahrzeug.Preis) .. " Gold"
+			knopfAktiv(karte.Haupt, gold >= fahrzeug.Preis, GOLD)
+			karte.Zweiter.Visible = false
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Rufen-Knopf unten rechts und Tempo-Anzeige
+----------------------------------------------------------------------
+
+local rufenKnopf = knopf(gui, 16)
+rufenKnopf.Name = "Rufen"
+rufenKnopf.AnchorPoint = Vector2.new(1, 1)
+rufenKnopf.Position = UDim2.new(1, -16, 1, -16)
+rufenKnopf.Size = UDim2.fromOffset(190, 40)
+rufenKnopf.BackgroundColor3 = Color3.fromRGB(70, 110, 180)
+rufenKnopf.Text = "Fahrzeug rufen (" .. Fahren.RufenTaste.Name .. ")"
+rufenKnopf.Visible = false
+
+local function rufenKnopfAktualisieren()
+	rufenKnopf.Visible = hatFahrzeug()
+	local id = daten.Ausgewaehlt
+	local fahrzeug = id and GameConfig.fahrzeug(id)
+	rufenKnopf.Text = (if fahrzeug then fahrzeug.Name else "Fahrzeug") .. " rufen (" .. Fahren.RufenTaste.Name .. ")"
+end
+
+local function rufen()
+	if hatFahrzeug() then
+		aktionEvent:FireServer("Rufen", daten.Ausgewaehlt)
+	else
+		aktionEvent:FireServer("Rufen") -- der Server sagt dann, wo es Fahrzeuge gibt
+	end
+end
+rufenKnopf.Activated:Connect(rufen)
+
+UserInputService.InputBegan:Connect(function(eingabe, vomSpielBenutzt)
+	if not vomSpielBenutzt and eingabe.KeyCode == Fahren.RufenTaste then
+		rufen()
+	end
+end)
+
+local tacho = label(gui, 18, true)
+tacho.AnchorPoint = Vector2.new(0.5, 1)
+tacho.Position = UDim2.new(0.5, 0, 1, -20)
+tacho.Size = UDim2.fromOffset(420, 40)
+tacho.TextXAlignment = Enum.TextXAlignment.Center
+tacho.TextStrokeTransparency = 0.4
+tacho.BackgroundColor3 = DUNKEL
+tacho.BackgroundTransparency = 0.3
+tacho.Visible = false
+ecken(tacho, 10)
+
+----------------------------------------------------------------------
+-- Daten vom Server, Öffnen und Schließen
+----------------------------------------------------------------------
+
+local function allesAktualisieren()
+	fensterAktualisieren()
+	rufenKnopfAktualisieren()
+end
+
+local tuer = nil -- Tür des Händlers, wenn das Fenster offen ist
+
+local function haendlerTuer()
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	local beste, bester = nil, math.huge
+	for _, eingang in CollectionService:GetTagged(GameConfig.Tags.Laden) do
+		if eingang:GetAttribute("LadenId") == "Fahrzeuge" then
+			local abstand = if wurzel then (eingang.Position - wurzel.Position).Magnitude else 0
+			if abstand < bester then
+				beste, bester = eingang, abstand
+			end
+		end
+	end
+	return beste
+end
+
+datenEvent.OnClientEvent:Connect(function(neu)
+	daten = neu
+	daten.Besitz = daten.Besitz or {}
+	if neu.Oeffnen then
+		fenster.Visible = true
+		tuer = haendlerTuer()
+		UserInputService.MouseIconEnabled = true
+	end
+	allesAktualisieren()
+end)
+aktionEvent:FireServer("Daten")
+
+task.spawn(function()
+	local gold = spieler:WaitForChild("leaderstats"):WaitForChild("Gold")
+	gold.Changed:Connect(fensterAktualisieren)
+end)
+
+local drehung = 0
+RunService.RenderStepped:Connect(function(dt)
+	if not fenster.Visible then
+		return
+	end
+	-- Fenster offen: Maus freigeben, damit man die Knöpfe anklicken kann
+	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	-- Die Fahrzeuge im Fenster drehen sich langsam
+	drehung += dt * 0.6
+	for _, b in bilder do
+		local position = Vector3.new(math.sin(drehung) * b.Abstand, b.Abstand * 0.45, math.cos(drehung) * b.Abstand)
+		b.Kamera.CFrame = CFrame.lookAt(position, Vector3.new(0, b.Hoehe, 0))
+	end
+	-- Wer vom Händler weggeht, dem geht das Fenster von selbst zu
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	if tuer and wurzel and (tuer.Position - wurzel.Position).Magnitude > 20 then
+		fenster.Visible = false
+	end
+end)
+
+----------------------------------------------------------------------
+-- Fahren
+----------------------------------------------------------------------
+-- Sitzt man in seinem eigenen Fahrzeug, rechnet dieser Computer die Physik (der Server hat sie uns gegeben).
+-- Jedes Bild stellen wir "Vorwaerts" (Tempo) und "Lenkung" (Drehen) neu ein.
+-- W/S und A/D liest der Fahrersitz selbst aus (ThrottleFloat/SteerFloat), das klappt auch mit Controller und Handy.
+
+local fahrtVerbindung = nil
+
+local function fahrtBeenden()
+	if fahrtVerbindung then
+		fahrtVerbindung:Disconnect()
+		fahrtVerbindung = nil
+	end
+	tacho.Visible = false
+end
+
+local function fahrtStarten(sitz)
+	fahrtBeenden()
+	local modell = sitz.Parent
+	local fahrgestell = modell and modell.PrimaryPart
+	local vorwaerts = fahrgestell and fahrgestell:FindFirstChild("Vorwaerts")
+	local lenkung = fahrgestell and fahrgestell:FindFirstChild("Lenkung")
+	local fahrzeug = GameConfig.fahrzeug(modell:GetAttribute("FahrzeugId") or "")
+	if not vorwaerts or not lenkung or not fahrzeug then
+		return
+	end
+	tacho.Visible = true
+	local tempo = 0 -- Soll-Tempo in Studs pro Sekunde (minus = rückwärts)
+
+	fahrtVerbindung = RunService.Heartbeat:Connect(function(dt)
+		if not sitz.Parent or not fahrgestell.Parent then
+			fahrtBeenden()
+			return
+		end
+		-- Kraft passend zum Gewicht (mit Fahrer)
+		local masse = fahrgestell.AssemblyMass
+		vorwaerts.MaxAxesForce = Vector3.new(masse * 80, 0, masse * 80)
+
+		local gas = sitz.ThrottleFloat -- 1 = W, -1 = S
+		local lenken = sitz.SteerFloat -- 1 = D, -1 = A
+		local hoechst = fahrzeug.Tempo
+
+		-- Echtes Tempo nach vorne (falls man gegen eine Wand fährt, soll das Soll-Tempo nicht weiter steigen)
+		local echt = fahrgestell.AssemblyLinearVelocity:Dot(fahrgestell.CFrame.LookVector)
+		tempo = math.clamp(tempo, echt - 15, echt + 15)
+
+		local ziel = 0
+		if gas > 0 then
+			ziel = hoechst * gas
+		elseif gas < 0 then
+			ziel = -hoechst * Fahren.Rueckwaerts * -gas
+		end
+		local rate
+		if ziel ~= 0 and math.sign(ziel) ~= math.sign(tempo) and math.abs(tempo) > 1 then
+			rate = Fahren.Bremsen -- Gegenrichtung gedrückt: bremsen
+		elseif ziel == 0 then
+			rate = Fahren.Beschleunigung * 0.8 -- Gas los: ausrollen
+		else
+			rate = Fahren.Beschleunigung * (0.6 + hoechst / 100) -- schnelle Autos ziehen auch stärker an
+		end
+		if tempo < ziel then
+			tempo = math.min(ziel, tempo + rate * dt)
+		else
+			tempo = math.max(ziel, tempo - rate * dt)
+		end
+		vorwaerts.VectorVelocity = Vector3.new(0, 0, -tempo) -- vorne ist -Z
+
+		-- Lenken: im Stand dreht man sich nicht, rückwärts ist die Lenkung umgekehrt (wie bei echten Autos)
+		local lenkFaktor = math.clamp(math.abs(tempo) / 10, 0, 1)
+		local richtung = if tempo < 0 then -1 else 1
+		lenkung.AngularVelocity = Vector3.new(0, -lenken * Fahren.Lenken * lenkFaktor * richtung, 0)
+
+		tacho.Text = "Tempo " .. math.floor(math.abs(echt) + 0.5) .. " / " .. hoechst .. "   (Leertaste = Aussteigen)"
+	end)
+end
+
+local function figurVorbereiten(figur)
+	local humanoid = figur:WaitForChild("Humanoid", 10)
+	if not humanoid then
+		return
+	end
+	humanoid.Seated:Connect(function(sitzt, sitz)
+		if sitzt and sitz and sitz:IsA("VehicleSeat") and sitz:GetAttribute("Besitzer") == spieler.UserId then
+			fahrtStarten(sitz)
+		else
+			fahrtBeenden()
+		end
+	end)
+end
+
+spieler.CharacterAdded:Connect(figurVorbereiten)
+if spieler.Character then
+	task.spawn(figurVorbereiten, spieler.Character)
+end

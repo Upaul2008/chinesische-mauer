@@ -19,7 +19,7 @@ end
 local spieler = Players.LocalPlayer
 local kamera = workspace.CurrentCamera
 
-local NORMAL_LAUFEN = 16 -- Standard-Tempo in Roblox
+local NORMAL_LAUFEN = 16 -- Standard-Tempo in Roblox (mit "Flinke Füße" aus dem Skilltree etwas mehr)
 local SCHNELL_LAUFEN = 120
 local NORMAL_FLIEGEN = 60
 local SCHNELL_FLIEGEN = 250
@@ -69,7 +69,7 @@ end
 local function laufTempoSetzen()
 	local humanoid = holeFigur()
 	if humanoid then
-		humanoid.WalkSpeed = if schnell then SCHNELL_LAUFEN else NORMAL_LAUFEN
+		humanoid.WalkSpeed = if schnell then SCHNELL_LAUFEN else (spieler:GetAttribute("Laufen") or NORMAL_LAUFEN)
 	end
 end
 

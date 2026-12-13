@@ -142,12 +142,25 @@ local function anzeigeAktualisieren()
 	fundZeile.Text = "Funde: " .. funde
 	fundZeile.Visible = funde > 0
 
+	-- Pro Steinart: alle Ziegel zusammen, dahinter die veredelten, z. B. "Granit-Ziegel: 8 (3 poliert)"
 	local ziegelSumme = 0
 	for _, art in GameConfig.Steinarten do
-		local anzahl = ziegelOrdner:FindFirstChild(art.Id)
-		local wert = if anzahl then anzahl.Value else 0
+		local function zahl(name)
+			local anzahl = ziegelOrdner:FindFirstChild(name)
+			return if anzahl then anzahl.Value else 0
+		end
+		local wert = zahl(art.Id)
+		local extras = {}
+		for _, veredelung in GameConfig.Verarbeitung.Veredelungen do
+			local veredelt = zahl(GameConfig.ziegelName(art.Id, veredelung.Id))
+			if veredelt > 0 then
+				wert += veredelt
+				table.insert(extras, veredelt .. " " .. string.lower(veredelung.Id))
+			end
+		end
 		ziegelSumme += wert
-		ziegelZeilen[art.Id].Text = art.Name .. "-Ziegel: " .. wert
+		local zusatz = if #extras > 0 then " (" .. table.concat(extras, ", ") .. ")" else ""
+		ziegelZeilen[art.Id].Text = art.Name .. "-Ziegel: " .. wert .. zusatz
 		ziegelZeilen[art.Id].Visible = wert > 0
 	end
 	ziegelSummenZeile.Text = "Ziegel: " .. ziegelSumme
@@ -157,6 +170,18 @@ end
 for _, art in GameConfig.Steinarten do
 	inventar:WaitForChild(art.Id).Changed:Connect(anzeigeAktualisieren)
 	ziegelOrdner:WaitForChild(art.Id).Changed:Connect(anzeigeAktualisieren)
+end
+-- Veredelte Ziegel (z. B. "Granit_Poliert") kommen erst beim ersten Mal in den Ordner
+ziegelOrdner.ChildAdded:Connect(function(anzahl)
+	if anzahl:IsA("IntValue") then
+		anzahl.Changed:Connect(anzeigeAktualisieren)
+	end
+	anzeigeAktualisieren()
+end)
+for _, anzahl in ziegelOrdner:GetChildren() do
+	if anzahl:IsA("IntValue") and not GameConfig.steinart(anzahl.Name) then
+		anzahl.Changed:Connect(anzeigeAktualisieren)
+	end
 end
 -- Funde: neue Sorten kommen erst beim ersten Fund dazu, darum auch darauf achten
 fundeOrdner.ChildAdded:Connect(function(anzahl)
@@ -171,7 +196,7 @@ anzeigeAktualisieren()
 
 -- Hinweise vom Server ein paar Sekunden lang zeigen
 local meldungNummer = 0
-abbauMeldungEvent.OnClientEvent:Connect(function(text)
+local function zeigeMeldung(text)
 	meldungNummer += 1
 	local dieseMeldung = meldungNummer
 	meldungText.Text = text
@@ -181,7 +206,8 @@ abbauMeldungEvent.OnClientEvent:Connect(function(text)
 			meldungText.Text = ""
 		end
 	end)
-end)
+end
+abbauMeldungEvent.OnClientEvent:Connect(zeigeMeldung)
 
 ----------------------------------------------------------------------
 -- Klicken, Vorschau-Kugel und Splitter
@@ -202,8 +228,8 @@ local function inDerGrube(punkt)
 end
 
 local function aktuellerRadius()
-	local kraft = spieler:GetAttribute("Kraft") or Abbau.Kraft
-	return Abbau.Radius * kraft ^ (1 / 3)
+	-- Den Radius rechnet der Server aus dem Werkzeug aus (siehe src/server/Fortschritt.luau)
+	return spieler:GetAttribute("Radius") or Abbau.Radius
 end
 
 -- Halb durchsichtige Kugel: zeigt, wo und wie groß die Kuhle wird
@@ -234,7 +260,7 @@ local function zielInReichweite()
 		return nil
 	end
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-	if not wurzel or (wurzel.Position - punkt).Magnitude > Abbau.Reichweite then
+	if not wurzel or (wurzel.Position - punkt).Magnitude > (spieler:GetAttribute("Reichweite") or Abbau.Reichweite) then
 		return nil
 	end
 	return punkt
@@ -332,14 +358,15 @@ local function kugelPulsieren()
 	end)
 end
 
-maus.Button1Down:Connect(function()
+-- Ein Schlag (oder beim Bohrer: ein kurzer Bohr-Stoß)
+local function schlagen()
 	local punkt = zielInReichweite()
 	if not punkt then
 		return
 	end
 	-- Abklingzeit schon hier beachten, damit nur zählende Schläge Splitter machen
 	local jetzt = os.clock()
-	if jetzt - letzterKlick < Abbau.Abklingzeit then
+	if jetzt - letzterKlick < (spieler:GetAttribute("Abklingzeit") or Abbau.Abklingzeit) then
 		return
 	end
 	letzterKlick = jetzt
@@ -350,9 +377,68 @@ maus.Button1Down:Connect(function()
 	local farbe = materialFarbe(material)
 
 	local oberflaeche = maus.Hit.Position -- Splitter und Staub kommen aus der Oberfläche
-	splitter(oberflaeche, material, farbe)
-	staubwolke(oberflaeche, farbe)
-	kameraWackeln()
+	if spieler:GetAttribute("Halten") then
+		-- Bohrer und Grabmaschine schlagen sehr oft: weniger Splitter, kein Wackeln bei jedem Stoß
+		if math.random() < 0.35 then
+			splitter(oberflaeche, material, farbe)
+			staubwolke(oberflaeche, farbe)
+		end
+	else
+		splitter(oberflaeche, material, farbe)
+		staubwolke(oberflaeche, farbe)
+		kameraWackeln()
+	end
 	kugelPulsieren()
+	-- Für die Werkzeug-Animation (src/client/WerkzeugAnimation.client.luau): "Gerade zugeschlagen, hier"
+	spieler:SetAttribute("LetzterSchlag", os.clock())
+	spieler:SetAttribute("SchlagPunkt", oberflaeche)
 	steinAbbauenEvent:FireServer(punkt)
+end
+
+-- Gedrückt halten: Bohrer und Grabmaschine graben weiter, solange die Maustaste unten ist
+local gedrueckt = false
+maus.Button1Down:Connect(function()
+	gedrueckt = true
+	schlagen()
+	if spieler:GetAttribute("Halten") then
+		task.spawn(function()
+			while gedrueckt and spieler:GetAttribute("Halten") do
+				task.wait(0.03)
+				schlagen()
+			end
+		end)
+	end
+end)
+maus.Button1Up:Connect(function()
+	gedrueckt = false
+end)
+
+----------------------------------------------------------------------
+-- Dynamit werfen (Taste T): fliegt auf die Stelle in der Grube, auf die die Maus zeigt
+----------------------------------------------------------------------
+
+local dynamitEvent = remotesOrdner:WaitForChild(GameConfig.Remotes.DynamitWerfen)
+local Dynamit = GameConfig.Dynamit
+
+game:GetService("UserInputService").InputBegan:Connect(function(eingabe, vomSpielBenutzt)
+	if vomSpielBenutzt or eingabe.KeyCode ~= Dynamit.Taste then
+		return
+	end
+	if (spieler:GetAttribute("Dynamit") or 0) <= 0 then
+		zeigeMeldung("Du hast kein Dynamit. Kauf welches im Werkzeugladen!")
+		return
+	end
+	local punkt = maus.Hit.Position
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	if not inDerGrube(punkt) then
+		zeigeMeldung("Zeig mit der Maus in die Grube, um Dynamit zu werfen.")
+		return
+	end
+	if wurzel and (wurzel.Position - punkt).Magnitude > Dynamit.Wurfweite then
+		zeigeMeldung("Zu weit weg zum Werfen!")
+		return
+	end
+	spieler:SetAttribute("DynamitWurf", punkt) -- die Wurf-Animation fliegt dorthin
+	spieler:SetAttribute("LetzterWurf", os.clock())
+	dynamitEvent:FireServer(punkt)
 end)

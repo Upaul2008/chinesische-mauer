@@ -3,13 +3,17 @@
 -- Was dieses Skript macht:
 --   1. Oben in der Mitte steht dein Gold. Bekommst du Gold, hüpft die Zahl kurz.
 --   2. Setzt du einen Ziegel, steigt über ihm eine kleine "+4" in der Farbe der Steinart auf.
---   3. Die Roblox-Spielerliste oben rechts wird ausgeblendet, damit sie das Inventar
+--   3. Unter dem Gold steht, wie lang die Mauer schon ist, wie weit der aktuelle Abschnitt ist
+--      und ab wie vielen Abschnitten der nächste Rebirth geht. Bist du weit weg vom Bauende,
+--      steht dort auch, wie weit es noch ist.
+--   4. Die Roblox-Spielerliste oben rechts wird ausgeblendet, damit sie das Inventar
 --      nicht verdeckt (einstellbar in GameConfig.Mauer.SpielerlisteZeigen).
 --
 -- Was wirklich passiert, entscheidet der Server (siehe src/server/Mauer.server.luau).
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
@@ -136,6 +140,64 @@ end
 
 gold.Changed:Connect(goldAktualisieren)
 goldAktualisieren()
+
+----------------------------------------------------------------------
+-- Mauer-Länge unter dem Gold
+----------------------------------------------------------------------
+
+local laengeText = Instance.new("TextLabel")
+laengeText.Name = "MauerLaenge"
+laengeText.AnchorPoint = Vector2.new(0.5, 0)
+laengeText.Position = UDim2.new(0.5, 0, 0, 58)
+laengeText.Size = UDim2.fromOffset(0, 24)
+laengeText.AutomaticSize = Enum.AutomaticSize.X
+laengeText.BackgroundColor3 = Color3.fromRGB(40, 35, 30)
+laengeText.BackgroundTransparency = 0.35
+laengeText.Font = Enum.Font.GothamMedium
+laengeText.TextSize = 15
+laengeText.TextColor3 = Color3.fromRGB(235, 230, 220)
+laengeText.Text = ""
+laengeText.Parent = anzeige
+local laengeEcken = Instance.new("UICorner")
+laengeEcken.CornerRadius = UDim.new(0, 8)
+laengeEcken.Parent = laengeText
+local laengeInnen = Instance.new("UIPadding")
+laengeInnen.PaddingLeft = UDim.new(0, 10)
+laengeInnen.PaddingRight = UDim.new(0, 10)
+laengeInnen.Parent = laengeText
+
+local letzteAnzeige = 0
+RunService.Heartbeat:Connect(function()
+	if os.clock() - letzteAnzeige < 0.3 then
+		return
+	end
+	letzteAnzeige = os.clock()
+
+	local fertig = ReplicatedStorage:GetAttribute("MauerAbschnitte") or 0
+	local gesetzt = ReplicatedStorage:GetAttribute("MauerGesetzt") or 0
+	local proAbschnitt = ReplicatedStorage:GetAttribute("MauerProAbschnitt") or 1
+	local meter = ReplicatedStorage:GetAttribute("MauerMeter") or 0
+	local prozent = math.floor(gesetzt / proAbschnitt * 100)
+	local ziel = GameConfig.rebirthZiel(spieler:GetAttribute("Rebirths") or 0)
+
+	local text = "Mauer: " .. mitPunkten(meter) .. " m  ·  Abschnitt " .. (fertig + 1) .. " zu " .. prozent .. " %"
+	if fertig >= ziel then
+		text ..= "  ·  Rebirth bereit!"
+	else
+		text ..= "  ·  Rebirth ab " .. ziel .. " Abschnitten"
+	end
+
+	-- Weit weg vom Bauende? Dann zeigen, wie weit
+	local endeX = ReplicatedStorage:GetAttribute("MauerEndeX")
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	if endeX and wurzel then
+		local abstand = math.abs(endeX - wurzel.Position.X)
+		if abstand > 80 then
+			text ..= "  ·  Bauende: " .. mitPunkten(abstand * GameConfig.MauerStrecke.MeterProStud) .. " m"
+		end
+	end
+	laengeText.Text = text
+end)
 
 ----------------------------------------------------------------------
 -- "+4" über dem gesetzten Ziegel

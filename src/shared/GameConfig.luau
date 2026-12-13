@@ -61,21 +61,32 @@ GameConfig.Laeden = {
 	{ Id = "Werkzeuge", Name = "Werkzeugladen", X = -26.5, Seite = -1, Farbe = Color3.fromRGB(190, 90, 60) },
 	{ Id = "Upgrades", Name = "Upgrades", X = 26.5, Seite = 1, Farbe = Color3.fromRGB(90, 160, 90) },
 	{ Id = "Faehigkeiten", Name = "Fähigkeiten", X = 63.5, Seite = 1, Farbe = Color3.fromRGB(150, 90, 170) },
+	{ Id = "Antiquitaeten", Name = "Antiquitäten", X = -63.5, Seite = -1, Farbe = Color3.fromRGB(150, 120, 70) },
 }
-
--- Mauer: die erhöhte Plattform, auf der gebaut wird.
-GameConfig.MauerPlattformHoehe = 6 -- so hoch ist die Plattform (in Studs)
-GameConfig.MauerPlattformBreite = 16 -- Breite der Plattform (X)
-GameConfig.MauerPlattformLaenge = 120 -- Länge der Plattform (Z)
 
 -- Ein Ziegel: 1 breit, 1 hoch, 2 lang.
 GameConfig.ZiegelGroesse = Vector3.new(1, 1, 2)
 
--- Die Mauer ist ein 3D-Raster aus leeren Ziegel-Plätzen ("Slots"):
-GameConfig.MauerBreiteInZiegeln = 4 -- so viele Ziegel nebeneinander (Dicke der Mauer)
-GameConfig.MauerHoeheInZiegeln = 8 -- so viele Lagen übereinander
-GameConfig.MauerLaengeInZiegeln = 30 -- so viele Ziegel hintereinander
--- Jede zweite Lage ist um einen halben Ziegel versetzt, wie bei einer echten Mauer.
+-- Die (fast) endlose Mauer. Sie beginnt östlich der Stadt und läuft nach Osten in die Landschaft.
+-- Sie wächst in Abschnitten: Ist ein Abschnitt voll, wird sofort der nächste angebaut.
+-- Nach jedem dritten Abschnitt steht ein Wachturm. Neben der Mauer läuft die Straße weiter,
+-- damit man mit dem Auto zum Bauende fahren kann.
+-- Damit das Spiel nicht langsam wird, werden fertige Abschnitte weiter hinten
+-- zu einem einzigen Block zusammengefasst (sieht von weitem gleich aus).
+GameConfig.MauerStrecke = {
+	StartX = 460, -- hier beginnt die Mauer (westliches Ende, direkt hinter dem Start-Turm)
+	MitteZ = -14, -- Mittellinie der Mauer (nördlich der Straße, die bei Z = 0 liegt)
+	LaengeInZiegeln = 15, -- so viele Ziegel hintereinander hat ein Abschnitt (15 Ziegel = 30 Studs)
+	HoeheInZiegeln = 8, -- so viele Lagen übereinander
+	DickeInZiegeln = 4, -- so viele Ziegel nebeneinander (Dicke der Mauer)
+	FundamentHoehe = 1, -- flacher Steinsockel unter der Mauer
+	TurmAlle = 3, -- nach so vielen Abschnitten kommt ein Wachturm
+	TurmBreite = 10, -- so lang ist ein Wachturm entlang der Mauer (Studs)
+	TurmHoehe = 14, -- so hoch ist ein Wachturm
+	DetailAbschnitte = 2, -- so viele fertige Abschnitte hinter dem Bauende behalten ihre einzelnen Ziegel
+	LandschaftVoraus = 400, -- so weit (Studs) vor dem Bauende sind Wiese und Straße schon da
+	MeterProStud = 1, -- für die Anzeige: 1 Stud = 1 Meter
+}
 
 -- Natur: so viele Pflanzen werden zufällig auf der Wiese verteilt.
 GameConfig.AnzahlBaeume = 160
@@ -149,6 +160,10 @@ GameConfig.Grube = {
 	Nachwachsen = false, -- true = abgegrabene Stellen füllen sich nach einer Weile wieder
 	NachwachsZeit = 45, -- Sekunden, bis eine abgegrabene Stelle wieder voll ist (nur wenn Nachwachsen = true)
 	FundVerschwindetNach = 120, -- Sekunden, bis ein liegengelassener Fund wieder weg ist
+	-- Neu füllen: Ist so viel der Grube weggegraben (0.6 = 60 %), wird sie komplett neu gefüllt.
+	-- Die seltenen Steine liegen danach woanders. Wer in der Grube steht, wird vorher rausgestellt.
+	NeuFuellenAb = 0.6, -- 1 = nie neu füllen
+	NeuFuellenWarnung = 10, -- so viele Sekunden vorher kommt eine Warnung
 
 	-- Die Lagen von oben nach unten, jede 4 Studs dick. Mehr Einträge = tiefere Grube.
 	-- Material = Gestein für normalen Rohstein in dieser Lage (wird nach unten dunkler).
@@ -175,27 +190,336 @@ GameConfig.Funde = {
 	{ Id = "Schatztruhe", Name = "Schatztruhe", Gewicht = 5, Wert = 200 },
 }
 
--- Verarbeitung an der Werkbank: Rohsteine werden zu Ziegeln (1 Stein = 1 Ziegel).
--- Man legt alle Steine auf einmal in die Werkbank. Sie arbeitet sie nacheinander ab,
--- auch während man schon wieder in der Grube gräbt. Jeder fertige Ziegel landet sofort
--- im Inventar (Inventar.Ziegel.Rohstein, Inventar.Ziegel.Granit, ...).
+----------------------------------------------------------------------
+-- Verarbeitung an der Werkbank: Rohsteine werden zu Ziegeln (1 Stein = 1 Ziegel)
+----------------------------------------------------------------------
+-- Man legt alle Steine auf einmal in die Werkbank (eine "Ladung"). Dann kommen drei Schritte,
+-- jeder mit einem kleinen Spiel:
+--   1. Schmelzen: schnell tippen (Leertaste oder Knopf), damit der Blasebalg das Feuer anheizt.
+--                 Nur wenn das Feuer heiß genug ist, schmilzt der Stein weiter.
+--   2. Formen:    gedrückt halten (Leertaste oder Knopf), die Presse drückt den Stein in Form.
+--   3. Abkühlen:  warten. Dabei darf man weggehen, z. B. schon wieder graben.
+-- Danach holt man die Ziegel ab, oder veredelt sie vorher (Polieren oder Verzaubern).
+-- Veredeln geht mit einem Knopfdruck, dauert aber länger und muss erst im Skilltree
+-- (Zweig "Handwerk") freigeschaltet werden. Veredelte Ziegel bringen mehr Gold an der Mauer.
+--
+-- Wie lange ein Schritt dauert (in Sekunden):
+--   Basis + ProStein * Anzahl Steine, aber höchstens Max.
+--   Upgrades und Fähigkeiten ("Werkbank ausbauen", "Geübte Hände") machen alle Schritte schneller.
+--
+-- Fertige Ziegel landen in Inventar.Ziegel.<Steinart> (z. B. Inventar.Ziegel.Granit),
+-- veredelte in Inventar.Ziegel.<Steinart>_<Veredelung> (z. B. Inventar.Ziegel.Granit_Poliert).
 -- Ziegel zählen NICHT zur Tragkraft, nur Rohsteine.
--- Jeder Spieler bekommt "ZeitProStein" als eigenes Attribut, damit Upgrades sie später senken können.
 GameConfig.Verarbeitung = {
-	ZeitProStein = 2, -- so viele Sekunden braucht die Werkbank für einen Stein
+	-- Grundwert für das Tempo der Werkbank. Fortschritt.luau setzt daraus das Attribut
+	-- "ZeitProStein" (Upgrades senken es). Halbe ZeitProStein = alle Schritte doppelt so schnell.
+	ZeitProStein = 2,
 	Reichweite = 10, -- so nah (in Studs) muss man an der Werkbank stehen, damit "Verarbeiten" erscheint
+
+	Schmelzen = {
+		Basis = 4,
+		ProStein = 0.2,
+		Max = 15,
+		HitzeProTipp = 0.1, -- so viel heißer wird das Feuer bei jedem Tipp (0.1 = 10 %)
+		Abkuehlen = 0.35, -- so viel kälter wird es jede Sekunde von selbst
+		MindestHitze = 0.6, -- ab dieser Hitze schmilzt der Stein (0.6 = 60 %)
+	},
+	Formen = { Basis = 3, ProStein = 0.1, Max = 10 },
+	Abkuehlen = { Basis = 5, ProStein = 0.2, Max = 20 },
+
+	-- Veredeln (wahlweise, nach dem Abkühlen).
+	--   Faktor      = so viel mal Gold bringt der Ziegel an der Mauer (1.5 = 50 % mehr)
+	--   Faehigkeit  = so heißt die Fähigkeit im Skilltree, die das freischaltet
+	Veredelungen = {
+		{ Id = "Poliert", Name = "Polieren", Faktor = 1.5, Basis = 3, ProStein = 0.15, Max = 12, Faehigkeit = "Polieren", Farbe = Color3.fromRGB(120, 190, 230) },
+		{ Id = "Verzaubert", Name = "Verzaubern", Faktor = 2.5, Basis = 6, ProStein = 0.3, Max = 25, Faehigkeit = "Verzaubern", Farbe = Color3.fromRGB(180, 110, 230) },
+	},
 }
+
+-- Die Werkstatt: ein eigenes Haus auf dem Stadtplatz. Jeder Schritt hat seine eigene Ecke,
+-- und an jeder Ecke kann man diesen Schritt mit Gold verbessern (siehe GameConfig.Upgrades,
+-- die Upgrades mit "Station"). Der Ablauf geht im Uhrzeigersinn durchs Haus.
+--   Ecke = wo die Station steht: { X, Z } mit -1/1 (X: -1 = West, Z: -1 = Nord)
+--   Schritte = welche Schritte an dieser Station passieren
+GameConfig.Werkstatt = {
+	Groesse = 40, -- Breite und Länge des Hauses (in Studs)
+	WandHoehe = 16,
+	Stationen = {
+		{ Id = "Ofen", Name = "Schmelzofen", Nummer = 1, Ecke = { -1, -1 }, Schritte = { "Schmelzen" }, Farbe = Color3.fromRGB(255, 120, 40) },
+		{ Id = "Presse", Name = "Formpresse", Nummer = 2, Ecke = { 1, -1 }, Schritte = { "Formen" }, Farbe = Color3.fromRGB(150, 150, 210) },
+		{ Id = "Kuehlbecken", Name = "Kühlbecken", Nummer = 3, Ecke = { 1, 1 }, Schritte = { "Abkuehlen", "Fertig" }, Farbe = Color3.fromRGB(90, 170, 230) },
+		{ Id = "Veredelung", Name = "Veredelungstisch", Nummer = 4, Ecke = { -1, 1 }, Schritte = { "Poliert", "Verzaubert" }, Farbe = Color3.fromRGB(180, 110, 230) },
+	},
+}
+
+-- Station über ihre Id finden, z. B. GameConfig.station("Ofen").Name
+function GameConfig.station(id)
+	for _, station in GameConfig.Werkstatt.Stationen do
+		if station.Id == id then
+			return station
+		end
+	end
+	return nil
+end
+
+-- An welcher Station passiert dieser Schritt? (z. B. "Formen" -> Presse)
+function GameConfig.stationFuerSchritt(phase)
+	for _, station in GameConfig.Werkstatt.Stationen do
+		if table.find(station.Schritte, phase) then
+			return station
+		end
+	end
+	return nil
+end
+
+-- Veredelung über ihre Id finden, z. B. GameConfig.veredelung("Poliert").Faktor
+function GameConfig.veredelung(id)
+	for _, veredelung in GameConfig.Verarbeitung.Veredelungen do
+		if veredelung.Id == id then
+			return veredelung
+		end
+	end
+	return nil
+end
+
+-- Name der Zahl im Ordner Inventar.Ziegel, z. B. ("Granit", nil) -> "Granit",
+-- ("Granit", "Poliert") -> "Granit_Poliert"
+function GameConfig.ziegelName(steinartId, veredelungId)
+	if veredelungId then
+		return steinartId .. "_" .. veredelungId
+	end
+	return steinartId
+end
+
+-- Wie lange dauert ein Schritt für so viele Steine? (ohne Upgrades)
+function GameConfig.schrittDauer(schritt, anzahl)
+	return math.min(schritt.Max, schritt.Basis + schritt.ProStein * anzahl)
+end
 
 -- Mauerbau: Ziegel auf die Mauer setzen und dafür Gold bekommen.
 -- Gold pro Ziegel = "Wert" der Steinart (siehe GameConfig.Steinarten oben).
 -- Gesetzt wird immer der wertvollste Ziegel, den man dabeihat.
--- Die Mauer füllt sich Lage für Lage von unten nach oben, in jeder Lage von einem Ende zum anderen.
+-- Jeder Abschnitt füllt sich Lage für Lage von unten nach oben, in jeder Lage von West nach Ost.
 GameConfig.Mauer = {
-	Reichweite = 12, -- so nah (in Studs) muss man am nächsten freien Platz stehen
+	Reichweite = 14, -- so nah (in Studs) muss man am nächsten freien Platz stehen
 	ZeitProZiegel = 0.08, -- Sekunden zwischen zwei Ziegeln bei "Alle setzen"
 	AlleSetzenHalten = 0.6, -- so lange (Sekunden) muss man R halten für "Alle setzen"
 	SpielerlisteZeigen = false, -- false = die Roblox-Spielerliste oben rechts ausblenden (sonst verdeckt sie das Inventar)
 }
+
+-- Werkzeuge aus dem Werkzeugladen in der Stadt, vom schwächsten zum stärksten.
+-- Jedes Werkzeug fühlt sich anders an:
+--   Faust bis Spitzhacke: Die Kuhle wird mit jedem Werkzeug deutlich größer.
+--   Bohrer: kleinere Kuhle, aber fast keine Pause. Maustaste gedrückt halten = Dauerbohren.
+--   Grabmaschine: Du sitzt in einer Kabine mit großem Bohrer. Große Kuhle, kaum Pause, weite Reichweite.
+--
+--   Art           = wie das Werkzeug aussieht (Faust, Schraubenzieher, Schaufel, Spitzhacke, Bohrer, Maschine)
+--   Preis         = einmal zahlen, dann ist das Werkzeug freigeschaltet
+--   NachkaufPreis = ein neues Werkzeug derselben Sorte, wenn das alte kaputt ist (viel billiger)
+--   Haltbarkeit   = so viele Schläge hält es (0 = hält ewig, nur die Faust)
+--   Radius        = Größe der Kuhle in Studs (unter 2,5 nimmt Terrain kaum etwas weg!)
+--   Abklingzeit   = Sekunden Pause zwischen zwei Schlägen
+--   Halten        = true: Maustaste gedrückt halten gräbt immer weiter
+--   Reichweite    = so weit weg (in Studs) darf die Stelle sein
+--   UpgradePreis  = Preis für die erste Upgrade-Stufe dieses Werkzeugs (siehe GameConfig.WerkzeugUpgrade)
+--   BrauchtFaehigkeit = erst kaufbar, wenn diese Fähigkeit im Skilltree gelernt ist
+-- Ist ein Werkzeug kaputt, nimmt man automatisch das beste andere, das man noch hat.
+GameConfig.Werkzeuge = {
+	{ Id = "Faust", Name = "Faust", Art = "Faust", Preis = 0, NachkaufPreis = 0, Haltbarkeit = 0, Radius = 2.5, Abklingzeit = 0.8, Reichweite = 14, UpgradePreis = 10, Farbe = Color3.fromRGB(230, 180, 140) },
+	{ Id = "Schraubenzieher", Name = "Schraubenzieher", Art = "Schraubenzieher", Preis = 30, NachkaufPreis = 6, Haltbarkeit = 200, Radius = 2.9, Abklingzeit = 0.7, Reichweite = 16, UpgradePreis = 20, Farbe = Color3.fromRGB(220, 60, 50) },
+	{ Id = "Schaufel", Name = "Schaufel", Art = "Schaufel", Preis = 150, NachkaufPreis = 25, Haltbarkeit = 300, Radius = 3.5, Abklingzeit = 0.7, Reichweite = 18, UpgradePreis = 60, Farbe = Color3.fromRGB(150, 155, 160) },
+	{ Id = "Spitzhacke", Name = "Spitzhacke", Art = "Spitzhacke", Preis = 700, NachkaufPreis = 100, Haltbarkeit = 400, Radius = 4.3, Abklingzeit = 0.6, Reichweite = 18, UpgradePreis = 250, Farbe = Color3.fromRGB(90, 120, 160) },
+	{ Id = "Bohrer", Name = "Bohrer", Art = "Bohrer", Preis = 3500, NachkaufPreis = 400, Haltbarkeit = 3000, Radius = 3.0, Abklingzeit = 0.12, Halten = true, Reichweite = 16, UpgradePreis = 1000, Farbe = Color3.fromRGB(240, 170, 30), BrauchtFaehigkeit = "Meisterschmied" },
+	{ Id = "Grabmaschine", Name = "Grabmaschine", Art = "Maschine", Preis = 15000, NachkaufPreis = 1500, Haltbarkeit = 5000, Radius = 5.0, Abklingzeit = 0.15, Halten = true, Reichweite = 26, UpgradePreis = 4000, Farbe = Color3.fromRGB(245, 200, 40), BrauchtFaehigkeit = "Drachenschmiede" },
+}
+
+-- Jedes Werkzeug kann man im Werkzeugladen einzeln verbessern (Stufe 0 bis MaxStufe).
+-- Pro Stufe: größere Kuhle, kürzere Pause, hält länger. Der Preis steigt mit jeder Stufe.
+-- Preis einer Stufe = UpgradePreis des Werkzeugs * PreisFaktor ^ (schon gekaufte Stufen)
+GameConfig.WerkzeugUpgrade = {
+	MaxStufe = 5,
+	PreisFaktor = 1.8,
+	Radius = 0.06, -- +6 % Kuhlengröße pro Stufe
+	Abklingzeit = -0.06, -- 6 % kürzere Pause pro Stufe
+	Haltbarkeit = 0.25, -- hält 25 % länger pro Stufe
+}
+
+-- Dynamit: kann man im Werkzeugladen immer kaufen, Stange für Stange.
+-- In der Grube mit der Taste T auf die Stelle werfen, auf die die Maus zeigt.
+GameConfig.Dynamit = {
+	Preis = 20, -- Gold pro Stange
+	Radius = 8, -- so groß ist das Loch nach der Explosion
+	Zuendzeit = 2, -- Sekunden bis zum Knall
+	Wurfweite = 45, -- so weit weg darf die Stelle sein
+	Taste = Enum.KeyCode.T,
+}
+
+-- Was kostet die nächste Upgrade-Stufe dieses Werkzeugs?
+function GameConfig.werkzeugUpgradePreis(werkzeug, stufe)
+	return math.floor(werkzeug.UpgradePreis * GameConfig.WerkzeugUpgrade.PreisFaktor ^ stufe + 0.5)
+end
+
+-- So viele Schläge hält ein Werkzeug auf dieser Upgrade-Stufe (0 = ewig)
+function GameConfig.werkzeugHaltbarkeit(werkzeug, stufe)
+	return math.floor(werkzeug.Haltbarkeit * (1 + GameConfig.WerkzeugUpgrade.Haltbarkeit * (stufe or 0)) + 0.5)
+end
+
+-- Werkzeug über seine Id finden, z. B. GameConfig.werkzeug("Schaufel").Radius
+function GameConfig.werkzeug(id)
+	for _, werkzeug in GameConfig.Werkzeuge do
+		if werkzeug.Id == id then
+			return werkzeug
+		end
+	end
+	return nil
+end
+
+-- Grundwerte, die nicht vom Werkzeug kommen (Fähigkeiten verändern sie)
+GameConfig.Laufen = 16 -- normales Lauftempo in Roblox
+
+-- Skilltree im Laden "Fähigkeiten".
+-- Skillpunkte kauft man mit Gold. Jeder Punkt kostet mehr als der davor:
+--   Preis = PunktPreis * PunktPreisFaktor ^ (schon gekaufte Punkte)
+-- Mit Punkten lernt man Fähigkeiten. Eine Fähigkeit kann man erst lernen, wenn alle
+-- Fähigkeiten unter "Braucht" schon gelernt sind (so entsteht der Baum).
+-- Der Skilltree bleibt später auch bei einem Rebirth erhalten.
+--
+-- Wirkung: was die Fähigkeit verändert (mehrere Fähigkeiten zählen zusammen):
+--   Kraft = +0.2 heißt 20 % mehr Kraft         Abklingzeit = -0.1 heißt 10 % kürzere Pause
+--   Tragkraft = +10 Steine                      Laufen = +3 Lauftempo
+--   ZeitProStein = -0.2 heißt Werkbank 20 % schneller
+--   ZeitProZiegel = -0.3 heißt Ziegel 30 % schneller setzen ("Alle setzen")
+--   Gold = +0.2 heißt 20 % mehr Gold pro Ziegel  Funde = +0.5 heißt 50 % öfter Funde
+--   Abnutzung = -0.3 heißt Hacken halten 30 % länger
+--   Nachkauf = -0.3 heißt neue Hacken 30 % billiger
+-- Fähigkeiten ohne Wirkung schalten etwas frei (siehe BrauchtFaehigkeit bei den Werkzeugen).
+GameConfig.Skilltree = {
+	PunktPreis = 50,
+	PunktPreisFaktor = 1.5,
+
+	-- Die Spalten im Fenster, von links nach rechts
+	Zweige = {
+		{ Id = "Abbau", Name = "Abbau", Farbe = Color3.fromRGB(190, 90, 60) },
+		{ Id = "Tragen", Name = "Tragen & Laufen", Farbe = Color3.fromRGB(70, 130, 190) },
+		{ Id = "Handwerk", Name = "Handwerk", Farbe = Color3.fromRGB(90, 160, 90) },
+		{ Id = "Mauer", Name = "Mauer & Gold", Farbe = Color3.fromRGB(220, 170, 50) },
+	},
+
+	-- Platz = wo die Fähigkeit in ihrer Spalte steht: { links/rechts, Reihe }
+	--   links/rechts: 0 = links, 1 = rechts, 0.5 = Mitte.  Reihe: 0 = ganz oben, 1 darunter, ...
+	-- Linien im Fenster verbinden jede Fähigkeit mit denen, die sie braucht.
+	Faehigkeiten = {
+		{ Id = "StarkeArme1", Platz = { 0.5, 0 }, Zweig = "Abbau", Name = "Starke Arme I", Kosten = 1, Wirkung = { Kraft = 0.2 } },
+		{ Id = "SchnellerSchlag1", Platz = { 0, 1 }, Zweig = "Abbau", Name = "Schneller Schlag I", Kosten = 1, Braucht = { "StarkeArme1" }, Wirkung = { Abklingzeit = -0.1 } },
+		{ Id = "StarkeArme2", Platz = { 1, 1 }, Zweig = "Abbau", Name = "Starke Arme II", Kosten = 2, Braucht = { "StarkeArme1" }, Wirkung = { Kraft = 0.3 } },
+		{ Id = "Meisterschmied", Platz = { 1, 2 }, Zweig = "Abbau", Name = "Meisterschmied", Kosten = 3, Braucht = { "StarkeArme2" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir den Bohrer." },
+		{ Id = "SchnellerSchlag2", Platz = { 0, 2 }, Zweig = "Abbau", Name = "Schneller Schlag II", Kosten = 3, Braucht = { "SchnellerSchlag1", "StarkeArme2" }, Wirkung = { Abklingzeit = -0.15 } },
+		{ Id = "Drachenschmiede", Platz = { 1, 3 }, Zweig = "Abbau", Name = "Ingenieur", Kosten = 5, Braucht = { "Meisterschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Grabmaschine." },
+
+		{ Id = "Rucksack1", Platz = { 0.5, 0 }, Zweig = "Tragen", Name = "Großer Rucksack I", Kosten = 1, Wirkung = { Tragkraft = 10 } },
+		{ Id = "FlinkeFuesse1", Platz = { 0, 1 }, Zweig = "Tragen", Name = "Flinke Füße I", Kosten = 1, Braucht = { "Rucksack1" }, Wirkung = { Laufen = 3 } },
+		{ Id = "Rucksack2", Platz = { 1, 1 }, Zweig = "Tragen", Name = "Großer Rucksack II", Kosten = 2, Braucht = { "Rucksack1" }, Wirkung = { Tragkraft = 20 } },
+		{ Id = "FlinkeFuesse2", Platz = { 0, 2 }, Zweig = "Tragen", Name = "Flinke Füße II", Kosten = 2, Braucht = { "FlinkeFuesse1" }, Wirkung = { Laufen = 4 } },
+		{ Id = "Rucksack3", Platz = { 1, 2 }, Zweig = "Tragen", Name = "Großer Rucksack III", Kosten = 4, Braucht = { "Rucksack2" }, Wirkung = { Tragkraft = 40 } },
+
+		{ Id = "GeuebteHaende1", Platz = { 0.5, 0 }, Zweig = "Handwerk", Name = "Geübte Hände I", Kosten = 1, Wirkung = { ZeitProStein = -0.2 } },
+		{ Id = "Sparsam", Platz = { 0, 1 }, Zweig = "Handwerk", Name = "Sorgfältig", Kosten = 2, Braucht = { "GeuebteHaende1" }, Wirkung = { Abnutzung = -0.3 } },
+		{ Id = "GeuebteHaende2", Platz = { 1, 1 }, Zweig = "Handwerk", Name = "Geübte Hände II", Kosten = 2, Braucht = { "GeuebteHaende1" }, Wirkung = { ZeitProStein = -0.2 } },
+		{ Id = "Glueckspilz", Platz = { 0, 2 }, Zweig = "Handwerk", Name = "Glückspilz", Kosten = 2, Braucht = { "Sparsam" }, Wirkung = { Funde = 0.5 } },
+		{ Id = "GeuebteHaende3", Platz = { 1, 2 }, Zweig = "Handwerk", Name = "Geübte Hände III", Kosten = 4, Braucht = { "GeuebteHaende2" }, Wirkung = { ZeitProStein = -0.25 } },
+		-- Veredeln an der Werkbank (siehe GameConfig.Verarbeitung.Veredelungen)
+		{ Id = "Polieren", Platz = { 0, 3 }, Zweig = "Handwerk", Name = "Polieren", Kosten = 2, Braucht = { "Glueckspilz" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel polieren: +50 % Gold" },
+		{ Id = "Verzaubern", Platz = { 1, 3 }, Zweig = "Handwerk", Name = "Verzaubern", Kosten = 4, Braucht = { "Polieren" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel verzaubern: +150 % Gold" },
+
+		{ Id = "Maurer1", Platz = { 0.5, 0 }, Zweig = "Mauer", Name = "Flinker Maurer I", Kosten = 1, Wirkung = { ZeitProZiegel = -0.3 } },
+		{ Id = "GoldeneKelle1", Platz = { 0, 1 }, Zweig = "Mauer", Name = "Goldene Kelle I", Kosten = 2, Braucht = { "Maurer1" }, Wirkung = { Gold = 0.2 } },
+		{ Id = "Haendler", Platz = { 1, 2 }, Zweig = "Mauer", Name = "Feilschen", Kosten = 3, Braucht = { "Maurer2" }, Wirkung = { Nachkauf = -0.3 } },
+		{ Id = "Maurer2", Platz = { 1, 1 }, Zweig = "Mauer", Name = "Flinker Maurer II", Kosten = 2, Braucht = { "Maurer1" }, Wirkung = { ZeitProZiegel = -0.3 } },
+		{ Id = "GoldeneKelle2", Platz = { 0, 2 }, Zweig = "Mauer", Name = "Goldene Kelle II", Kosten = 5, Braucht = { "GoldeneKelle1" }, Wirkung = { Gold = 0.3 } },
+	},
+}
+
+-- Upgrades im Laden "Upgrades": mit Gold Stufe für Stufe ausbauen.
+-- Anders als der Skilltree werden Upgrades bei einem späteren Rebirth zurückgesetzt.
+--   MaxStufe   = höchste Stufe
+--   Preis      = Preis für Stufe 1, jede weitere kostet PreisFaktor-mal so viel
+--   ProStufe   = Wirkung pro Stufe (gleiche Namen wie bei den Fähigkeiten im Skilltree)
+-- Upgrades und Fähigkeiten wirken zusammen: Prozente werden malgenommen, Zahlen addiert.
+GameConfig.Upgrades = {
+	{ Id = "Rucksack", Name = "Größerer Rucksack", MaxStufe = 10, Preis = 25, PreisFaktor = 1.6, ProStufe = { Tragkraft = 5 } },
+	{ Id = "Griff", Name = "Fester Griff", MaxStufe = 10, Preis = 60, PreisFaktor = 1.7, ProStufe = { Kraft = 0.08 } },
+	{ Id = "Schuhe", Name = "Bessere Schuhe", MaxStufe = 8, Preis = 30, PreisFaktor = 1.6, ProStufe = { Laufen = 1 } },
+	{ Id = "Werkbank", Name = "Werkbank ausbauen", MaxStufe = 10, Preis = 40, PreisFaktor = 1.6, ProStufe = { ZeitProStein = -0.05 } },
+	{ Id = "Kelle", Name = "Bessere Kelle", MaxStufe = 5, Preis = 50, PreisFaktor = 1.8, ProStufe = { ZeitProZiegel = -0.1 } },
+
+	-- Upgrades in der Werkstatt: Die kauft man direkt an der Station (nicht im Upgrades-Laden).
+	--   ZeitSchmelzen/ZeitFormen/ZeitAbkuehlen/ZeitVeredeln = -0.07 heißt dieser Schritt 7 % kürzer
+	--   Blasebalg = +0.1 heißt jeder Tipp heizt 10 % mehr    VeredelGold = +0.05 heißt veredelte Ziegel +5 % Gold
+	{ Id = "Blasebalg", Station = "Ofen", Name = "Größerer Blasebalg", MaxStufe = 10, Preis = 30, PreisFaktor = 1.6, ProStufe = { Blasebalg = 0.12, ZeitSchmelzen = -0.05 } },
+	{ Id = "Presse", Station = "Presse", Name = "Stärkere Presse", MaxStufe = 10, Preis = 30, PreisFaktor = 1.6, ProStufe = { ZeitFormen = -0.07 } },
+	{ Id = "Kuehlung", Station = "Kuehlbecken", Name = "Eiskaltes Wasser", MaxStufe = 10, Preis = 40, PreisFaktor = 1.6, ProStufe = { ZeitAbkuehlen = -0.07 } },
+	{ Id = "Feinschliff", Station = "Veredelung", Name = "Meisterliche Veredelung", MaxStufe = 10, Preis = 80, PreisFaktor = 1.7, ProStufe = { ZeitVeredeln = -0.05, VeredelGold = 0.05 } },
+}
+
+-- Das Upgrade, das man an dieser Werkstatt-Station kaufen kann (oder nil)
+function GameConfig.stationsUpgrade(stationId)
+	for _, upgrade in GameConfig.Upgrades do
+		if upgrade.Station == stationId then
+			return upgrade
+		end
+	end
+	return nil
+end
+
+function GameConfig.upgrade(id)
+	for _, upgrade in GameConfig.Upgrades do
+		if upgrade.Id == id then
+			return upgrade
+		end
+	end
+	return nil
+end
+
+-- Was kostet die nächste Stufe, wenn das Upgrade schon auf "stufe" ist?
+function GameConfig.upgradePreis(upgrade, stufe)
+	return math.floor(upgrade.Preis * upgrade.PreisFaktor ^ stufe + 0.5)
+end
+
+-- Fähigkeit über ihre Id finden
+function GameConfig.faehigkeit(id)
+	for _, faehigkeit in GameConfig.Skilltree.Faehigkeiten do
+		if faehigkeit.Id == id then
+			return faehigkeit
+		end
+	end
+	return nil
+end
+
+-- Was kostet der nächste Skillpunkt, wenn man schon "gekauft" Punkte gekauft hat?
+function GameConfig.skillpunktPreis(gekauft)
+	local baum = GameConfig.Skilltree
+	return math.floor(baum.PunktPreis * baum.PunktPreisFaktor ^ gekauft + 0.5)
+end
+
+-- Rebirth: Wenn die Mauer lang genug ist, kann man am Rebirth-Altar neben der Mauer neu anfangen.
+-- Zurückgesetzt werden: Gold, Steine, Ziegel, Funde, Werkbank, Hacken, Upgrades und die Mauer.
+-- Es bleiben: Skilltree (mit allen Skillpunkten), Fahrzeuge und die Zahl der Rebirths.
+-- Dafür sind deine Steine danach "verzaubert": Jeder Ziegel bringt mehr Gold.
+GameConfig.Rebirth = {
+	GoldBonusProRebirth = 0.5, -- +50 % Gold pro Ziegel für jeden Rebirth (2 Rebirths = x2)
+	SkillpunkteProRebirth = 2, -- so viele Skillpunkte gibt es geschenkt
+	-- Rebirth geht, sobald die Mauer lang genug ist. Das Ziel wird mit jedem Rebirth größer:
+	-- Ziel = ZielAbschnitte + Rebirths * MehrAbschnitteProRebirth (also 2, 4, 6, ... Abschnitte)
+	ZielAbschnitte = 2,
+	MehrAbschnitteProRebirth = 2,
+	AltarPosition = Vector3.new(428, 0, -50), -- hier steht der Altar (neben dem Anfang der Mauer)
+}
+
+-- So viele fertige Abschnitte braucht man für den nächsten Rebirth
+function GameConfig.rebirthZiel(rebirths)
+	local r = GameConfig.Rebirth
+	return r.ZielAbschnitte + (rebirths or 0) * r.MehrAbschnitteProRebirth
+end
 
 -- Spielstand speichern (DataStore): Gold, Inventar, Funde, Mauer und Spieler-Werte.
 -- Gespeichert wird beim Verlassen, beim Herunterfahren des Servers und zwischendurch automatisch.
@@ -211,6 +535,8 @@ GameConfig.DataStore = {
 -- Nur zum Testen in Roblox Studio (im veröffentlichten Spiel gilt das nie):
 GameConfig.Test = {
 	UnendlichTragen = true, -- true = unendlich großer Rucksack, false = normale Tragkraft
+	GoldTaste = true, -- true = mit der Taste H bekommst du 1000 Gold (zum Testen der Läden)
+	RebirthOhneMauer = true, -- true = Rebirth geht in Studio auch, wenn die Mauer noch nicht lang genug ist
 }
 
 -- Namen der RemoteEvents (Nachrichten zwischen Client und Server).
@@ -219,8 +545,15 @@ GameConfig.Remotes = {
 	SteinAbbauen = "SteinAbbauen", -- Client -> Server: "Ich habe auf diese Stelle in der Grube geklickt"
 	AbbauMeldung = "AbbauMeldung", -- Server -> Client: kurzer Hinweis, z. B. "Inventar voll!"
 	WerkbankOeffnen = "WerkbankOeffnen", -- Server -> Client: "Zeig das Werkbank-Fenster"
-	VerarbeitungStarten = "VerarbeitungStarten", -- Client -> Server: "Leg meine Steine in die Werkbank"
+	WerkbankAktion = "WerkbankAktion", -- Client -> Server: "Einlegen", "Schmelzen", "Formen", "Abholen", "Poliert", "Verzaubert"
 	ZiegelGesetzt = "ZiegelGesetzt", -- Server -> Client: "Ziegel liegt hier, du hast so viel Gold bekommen"
+	LadenOeffnen = "LadenOeffnen", -- Server -> Client: "Zeig das Fenster dieses Ladens" (Werkzeuge, Faehigkeiten)
+	FortschrittDaten = "FortschrittDaten", -- Server -> Client: deine Werkzeuge und dein Skilltree
+	LadenAktion = "LadenAktion", -- Client -> Server: "Ich will das kaufen / ausrüsten / lernen / verkaufen"
+	TestGold = "TestGold", -- Client -> Server: nur in Studio, 1000 Gold zum Testen
+	DynamitWerfen = "DynamitWerfen", -- Client -> Server: "Wirf eine Stange Dynamit an diese Stelle"
+	RebirthFenster = "RebirthFenster", -- Server -> Client: "Zeig das Rebirth-Fenster" (mit: ist die Mauer lang genug? wie viele Abschnitte?)
+	RebirthBestaetigen = "RebirthBestaetigen", -- Client -> Server: "Ja, ich will neu anfangen"
 }
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.
@@ -232,5 +565,47 @@ GameConfig.Tags = {
 	MauerSlot = "MauerSlot",
 	Laden = "Laden",
 }
+
+----------------------------------------------------------------------
+-- Fahrzeuge (Fahrzeughändler in der Stadt)
+----------------------------------------------------------------------
+-- Wie in Roblox-Simulatoren: Ein Fahrzeug kauft man einmal mit Gold, dann gehört es einem für immer.
+-- Gekaufte Fahrzeuge ruft man mit der Taste V (oder dem Knopf unten rechts) herbei.
+-- Es gibt immer nur EIN Fahrzeug von dir auf der Karte: Rufst du ein anderes, verschwindet das alte.
+--   Preis     = Gold beim Händler
+--   Tempo     = Höchstgeschwindigkeit in Studs pro Sekunde (zum Vergleich: Laufen = 16)
+--   Tragkraft = Ladefläche: so viele Steine kannst du zusätzlich tragen.
+--               Es zählt nur das Fahrzeug mit der größten Ladefläche, das du besitzt.
+--   Art       = welches Modell gebaut wird (siehe src/server/FahrzeugModelle.luau)
+--   Farbe     = Lackfarbe
+GameConfig.Fahrzeuge = {
+	{ Id = "Handkarren", Name = "Handkarren", Preis = 150, Tempo = 30, Tragkraft = 10, Art = "Karren", Farbe = Color3.fromRGB(150, 105, 60), Text = "Ein kleiner Holzkarren. Langsam, aber schneller als Laufen." },
+	{ Id = "Transporter", Name = "Kleiner Transporter", Preis = 1200, Tempo = 50, Tragkraft = 30, Art = "Transporter", Farbe = Color3.fromRGB(235, 235, 230), Text = "Ein Lieferwagen mit Platz für Steine." },
+	{ Id = "Lastwagen", Name = "Lastwagen", Preis = 6000, Tempo = 65, Tragkraft = 80, Art = "Lastwagen", Farbe = Color3.fromRGB(230, 140, 40), Text = "Ein großer Laster mit riesiger Ladefläche." },
+	{ Id = "Sportwagen", Name = "Sportwagen", Preis = 20000, Tempo = 110, Tragkraft = 0, Art = "Sportwagen", Farbe = Color3.fromRGB(200, 30, 30), Text = "Superschnell, aber ohne Ladefläche." },
+}
+
+-- Wie sich die Fahrzeuge fahren (für alle gleich)
+GameConfig.Fahren = {
+	Beschleunigung = 35, -- so schnell (Studs pro Sekunde) wird man jede Sekunde schneller
+	Bremsen = 90, -- so stark bremst man (S beim Vorwärtsfahren)
+	Rueckwaerts = 0.35, -- rückwärts geht nur so ein Teil der Höchstgeschwindigkeit
+	Lenken = 1.6, -- so schnell dreht sich das Fahrzeug beim Lenken (1.6 = etwa 90° pro Sekunde)
+	RufenTaste = Enum.KeyCode.V, -- Taste zum Herbeirufen
+	RufenPause = 3, -- Sekunden zwischen zwei Mal Rufen
+	-- Namen der RemoteEvents für die Fahrzeuge (liegen wie die anderen in ReplicatedStorage.Remotes)
+	RemoteAktion = "FahrzeugAktion", -- Client -> Server: "Kaufen", "Rufen", "Wegschicken", "Daten"
+	RemoteDaten = "FahrzeugDaten", -- Server -> Client: was du besitzt, was gerade unterwegs ist
+}
+
+-- Fahrzeug über seine Id finden, z. B. GameConfig.fahrzeug("Lastwagen").Tempo
+function GameConfig.fahrzeug(id)
+	for _, fahrzeug in GameConfig.Fahrzeuge do
+		if fahrzeug.Id == id then
+			return fahrzeug
+		end
+	end
+	return nil
+end
 
 return GameConfig

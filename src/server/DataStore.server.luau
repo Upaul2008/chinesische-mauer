@@ -5,8 +5,14 @@
 --   Rohsteine     player.Inventar.<Steinart>   (dazu die Steine, die noch in der Werkbank liegen)
 --   Ziegel        player.Inventar.Ziegel.<Steinart>
 --   Funde         player.Inventar.Funde.<FundId>
---   Werte         die Attribute Tragkraft und Kraft (für spätere Upgrades)
---   Mauer         welche Plätze belegt sind und mit welcher Steinart
+--   Werkzeuge     freigeschaltete Hacken, wie lange sie noch halten, welche in der Hand ist
+--   Skilltree     Skillpunkte und gelernte Fähigkeiten (extra, damit ein Rebirth sie behalten kann)
+--   Upgrades      Stufen aus dem Upgrades-Laden
+--   Rebirths      wie oft der Spieler schon neu angefangen hat
+--   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
+--   Mauer         wie viele Abschnitte fertig sind, ihre Steinart und die Ziegel im aktuellen
+--                 Abschnitt (siehe MauerSlots.speichern). Alte Spielstände mit der Liste
+--                 einzelner Plätze werden beim Laden automatisch umgewandelt.
 --
 -- Wann gespeichert wird:
 --   - wenn der Spieler das Spiel verlässt
@@ -31,6 +37,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Fortschritt = require(script.Parent.Fortschritt)
+local FahrzeugBesitz = require(script.Parent.FahrzeugBesitz)
 local MauerSlots = require(script.Parent.MauerSlots)
 local Einstellungen = GameConfig.DataStore
 
@@ -82,9 +90,6 @@ local geladen = {} -- [spieler] = true, wenn der Spielstand geladen wurde (oder 
 local fertig = {} -- [spieler] = true, wenn beim Verlassen schon gespeichert wurde
 local laufendeSpeicherungen = 0 -- wie viele Speicherungen gerade unterwegs sind
 
--- Studio-Testmodus: unendlich großer Rucksack. Den wollen wir nicht speichern.
-local testRucksack = RunService:IsStudio() and GameConfig.Test.UnendlichTragen
-
 ----------------------------------------------------------------------
 -- Spielstand aus den Werten im Spiel zusammenstellen
 -- (läuft ohne Warten, damit beim Verlassen nichts dazwischenkommt)
@@ -113,25 +118,20 @@ local function spielstandSammeln(spieler)
 		Rohsteine = zahlenAusOrdner(inventar),
 		Ziegel = zahlenAusOrdner(inventar and inventar:FindFirstChild("Ziegel")),
 		Funde = zahlenAusOrdner(inventar and inventar:FindFirstChild("Funde")),
-		Kraft = spieler:GetAttribute("Kraft"),
-		Mauer = {},
+		-- Kraft und Tragkraft werden nicht mehr gespeichert: Sie ergeben sich aus Werkzeug und Skilltree.
+		Werkzeuge = Fortschritt.werkzeugeSpeichern(spieler),
+		Skilltree = Fortschritt.skilltreeSpeichern(spieler),
+		Upgrades = Fortschritt.upgradesSpeichern(spieler),
+		Rebirths = Fortschritt.rebirthsSpeichern(spieler),
+		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
+		Mauer = MauerSlots.speichern(),
 	}
-	if not testRucksack then
-		stand.Tragkraft = spieler:GetAttribute("Tragkraft")
-	end
 
 	-- Steine, die noch in der Werkbank liegen, kommen als Rohsteine zurück ins Inventar
 	for _, art in GameConfig.Steinarten do
 		local inWerkbank = spieler:GetAttribute("Werkbank_" .. art.Id) or 0
 		if inWerkbank > 0 then
 			stand.Rohsteine[art.Id] = (stand.Rohsteine[art.Id] or 0) + inWerkbank
-		end
-	end
-
-	-- Mauer: { {Nummer des Platzes, Steinart}, ... } in der Reihenfolge aus MauerSlots
-	for nummer, slot in MauerSlots.sortiert() do
-		if slot:GetAttribute("Belegt") then
-			table.insert(stand.Mauer, { nummer, slot:GetAttribute("Steinart") or "Rohstein" })
 		end
 	end
 
@@ -152,7 +152,7 @@ local function speichern(spieler, stand)
 	end)
 	laufendeSpeicherungen -= 1
 	if ok then
-		print("[DataStore] Gespeichert: " .. spieler.Name .. " (" .. stand.Gold .. " Gold, " .. #stand.Mauer .. " Ziegel in der Mauer)")
+		print("[DataStore] Gespeichert: " .. spieler.Name .. " (" .. stand.Gold .. " Gold, Mauer: " .. stand.Mauer.Abschnitte .. " Abschnitte)")
 	else
 		warn("[DataStore] Speichern fehlgeschlagen für " .. spieler.Name .. ": " .. tostring(fehler))
 	end
@@ -192,35 +192,14 @@ local function zahlenEintragen(ordner, zahlen)
 	end
 end
 
-local function mauerAufbauen(eintraege)
-	if type(eintraege) ~= "table" or #eintraege == 0 then
-		return
+local function mauerAufbauen(daten)
+	if not MauerSlots.istLeer() then
+		return -- Mauer ist schon (teilweise) gebaut: nicht überschreiben
 	end
-	if not MauerSlots.warten(30) then
-		warn("[DataStore] Mauer-Plätze nicht gefunden, Mauer wird nicht geladen")
-		return
+	local ziegel = MauerSlots.laden(daten)
+	if ziegel > 0 then
+		print("[DataStore] Mauer geladen: " .. MauerSlots.fertigeAbschnitte() .. " Abschnitte, " .. ziegel .. " Ziegel")
 	end
-
-	local slots = MauerSlots.sortiert()
-	for _, slot in slots do
-		if slot:GetAttribute("Belegt") then
-			return -- Mauer ist schon (teilweise) gebaut: nicht überschreiben
-		end
-	end
-
-	local aufgebaut = 0
-	for _, eintrag in eintraege do
-		local slot = slots[eintrag[1]]
-		local art = MauerSlots.steinart(eintrag[2])
-		if slot and art then
-			slot:SetAttribute("Belegt", true)
-			slot:SetAttribute("Steinart", art.Id)
-			MauerSlots.ziegelZeigen(slot, art, false)
-			aufgebaut += 1
-		end
-	end
-	MauerSlots.Geladen:Fire()
-	print("[DataStore] Mauer geladen: " .. aufgebaut .. " Ziegel")
 end
 
 local function laden(spieler)
@@ -273,13 +252,13 @@ local function laden(spieler)
 	zahlenEintragen(inventar:FindFirstChild("Ziegel"), stand.Ziegel)
 	zahlenEintragen(inventar:FindFirstChild("Funde"), stand.Funde)
 
-	-- Spieler-Werte: nur übernehmen, wenn sie größer sind als der Startwert
-	if type(stand.Kraft) == "number" then
-		spieler:SetAttribute("Kraft", math.max(stand.Kraft, spieler:GetAttribute("Kraft") or 0))
-	end
-	if type(stand.Tragkraft) == "number" and not testRucksack then
-		spieler:SetAttribute("Tragkraft", math.max(stand.Tragkraft, spieler:GetAttribute("Tragkraft") or 0))
-	end
+	-- Werkzeuge, Skilltree und Upgrades (rechnet danach Kraft, Tragkraft usw. neu aus).
+	-- Alte Spielstände ohne diese Einträge fangen mit der Faust und leerem Skilltree an.
+	Fortschritt.laden(spieler, stand.Werkzeuge, stand.Skilltree, stand.Upgrades)
+	Fortschritt.rebirthsLaden(spieler, stand.Rebirths)
+
+	-- Fahrzeuge (alte Spielstände ohne diesen Eintrag haben noch keine)
+	FahrzeugBesitz.laden(spieler, stand.Fahrzeuge)
 
 	-- Mauer
 	mauerAufbauen(stand.Mauer)
@@ -316,6 +295,13 @@ game:BindToClose(function()
 	task.wait() -- den Speicherungen einen Moment geben, um loszulaufen
 	while laufendeSpeicherungen > 0 and os.clock() - start < 25 do
 		task.wait(0.1)
+	end
+end)
+
+-- Nach einem Rebirth sofort speichern, damit der Neuanfang nicht verloren geht
+Fortschritt.RebirthPassiert.Event:Connect(function(spieler)
+	if geladen[spieler] and not fertig[spieler] then
+		task.spawn(speichern, spieler, spielstandSammeln(spieler))
 	end
 end)
 
