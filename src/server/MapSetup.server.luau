@@ -17,6 +17,7 @@ local Zonen = GameConfig.Zonen
 
 local BauHelfer = require(script.Parent.BauHelfer)
 local Stadt = require(script.Parent.Stadt)
+local Grube = require(script.Parent.Grube)
 
 -- Werkzeuge zum Bauen (siehe BauHelfer.luau)
 local zufall = BauHelfer.zufall
@@ -130,8 +131,19 @@ local function wiese(name, vonX, bisX)
 	)
 end
 
--- Zwei Wiesen: eine westlich und eine östlich vom Fluss
-wiese("BodenWest", westRand, flussX - flussBreite / 2)
+-- Zwei Wiesen: eine westlich und eine östlich vom Fluss.
+-- In der westlichen ist ein Loch für die Grube im Steinbruch.
+local bodenWestBisX = flussX - flussBreite / 2
+BauHelfer.platteMitLoch(
+	"BodenWest",
+	Vector3.new((westRand + bodenWestBisX) / 2, -5, 0),
+	Vector3.new(bodenWestBisX - westRand, 10, kartenTiefe),
+	Zonen.Steinbruch.Position,
+	Grube.lochMitWand(),
+	grasFarbe,
+	Enum.Material.Grass,
+	karte
+)
 wiese("BodenOst", flussX + flussBreite / 2, ostRand)
 
 -- Der Fluss: ein Flussbett aus Sand und echtes Roblox-Wasser darüber
@@ -218,17 +230,19 @@ spawn.Parent = karte
 
 ----------------------------------------------------------------------
 -- ZONE 1: Steinbruch
--- Grauer Felsboden mit großen Felsen am Rand und abbaubaren Steinen in der Mitte.
+-- Grauer Felsboden mit großen Felsen am Rand und einer Grube zum Abbauen in der Mitte.
 ----------------------------------------------------------------------
 
 local steinbruch = Zonen.Steinbruch
 local steinbruchOrdner = neuerOrdner("Steinbruch", karte)
 
--- Felsboden
-neuesTeil(
+-- Felsboden (mit Loch für die Grube)
+BauHelfer.platteMitLoch(
 	"Felsboden",
-	Vector3.new(steinbruch.Groesse.X, 0.3, steinbruch.Groesse.Z),
 	steinbruch.Position + Vector3.new(0, 0.15, 0),
+	Vector3.new(steinbruch.Groesse.X, 0.3, steinbruch.Groesse.Z),
+	steinbruch.Position,
+	Grube.lochMitWand(),
 	Color3.fromRGB(110, 108, 104),
 	Enum.Material.Slate,
 	steinbruchOrdner
@@ -252,32 +266,8 @@ for z = -halbeLaenge + 10, halbeLaenge - 10, 10 do
 	felsbrocken(-halbeBreite, z) -- Westseite
 end
 
--- Abbaubare Steine ("Steinvorkommen"). Später klickt der Spieler darauf, um Stein abzubauen.
-local vorkommenOrdner = neuerOrdner("Steinvorkommen", steinbruchOrdner)
-for nummer = 1, GameConfig.AnzahlSteinvorkommen do
-	-- Steine in zwei Reihen verteilen, mit etwas Zufall
-	local spalte = (nummer - 1) % 4 -- 0 bis 3
-	local reihe = math.floor((nummer - 1) / 4) -- 0 oder 1
-	local x = -18 + spalte * 12 + zufall:NextNumber(-2, 2)
-	local z = -12 + reihe * 24 + zufall:NextNumber(-3, 3)
-
-	-- Jeder Stein bekommt eine zufällige Form, Größe, Farbe und Gesteinsart
-	local stein = zufallsStein(
-		"Steinvorkommen" .. nummer,
-		steinbruch.Position + Vector3.new(x, 0.3, z),
-		2.5,
-		5.5,
-		vorkommenOrdner
-	)
-
-	-- Klick-Erkennung: Der Mauszeiger wird zur Hand, wenn man auf den Stein zeigt.
-	-- Was beim Klicken passiert, baut der nächste Schritt (Abbauen).
-	local klick = Instance.new("ClickDetector")
-	klick.MaxActivationDistance = 16
-	klick.Parent = stein
-
-	CollectionService:AddTag(stein, GameConfig.Tags.Steinvorkommen)
-end
+-- Die Grube in der Mitte des Steinbruchs: hier baut der Spieler Stein ab (siehe Grube.luau)
+Grube.bauen(steinbruchOrdner)
 
 neuesSchild("Steinbruch", steinbruch.Position + Vector3.new(halbeBreite - 5, 14, 0), steinbruchOrdner)
 

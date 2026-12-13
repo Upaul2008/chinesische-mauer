@@ -22,6 +22,35 @@ function BauHelfer.neuesTeil(name, groesse, position, farbe, material, eltern)
 	return teil
 end
 
+-- Erstellt eine flache Platte mit einem rechteckigen Loch in der Mitte (z. B. Boden mit Grube).
+-- Die Platte wird aus bis zu vier Teilen rund um das Loch zusammengesetzt.
+-- mitte/groesse = die ganze Platte, lochMitte/lochGroesse = das Loch (nur X und Z zählen).
+function BauHelfer.platteMitLoch(name, mitte, groesse, lochMitte, lochGroesse, farbe, material, eltern)
+	local x0, x1 = mitte.X - groesse.X / 2, mitte.X + groesse.X / 2
+	local z0, z1 = mitte.Z - groesse.Z / 2, mitte.Z + groesse.Z / 2
+	local lx0, lx1 = lochMitte.X - lochGroesse.X / 2, lochMitte.X + lochGroesse.X / 2
+	local lz0, lz1 = lochMitte.Z - lochGroesse.Z / 2, lochMitte.Z + lochGroesse.Z / 2
+
+	local function stueck(vonX, bisX, vonZ, bisZ)
+		if bisX - vonX <= 0 or bisZ - vonZ <= 0 then
+			return -- dieses Stück wäre leer
+		end
+		BauHelfer.neuesTeil(
+			name,
+			Vector3.new(bisX - vonX, groesse.Y, bisZ - vonZ),
+			Vector3.new((vonX + bisX) / 2, mitte.Y, (vonZ + bisZ) / 2),
+			farbe,
+			material,
+			eltern
+		)
+	end
+
+	stueck(x0, lx0, z0, z1) -- westlich vom Loch
+	stueck(lx1, x1, z0, z1) -- östlich vom Loch
+	stueck(lx0, lx1, z0, lz0) -- nördlich vom Loch
+	stueck(lx0, lx1, lz1, z1) -- südlich vom Loch
+end
+
 -- Erstellt einen Ordner, damit im Explorer alles ordentlich sortiert ist.
 function BauHelfer.neuerOrdner(name, eltern)
 	local ordner = Instance.new("Folder")
