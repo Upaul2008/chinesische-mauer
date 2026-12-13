@@ -160,6 +160,9 @@ local function speichern(spieler, stand)
 	if not speicher or not geladen[spieler] then
 		return -- nichts geladen = nichts speichern (sonst wäre der echte Spielstand weg)
 	end
+	if spieler:GetAttribute("TestNichtSpeichern") then
+		return -- Test-Modus: "Diese Sitzung NICHT speichern" ist an (siehe TestBefehleKern.luau)
+	end
 	laufendeSpeicherungen += 1
 	local ok, fehler = pcall(function()
 		speicher:SetAsync(schluessel(spieler), stand, { spieler.UserId })
