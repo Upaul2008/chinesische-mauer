@@ -7,6 +7,7 @@
 --   - Aufträge: immer 3 gleichzeitig, z. B. "Setze 100 Ziegel". Ist einer geschafft,
 --     holt man die Belohnung im Aufträge-Fenster ab, dann rückt der nächste nach.
 --   - Erfolge: einmalige Meilensteine. Die Belohnung kommt sofort.
+--   - Tägliche Belohnung: einmal pro Tag, mit Login-Serie (ZieleConfig.Taeglich).
 -- Was es alles gibt, steht in src/shared/ZieleConfig.luau.
 --
 -- Gezählt wird mit Statistik.luau. Gespeichert wird über DataStore.server.luau
@@ -72,6 +73,7 @@ local function neuerZustand()
 		Tutorial = { Schritt = 1, Start = 0, SchrittZeit = os.clock() },
 		Auftraege = { Naechster = 1, Aktiv = {} },
 		Erfolge = {},
+		Taeglich = { LetzterTag = 0, Serie = 0 }, -- Tag der letzten Abholung (Tage seit 1970, UTC)
 	}
 end
 
@@ -212,6 +214,50 @@ local function abholen(spieler, nr)
 end
 
 ----------------------------------------------------------------------
+-- Tägliche Belohnung
+----------------------------------------------------------------------
+
+local function heute()
+	return math.floor(os.time() / 86400)
+end
+
+-- Gibt zurück: kann man heute abholen?, Serie nach dem Abholen, Tag im 7-Tage-Kreis (1-7)
+local function taeglichStand(spieler)
+	local t = zustand[spieler].Taeglich
+	local tag = heute()
+	if t.LetzterTag == tag then
+		return false, t.Serie, (t.Serie - 1) % #ZieleConfig.Taeglich + 1
+	end
+	local serie = if t.LetzterTag == tag - 1 then t.Serie + 1 else 1
+	return true, serie, (serie - 1) % #ZieleConfig.Taeglich + 1
+end
+
+-- Belohnung für diesen Tag im Kreis, mit mehr Gold nach Rebirths
+local function taeglichBelohnung(spieler, tagImKreis)
+	local basis = ZieleConfig.Taeglich[tagImKreis]
+	local faktor = 1 + ZieleConfig.TaeglichRebirthBonus * (spieler:GetAttribute("Rebirths") or 0)
+	local belohnung = {}
+	for name, wert in basis do
+		belohnung[name] = if name == "Gold" then math.floor(wert * faktor + 0.5) else wert
+	end
+	return belohnung
+end
+
+local function taeglichAbholen(spieler)
+	local verfuegbar, serie, tagImKreis = taeglichStand(spieler)
+	if not verfuegbar then
+		meldung(spieler, "Heute schon abgeholt. Morgen gibt es mehr!")
+		return
+	end
+	local belohnung = taeglichBelohnung(spieler, tagImKreis)
+	zustand[spieler].Taeglich = { LetzterTag = heute(), Serie = serie }
+	belohnen(spieler, belohnung)
+	Statistik.zaehlen(spieler, "Tage", 1)
+	meldung(spieler, "Tag " .. serie .. " in Folge! " .. ZieleConfig.belohnungText(belohnung))
+	geaendert[spieler] = true
+end
+
+----------------------------------------------------------------------
 -- Erfolge
 ----------------------------------------------------------------------
 
@@ -283,7 +329,14 @@ local function senden(spieler)
 		})
 	end
 
+	local verfuegbar, serie, tagImKreis = taeglichStand(spieler)
+	local taeglich = { Verfuegbar = verfuegbar, Serie = serie, Tag = tagImKreis, Belohnungen = {} }
+	for i in ZieleConfig.Taeglich do
+		taeglich.Belohnungen[i] = ZieleConfig.belohnungText(taeglichBelohnung(spieler, i))
+	end
+
 	datenEvent:FireClient(spieler, {
+		Taeglich = taeglich,
 		Tutorial = tutorial,
 		Auftraege = auftraege,
 		Erfolge = erfolge,
@@ -332,6 +385,7 @@ function Ziele.speichern(spieler)
 		Tutorial = tutorial,
 		Auftraege = auftraege,
 		Erfolge = erfolge,
+		Taeglich = if z then { LetzterTag = z.Taeglich.LetzterTag, Serie = z.Taeglich.Serie } else nil,
 	}
 end
 
@@ -362,6 +416,10 @@ function Ziele.laden(spieler, daten)
 			for _, id in daten.Erfolge do
 				z.Erfolge[id] = true
 			end
+		end
+		local t = daten.Taeglich
+		if type(t) == "table" and type(t.LetzterTag) == "number" and type(t.Serie) == "number" then
+			z.Taeglich = { LetzterTag = t.LetzterTag, Serie = t.Serie }
 		end
 	end
 	zustand[spieler] = z
@@ -412,6 +470,8 @@ function Ziele.starten()
 		end
 		if aktion == "Abholen" and type(wert) == "number" then
 			abholen(spieler, wert)
+		elseif aktion == "Taeglich" then
+			taeglichAbholen(spieler)
 		elseif aktion == "TutorialUeberspringen" then
 			z.Tutorial = nil
 			meldung(spieler, "Tutorial übersprungen. Im Aufträge-Fenster (J) kannst du es neu starten.")

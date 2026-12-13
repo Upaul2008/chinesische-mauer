@@ -8,6 +8,8 @@
 --      Ist einer fertig, erscheint "Abholen" für die Belohnung.
 --   3. Erfolge: Mit J (oder dem Knopf "Erfolge") geht ein Fenster mit allen Erfolgen auf.
 --      Schaffst du einen, kommt oben eine Meldung mit Pokal.
+--   4. Tägliche Belohnung: Kommst du an einem neuen Tag ins Spiel, geht ein Fenster mit den
+--      7 Tagen deiner Serie auf. Später kommst du über den Knopf unter den Aufträgen hin.
 --
 -- Was wirklich passiert, entscheidet der Server (siehe src/server/Ziele.luau).
 
@@ -472,11 +474,20 @@ local erfolgeKnopf = knopf(auftragsKasten, "🏆 Erfolge (J)", Color3.fromRGB(15
 erfolgeKnopf.Size = UDim2.new(1, 0, 0, 28)
 erfolgeKnopf.LayoutOrder = 2
 
+local taeglichKnopf = knopf(auftragsKasten, "🎁 Tägliche Belohnung!", Color3.fromRGB(200, 120, 40))
+taeglichKnopf.Size = UDim2.new(1, 0, 0, 30)
+taeglichKnopf.LayoutOrder = 3
+taeglichKnopf.Visible = false
+TweenService:Create(taeglichKnopf, TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+	BackgroundColor3 = Color3.fromRGB(240, 170, 60),
+}):Play()
+
 local zugeklappt = false
 kopf.Activated:Connect(function()
 	zugeklappt = not zugeklappt
 	eintraegeOrdner.Visible = not zugeklappt
 	erfolgeKnopf.Visible = not zugeklappt
+	taeglichKnopf.Visible = not zugeklappt and daten ~= nil and daten.Taeglich ~= nil and daten.Taeglich.Verfuegbar
 	zuklappText.Text = if zugeklappt then "+" else "–"
 end)
 
@@ -781,6 +792,117 @@ erfolgEvent.OnClientEvent:Connect(function(name, beschreibung, belohnung)
 end)
 
 ----------------------------------------------------------------------
+-- 5. Tägliche Belohnung
+----------------------------------------------------------------------
+
+local taeglichFenster = Instance.new("Frame")
+taeglichFenster.Name = "TaeglichFenster"
+taeglichFenster.AnchorPoint = Vector2.new(0.5, 0.5)
+taeglichFenster.Position = UDim2.fromScale(0.5, 0.5)
+taeglichFenster.Size = UDim2.fromOffset(640, 270)
+taeglichFenster.BackgroundColor3 = DUNKEL
+taeglichFenster.Visible = false
+taeglichFenster.Parent = gui
+ecken(taeglichFenster, 12)
+rand(taeglichFenster, GOLD, 2)
+
+local taeglichTitel = text(taeglichFenster, "🎁 Tägliche Belohnung", 22, Enum.Font.GothamBold, GOLD)
+taeglichTitel.Position = UDim2.fromOffset(16, 10)
+taeglichTitel.Size = UDim2.new(1, -80, 0, 28)
+
+local serieText = text(taeglichFenster, "", 14, Enum.Font.Gotham, Color3.fromRGB(220, 210, 190))
+serieText.Position = UDim2.fromOffset(16, 40)
+serieText.Size = UDim2.new(1, -32, 0, 18)
+
+local taeglichZu = knopf(taeglichFenster, "X", Color3.fromRGB(170, 60, 50))
+taeglichZu.AnchorPoint = Vector2.new(1, 0)
+taeglichZu.Position = UDim2.new(1, -12, 0, 12)
+taeglichZu.Size = UDim2.fromOffset(32, 32)
+taeglichZu.Activated:Connect(function()
+	taeglichFenster.Visible = false
+end)
+
+local tageReihe = Instance.new("Frame")
+tageReihe.BackgroundTransparency = 1
+tageReihe.Position = UDim2.fromOffset(16, 68)
+tageReihe.Size = UDim2.new(1, -32, 0, 130)
+tageReihe.Parent = taeglichFenster
+
+local tageListe = Instance.new("UIListLayout")
+tageListe.FillDirection = Enum.FillDirection.Horizontal
+tageListe.HorizontalAlignment = Enum.HorizontalAlignment.Center
+tageListe.Padding = UDim.new(0, 6)
+tageListe.SortOrder = Enum.SortOrder.LayoutOrder
+tageListe.Parent = tageReihe
+
+local taeglichAbholen = knopf(taeglichFenster, "Abholen!", GRUEN)
+taeglichAbholen.AnchorPoint = Vector2.new(0.5, 1)
+taeglichAbholen.Position = UDim2.new(0.5, 0, 1, -14)
+taeglichAbholen.Size = UDim2.fromOffset(220, 40)
+taeglichAbholen.TextSize = 18
+taeglichAbholen.Activated:Connect(function()
+	aktionEvent:FireServer("Taeglich")
+end)
+
+local function taeglichZeigen()
+	local t = daten and daten.Taeglich
+	if not t then
+		return
+	end
+	taeglichKnopf.Visible = t.Verfuegbar and not zugeklappt
+	for _, kind in tageReihe:GetChildren() do
+		if kind:IsA("Frame") then
+			kind:Destroy()
+		end
+	end
+	if t.Verfuegbar then
+		serieText.Text = if t.Serie > 1
+			then "Du kommst den " .. t.Serie .. ". Tag in Folge. Weiter so!"
+			else "Komm jeden Tag wieder: Die Belohnung wird immer größer!"
+	else
+		serieText.Text = "Serie: " .. t.Serie .. (if t.Serie == 1 then " Tag" else " Tage") .. ". Morgen gibt es die nächste Belohnung!"
+	end
+	taeglichAbholen.Visible = t.Verfuegbar
+
+	for i, belohnung in t.Belohnungen do
+		local heute = i == t.Tag
+		local erledigt = i < t.Tag or (heute and not t.Verfuegbar)
+		local karte = Instance.new("Frame")
+		karte.Size = UDim2.fromOffset(80, 130)
+		karte.LayoutOrder = i
+		karte.BackgroundColor3 = if erledigt then Color3.fromRGB(50, 75, 40) elseif heute then Color3.fromRGB(90, 70, 25) else DUNKLER
+		karte.Parent = tageReihe
+		ecken(karte, 8)
+		if heute then
+			rand(karte, GOLD, 3)
+		end
+
+		local tag = text(karte, "Tag " .. i, 15, Enum.Font.GothamBold, if heute then GOLD else Color3.new(1, 1, 1))
+		tag.Position = UDim2.fromOffset(0, 6)
+		tag.Size = UDim2.new(1, 0, 0, 18)
+		tag.TextXAlignment = Enum.TextXAlignment.Center
+
+		local bild = text(karte, if erledigt then "✅" elseif i == #t.Belohnungen then "👑" else "🎁", 30, Enum.Font.GothamBold)
+		bild.Position = UDim2.fromOffset(0, 26)
+		bild.Size = UDim2.new(1, 0, 0, 36)
+		bild.TextXAlignment = Enum.TextXAlignment.Center
+
+		local inhalt = text(karte, (belohnung:gsub(", ", "\n")), 11, Enum.Font.GothamBold, Color3.fromRGB(230, 210, 150))
+		inhalt.Position = UDim2.fromOffset(4, 66)
+		inhalt.Size = UDim2.new(1, -8, 0, 60)
+		inhalt.TextXAlignment = Enum.TextXAlignment.Center
+		inhalt.TextYAlignment = Enum.TextYAlignment.Top
+	end
+end
+
+taeglichKnopf.Activated:Connect(function()
+	taeglichFenster.Visible = true
+	taeglichZeigen()
+end)
+
+local taeglichGezeigt = false -- das Fenster geht pro Besuch nur einmal von selbst auf
+
+----------------------------------------------------------------------
 -- Daten vom Server
 ----------------------------------------------------------------------
 
@@ -790,6 +912,11 @@ datenEvent.OnClientEvent:Connect(function(neueDaten)
 	extraHinweis()
 	schrittWechsel()
 	auftraegeZeigen()
+	taeglichZeigen()
+	if daten.Taeglich and daten.Taeglich.Verfuegbar and not taeglichGezeigt then
+		taeglichGezeigt = true
+		taeglichFenster.Visible = true
+	end
 	if fenster.Visible then
 		erfolgeZeigen()
 	end

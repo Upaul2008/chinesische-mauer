@@ -17,6 +17,7 @@
 --   Skillpunkte     gekaufte Skillpunkte              Faehigkeiten      gelernte Fähigkeiten
 --   Fahrzeuge       gekaufte Fahrzeuge                Rebirths          Neuanfänge
 --   Minuten         gespielte Minuten
+--   Tage            abgeholte tägliche Belohnungen
 --
 -- Belohnungen: { Gold = 50, Skillpunkte = 1, Dynamit = 3 } (alles darf fehlen)
 
@@ -27,7 +28,7 @@ ZieleConfig.Taste = Enum.KeyCode.J
 
 -- Namen der RemoteEvents (liegen wie die anderen in ReplicatedStorage.Remotes)
 ZieleConfig.RemoteDaten = "ZieleDaten" -- Server -> Client: Tutorial-Schritt, Aufträge, Erfolge
-ZieleConfig.RemoteAktion = "ZieleAktion" -- Client -> Server: "Abholen", "TutorialUeberspringen", "TutorialNeu", "Daten"
+ZieleConfig.RemoteAktion = "ZieleAktion" -- Client -> Server: "Abholen", "Taeglich", "TutorialUeberspringen", "TutorialNeu", "Daten"
 ZieleConfig.RemoteErfolg = "ZieleErfolg" -- Server -> Client: "Du hast einen Erfolg geschafft!"
 
 ----------------------------------------------------------------------
@@ -154,6 +155,24 @@ ZieleConfig.Endlos = {
 	{ Text = "Bau %s Mauerabschnitte fertig", Stat = "Abschnitte", Menge = 2, Belohnung = { Skillpunkte = 2 } },
 }
 
+----------------------------------------------------------------------
+-- Tägliche Belohnung: einmal pro Tag abholen. Wer jeden Tag kommt, baut eine Serie auf,
+-- und die Belohnung wird größer. Nach Tag 7 geht es wieder bei Tag 1 los (die Serie zählt weiter).
+-- Verpasst man einen Tag, fängt die Serie neu an.
+-- Ein neuer Tag beginnt um Mitternacht UTC (in Deutschland 1 Uhr nachts, im Sommer 2 Uhr).
+----------------------------------------------------------------------
+ZieleConfig.Taeglich = {
+	{ Gold = 50 },
+	{ Gold = 100 },
+	{ Gold = 100, Dynamit = 3 },
+	{ Gold = 250 },
+	{ Skillpunkte = 1 },
+	{ Gold = 500, Dynamit = 5 },
+	{ Gold = 1000, Skillpunkte = 2 },
+}
+-- Pro Rebirth gibt es so viel mehr Gold bei der täglichen Belohnung (0.5 = +50 %)
+ZieleConfig.TaeglichRebirthBonus = 0.5
+
 -- Zahl mit Punkten lesbar machen: 12500 -> "12.500"
 function ZieleConfig.zahl(n)
 	local text = tostring(math.floor(n))
@@ -256,6 +275,9 @@ local ERFOLG_REIHEN = {
 	} },
 	{ Id = "Wiedergeburt", Name = "Wiedergeburt", Text = "Mach %s Rebirths", Stat = "Rebirths", Stufen = {
 		{ 1, { Skillpunkte = 2 } }, { 5, { Skillpunkte = 4 } }, { 20, { Skillpunkte = 8 } },
+	} },
+	{ Id = "Treue", Name = "Treuer Baumeister", Text = "Hol %s Mal die tägliche Belohnung ab", Stat = "Tage", Stufen = {
+		{ 3, { Gold = 150 } }, { 7, { Skillpunkte = 1 } }, { 30, { Skillpunkte = 3 } },
 	} },
 	{ Id = "Ausdauer", Name = "Ausdauer", Text = "Spiel %s Minuten", Stat = "Minuten", Stufen = {
 		{ 30, { Gold = 100 } }, { 300, { Gold = 1500 } }, { 1500, { Gold = 10000, Skillpunkte = 2 } },
