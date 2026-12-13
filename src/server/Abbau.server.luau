@@ -16,6 +16,7 @@
 -- Das Inventar ist (für den Anfang) ein Ordner "Inventar" im Spieler:
 --   Inventar.Rohstein, Inventar.Granit, Inventar.Marmor  (Zahlen, eine pro Steinart)
 --   Inventar.Funde.Stiefel, Inventar.Funde.Schatztruhe, ...  (entstehen beim ersten Fund)
+--   Inventar.Ziegel.Rohstein, Inventar.Ziegel.Granit, ...  (fertige Ziegel aus der Werkbank)
 -- Speichern (DataStore) kommt in einem späteren Schritt.
 
 local CollectionService = game:GetService("CollectionService")
@@ -80,6 +81,17 @@ local function spielerVorbereiten(spieler)
 	local funde = Instance.new("Folder")
 	funde.Name = "Funde"
 	funde.Parent = inventar
+
+	-- Fertige Ziegel aus der Werkbank: auch eine Zahl pro Steinart (siehe Verarbeitung.server.luau)
+	local ziegel = Instance.new("Folder")
+	ziegel.Name = "Ziegel"
+	for _, art in GameConfig.Steinarten do
+		local anzahl = Instance.new("IntValue")
+		anzahl.Name = art.Id
+		anzahl.Value = 0
+		anzahl.Parent = ziegel
+	end
+	ziegel.Parent = inventar
 
 	inventar.Parent = spieler
 

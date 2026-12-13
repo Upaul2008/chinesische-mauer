@@ -5,7 +5,7 @@
 --      So groß wird die Kuhle. Beim Klicken fliegen Splitter, und der Server bekommt
 --      Bescheid ("SteinAbbauen") und gräbt die Kuhle.
 --   2. Oben rechts steht, wie viele Steine du trägst, z. B. "Steine: 7 / 10",
---      darunter jede Steinart einzeln und deine Funde.
+--      darunter jede Steinart einzeln, deine Funde und deine fertigen Ziegel.
 --   3. Kurze Hinweise vom Server (z. B. "Inventar voll!") erscheinen darunter.
 --
 -- Ob der Schlag wirklich zählt, entscheidet der Server (siehe src/server/Abbau.server.luau).
@@ -81,10 +81,20 @@ end
 local fundZeile = neueZeile(100, 17)
 fundZeile.TextColor3 = Color3.fromRGB(255, 215, 110)
 
+-- Fertige Ziegel aus der Werkbank: eine Summe und darunter jede Steinart
+local ziegelSummenZeile = neueZeile(200, 20)
+ziegelSummenZeile.TextColor3 = Color3.fromRGB(230, 150, 110)
+local ziegelZeilen = {}
+for nummer, art in GameConfig.Steinarten do
+	local zeile = neueZeile(200 + nummer, 17)
+	zeile.TextColor3 = art.Farbe:Lerp(Color3.new(1, 1, 1), 0.3)
+	ziegelZeilen[art.Id] = zeile
+end
+
 local meldungText = Instance.new("TextLabel")
 meldungText.Name = "Meldung"
 meldungText.AnchorPoint = Vector2.new(1, 0)
-meldungText.Position = UDim2.new(1, -16, 0, 160)
+meldungText.Position = UDim2.new(1, -16, 0, 160) -- wird unten an die Höhe des Kastens angepasst
 meldungText.Size = UDim2.fromOffset(420, 30)
 meldungText.BackgroundTransparency = 1
 meldungText.Font = Enum.Font.GothamMedium
@@ -95,9 +105,17 @@ meldungText.TextStrokeTransparency = 0.5
 meldungText.Text = ""
 meldungText.Parent = anzeige
 
+-- Die Hinweise stehen immer direkt unter dem Kasten, egal wie viele Zeilen er hat
+local function meldungVerschieben()
+	meldungText.Position = UDim2.new(1, -16, 0, 16 + kasten.AbsoluteSize.Y + 6)
+end
+kasten:GetPropertyChangedSignal("AbsoluteSize"):Connect(meldungVerschieben)
+meldungVerschieben()
+
 -- Zahlen oben rechts aktuell halten: Wir beobachten die Zahlen im Inventar.
 local inventar = spieler:WaitForChild("Inventar")
 local fundeOrdner = inventar:WaitForChild("Funde")
+local ziegelOrdner = inventar:WaitForChild("Ziegel")
 
 local function anzeigeAktualisieren()
 	local tragkraft = spieler:GetAttribute("Tragkraft") or Abbau.Tragkraft
@@ -123,10 +141,22 @@ local function anzeigeAktualisieren()
 	end
 	fundZeile.Text = "Funde: " .. funde
 	fundZeile.Visible = funde > 0
+
+	local ziegelSumme = 0
+	for _, art in GameConfig.Steinarten do
+		local anzahl = ziegelOrdner:FindFirstChild(art.Id)
+		local wert = if anzahl then anzahl.Value else 0
+		ziegelSumme += wert
+		ziegelZeilen[art.Id].Text = art.Name .. "-Ziegel: " .. wert
+		ziegelZeilen[art.Id].Visible = wert > 0
+	end
+	ziegelSummenZeile.Text = "Ziegel: " .. ziegelSumme
+	ziegelSummenZeile.Visible = ziegelSumme > 0
 end
 
 for _, art in GameConfig.Steinarten do
 	inventar:WaitForChild(art.Id).Changed:Connect(anzeigeAktualisieren)
+	ziegelOrdner:WaitForChild(art.Id).Changed:Connect(anzeigeAktualisieren)
 end
 -- Funde: neue Sorten kommen erst beim ersten Fund dazu, darum auch darauf achten
 fundeOrdner.ChildAdded:Connect(function(anzahl)

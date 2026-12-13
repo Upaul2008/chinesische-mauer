@@ -175,6 +175,17 @@ GameConfig.Funde = {
 	{ Id = "Schatztruhe", Name = "Schatztruhe", Gewicht = 5, Wert = 200 },
 }
 
+-- Verarbeitung an der Werkbank: Rohsteine werden zu Ziegeln (1 Stein = 1 Ziegel).
+-- Man legt alle Steine auf einmal in die Werkbank. Sie arbeitet sie nacheinander ab,
+-- auch während man schon wieder in der Grube gräbt. Jeder fertige Ziegel landet sofort
+-- im Inventar (Inventar.Ziegel.Rohstein, Inventar.Ziegel.Granit, ...).
+-- Ziegel zählen NICHT zur Tragkraft, nur Rohsteine.
+-- Jeder Spieler bekommt "ZeitProStein" als eigenes Attribut, damit Upgrades sie später senken können.
+GameConfig.Verarbeitung = {
+	ZeitProStein = 2, -- so viele Sekunden braucht die Werkbank für einen Stein
+	Reichweite = 10, -- so nah (in Studs) muss man an der Werkbank stehen, damit "Verarbeiten" erscheint
+}
+
 -- Nur zum Testen in Roblox Studio (im veröffentlichten Spiel gilt das nie):
 GameConfig.Test = {
 	UnendlichTragen = true, -- true = unendlich großer Rucksack, false = normale Tragkraft
@@ -185,6 +196,8 @@ GameConfig.Test = {
 GameConfig.Remotes = {
 	SteinAbbauen = "SteinAbbauen", -- Client -> Server: "Ich habe auf diese Stelle in der Grube geklickt"
 	AbbauMeldung = "AbbauMeldung", -- Server -> Client: kurzer Hinweis, z. B. "Inventar voll!"
+	WerkbankOeffnen = "WerkbankOeffnen", -- Server -> Client: "Zeig das Werkbank-Fenster"
+	VerarbeitungStarten = "VerarbeitungStarten", -- Client -> Server: "Leg meine Steine in die Werkbank"
 }
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.
