@@ -51,6 +51,63 @@ function BauHelfer.platteMitLoch(name, mitte, groesse, lochMitte, lochGroesse, f
 	stueck(lx0, lx1, lz1, z1) -- südlich vom Loch
 end
 
+-- Wie platteMitLoch, aber mit mehreren Löchern. loecher = Liste von { Mitte = Vector3, Groesse = Vector3 }.
+-- Die Platte wird in Streifen (entlang X) zerschnitten, jeder Streifen in Stücke zwischen den Löchern.
+-- Die Löcher dürfen sich nicht überlappen.
+function BauHelfer.platteMitLoechern(name, mitte, groesse, loecher, farbe, material, eltern)
+	local x0, x1 = mitte.X - groesse.X / 2, mitte.X + groesse.X / 2
+	local z0, z1 = mitte.Z - groesse.Z / 2, mitte.Z + groesse.Z / 2
+
+	-- Alle X-Kanten der Löcher sind Schnittstellen der Streifen
+	local schnitte = { x0, x1 }
+	for _, loch in loecher do
+		table.insert(schnitte, math.clamp(loch.Mitte.X - loch.Groesse.X / 2, x0, x1))
+		table.insert(schnitte, math.clamp(loch.Mitte.X + loch.Groesse.X / 2, x0, x1))
+	end
+	table.sort(schnitte)
+
+	for i = 1, #schnitte - 1 do
+		local vonX, bisX = schnitte[i], schnitte[i + 1]
+		if bisX - vonX > 0.01 then
+			-- Welche Löcher liegen in diesem Streifen? (nach Z sortiert)
+			local imStreifen = {}
+			local streifenMitte = (vonX + bisX) / 2
+			for _, loch in loecher do
+				if math.abs(streifenMitte - loch.Mitte.X) < loch.Groesse.X / 2 then
+					table.insert(imStreifen, { loch.Mitte.Z - loch.Groesse.Z / 2, loch.Mitte.Z + loch.Groesse.Z / 2 })
+				end
+			end
+			table.sort(imStreifen, function(a, b)
+				return a[1] < b[1]
+			end)
+			local vonZ = z0
+			for _, luecke in imStreifen do
+				if luecke[1] - vonZ > 0.01 then
+					BauHelfer.neuesTeil(
+						name,
+						Vector3.new(bisX - vonX, groesse.Y, luecke[1] - vonZ),
+						Vector3.new(streifenMitte, mitte.Y, (vonZ + luecke[1]) / 2),
+						farbe,
+						material,
+						eltern
+					)
+				end
+				vonZ = math.max(vonZ, luecke[2])
+			end
+			if z1 - vonZ > 0.01 then
+				BauHelfer.neuesTeil(
+					name,
+					Vector3.new(bisX - vonX, groesse.Y, z1 - vonZ),
+					Vector3.new(streifenMitte, mitte.Y, (vonZ + z1) / 2),
+					farbe,
+					material,
+					eltern
+				)
+			end
+		end
+	end
+end
+
 -- Erstellt einen Ordner, damit im Explorer alles ordentlich sortiert ist.
 function BauHelfer.neuerOrdner(name, eltern)
 	local ordner = Instance.new("Folder")

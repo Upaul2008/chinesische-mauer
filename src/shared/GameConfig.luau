@@ -129,7 +129,21 @@ GameConfig.Steinarten = {
 	{ Id = "Marmor", Name = "Marmor", Wert = 8, Farbe = Color3.fromRGB(235, 235, 228), Materialien = { Enum.Material.Limestone } },
 	{ Id = "Jade", Name = "Jade", Wert = 15, Farbe = Color3.fromRGB(80, 170, 110), Materialien = { Enum.Material.Glacier } },
 	{ Id = "Lavastein", Name = "Lavastein", Wert = 30, Farbe = Color3.fromRGB(70, 40, 35), Materialien = { Enum.Material.CrackedLava } },
+	-- Edle Steine: gibt es nur in den neuen Steinbrüchen (siehe GameConfig.Steinbrueche unten).
+	-- ZiegelProStein = so viele Ziegel macht die Werkstatt aus EINEM Stein (ohne Angabe: 1).
+	{ Id = "Obsidian", Name = "Obsidian", Wert = 40, ZiegelProStein = 2, Farbe = Color3.fromRGB(45, 35, 60), Materialien = { Enum.Material.Asphalt } },
+	{ Id = "Bernstein", Name = "Bernstein", Wert = 60, ZiegelProStein = 2, Farbe = Color3.fromRGB(235, 145, 40), Materialien = { Enum.Material.Salt } },
+	{ Id = "Saphir", Name = "Saphir", Wert = 100, ZiegelProStein = 3, Farbe = Color3.fromRGB(45, 85, 210), Materialien = { Enum.Material.Cobblestone } },
+	{ Id = "Mondstein", Name = "Mondstein", Wert = 150, ZiegelProStein = 3, Farbe = Color3.fromRGB(185, 215, 245), Materialien = { Enum.Material.Snow } },
+	{ Id = "Rubin", Name = "Rubin", Wert = 250, ZiegelProStein = 4, Farbe = Color3.fromRGB(205, 30, 55), Materialien = { Enum.Material.Pavement } },
+	{ Id = "Drachenstein", Name = "Drachenstein", Wert = 500, ZiegelProStein = 5, Farbe = Color3.fromRGB(150, 50, 210), Materialien = { Enum.Material.Brick } },
 }
+
+-- So viele Ziegel ergibt ein Stein dieser Art in der Werkstatt (normale Steine: 1)
+function GameConfig.ziegelProStein(id)
+	local art = GameConfig.steinart(id)
+	return art and art.ZiegelProStein or 1
+end
 
 -- Steinart über ihre Id finden, z. B. GameConfig.steinart("Granit").Wert
 function GameConfig.steinart(id)
@@ -179,6 +193,160 @@ GameConfig.Grube = {
 		{ Material = Enum.Material.Basalt, Seltene = { Marmor = 0.15, Jade = 0.12, Lavastein = 0.04 }, FundChance = 0.07 },
 		{ Material = Enum.Material.Basalt, Seltene = { Jade = 0.15, Lavastein = 0.1 }, FundChance = 0.08 },
 	},
+}
+
+----------------------------------------------------------------------
+-- Steinbrüche: Die alte Grube ist gratis. Die anderen muss man mit Gold freischalten
+-- (am Zaun um die Grube). Je teurer, desto tiefer die Grube und desto edler der Stein.
+-- Freigeschaltete Steinbrüche bleiben auch nach einem Rebirth offen.
+--   Position      = Mitte der Grube auf dem Boden
+--   Groesse       = Felsboden rund um die Grube (Breite X, -, Länge Z)
+--   Breite/Laenge = Größe des Lochs in Studs (Vielfache von 4)
+--   Lagen         = wie bei GameConfig.Grube.Lagen: von oben nach unten, je 4 Studs dick.
+--                   Material = Grundgestein der Lage, Seltene = Chancen auf bessere Steine
+--   Preis         = Gold zum Freischalten (0 = von Anfang an offen)
+--   BrauchtRebirths = so oft muss man schon neu angefangen haben (ohne Angabe: 0)
+--   Boden/Fels    = Farbe von Felsboden und Felsbrocken
+----------------------------------------------------------------------
+local M = Enum.Material
+GameConfig.Steinbrueche = {
+	{
+		Id = "Alt",
+		Name = "Alter Steinbruch",
+		Position = Vector3.new(-900, 0, 0),
+		Groesse = Vector3.new(70, 0, 80),
+		Breite = 48,
+		Laenge = 48,
+		Lagen = nil, -- = GameConfig.Grube.Lagen (wird unten eingetragen)
+		Preis = 0,
+		Boden = Color3.fromRGB(110, 108, 104),
+		Fels = Color3.fromRGB(120, 115, 110),
+	},
+	{
+		Id = "Canyon",
+		Name = "Roter Canyon",
+		Text = "Granit und Marmor, tief unten Obsidian und Bernstein (2 Ziegel pro Stein).",
+		Position = Vector3.new(-700, 0, -180),
+		Groesse = Vector3.new(70, 0, 76),
+		Breite = 48,
+		Laenge = 48,
+		Preis = 2500,
+		Boden = Color3.fromRGB(165, 95, 70),
+		Fels = Color3.fromRGB(170, 85, 60),
+		Lagen = {
+			{ Material = M.Concrete, Seltene = { Marmor = 0.1 }, FundChance = 0.03 },
+			{ Material = M.Concrete, Seltene = { Marmor = 0.2 }, FundChance = 0.035 },
+			{ Material = M.Concrete, Seltene = { Marmor = 0.2, Jade = 0.08 }, FundChance = 0.04 },
+			{ Material = M.Limestone, Seltene = { Jade = 0.15, Obsidian = 0.04 }, FundChance = 0.045 },
+			{ Material = M.Limestone, Seltene = { Jade = 0.15, Lavastein = 0.08, Obsidian = 0.08 }, FundChance = 0.05 },
+			{ Material = M.Limestone, Seltene = { Lavastein = 0.12, Obsidian = 0.12, Bernstein = 0.03 }, FundChance = 0.06 },
+			{ Material = M.Limestone, Seltene = { Lavastein = 0.1, Obsidian = 0.15, Bernstein = 0.08 }, FundChance = 0.07 },
+			{ Material = M.Limestone, Seltene = { Obsidian = 0.2, Bernstein = 0.12 }, FundChance = 0.08 },
+		},
+	},
+	{
+		Id = "Gletscher",
+		Name = "Mondberg",
+		Text = "Marmor und Jade, tief unten Saphir und Mondstein (3 Ziegel pro Stein).",
+		Position = Vector3.new(-700, 0, 180),
+		Groesse = Vector3.new(70, 0, 76),
+		Breite = 48,
+		Laenge = 48,
+		Preis = 15000,
+		Boden = Color3.fromRGB(200, 205, 215),
+		Fels = Color3.fromRGB(170, 180, 195),
+		Lagen = {
+			{ Material = M.Limestone, Seltene = { Jade = 0.15 }, FundChance = 0.03 },
+			{ Material = M.Limestone, Seltene = { Jade = 0.2, Obsidian = 0.05 }, FundChance = 0.035 },
+			{ Material = M.Limestone, Seltene = { Jade = 0.2, Obsidian = 0.1 }, FundChance = 0.04 },
+			{ Material = M.Limestone, Seltene = { Obsidian = 0.15, Bernstein = 0.08 }, FundChance = 0.045 },
+			{ Material = M.Asphalt, Seltene = { Bernstein = 0.15, Saphir = 0.04 }, FundChance = 0.05 },
+			{ Material = M.Asphalt, Seltene = { Bernstein = 0.15, Saphir = 0.08 }, FundChance = 0.055 },
+			{ Material = M.Asphalt, Seltene = { Saphir = 0.12, Mondstein = 0.03 }, FundChance = 0.06 },
+			{ Material = M.Asphalt, Seltene = { Saphir = 0.15, Mondstein = 0.06 }, FundChance = 0.07 },
+			{ Material = M.Asphalt, Seltene = { Saphir = 0.15, Mondstein = 0.1 }, FundChance = 0.08 },
+			{ Material = M.Asphalt, Seltene = { Saphir = 0.15, Mondstein = 0.15 }, FundChance = 0.09 },
+		},
+	},
+	{
+		Id = "Vulkan",
+		Name = "Feuerberg",
+		Text = "Lava und Obsidian, tief unten Rubin und Drachenstein (bis 5 Ziegel pro Stein). Braucht 1 Rebirth.",
+		Position = Vector3.new(-560, 0, -180),
+		Groesse = Vector3.new(64, 0, 76),
+		Breite = 48,
+		Laenge = 48,
+		Preis = 75000,
+		BrauchtRebirths = 1,
+		Boden = Color3.fromRGB(55, 45, 45),
+		Fels = Color3.fromRGB(70, 50, 45),
+		Lagen = {
+			{ Material = M.CrackedLava, Seltene = { Obsidian = 0.15 }, FundChance = 0.03 },
+			{ Material = M.CrackedLava, Seltene = { Obsidian = 0.2, Bernstein = 0.08 }, FundChance = 0.035 },
+			{ Material = M.CrackedLava, Seltene = { Bernstein = 0.15, Saphir = 0.08 }, FundChance = 0.04 },
+			{ Material = M.Asphalt, Seltene = { Saphir = 0.15, Mondstein = 0.05 }, FundChance = 0.045 },
+			{ Material = M.Asphalt, Seltene = { Saphir = 0.1, Mondstein = 0.1, Rubin = 0.03 }, FundChance = 0.05 },
+			{ Material = M.Asphalt, Seltene = { Mondstein = 0.12, Rubin = 0.06 }, FundChance = 0.055 },
+			{ Material = M.Asphalt, Seltene = { Mondstein = 0.1, Rubin = 0.1 }, FundChance = 0.06 },
+			{ Material = M.Asphalt, Seltene = { Rubin = 0.12, Drachenstein = 0.03 }, FundChance = 0.065 },
+			{ Material = M.Asphalt, Seltene = { Rubin = 0.15, Drachenstein = 0.05 }, FundChance = 0.07 },
+			{ Material = M.Asphalt, Seltene = { Rubin = 0.15, Drachenstein = 0.08 }, FundChance = 0.08 },
+			{ Material = M.Asphalt, Seltene = { Rubin = 0.15, Drachenstein = 0.1 }, FundChance = 0.09 },
+			{ Material = M.Asphalt, Seltene = { Rubin = 0.15, Drachenstein = 0.15 }, FundChance = 0.1 },
+		},
+	},
+}
+GameConfig.Steinbrueche[1].Lagen = GameConfig.Grube.Lagen
+GameConfig.Steinbrueche[1].Breite = GameConfig.Grube.Breite
+GameConfig.Steinbrueche[1].Laenge = GameConfig.Grube.Laenge
+
+-- Steinbruch über seine Id finden
+function GameConfig.steinbruch(id)
+	for _, bruch in GameConfig.Steinbrueche do
+		if bruch.Id == id then
+			return bruch
+		end
+	end
+	return nil
+end
+
+-- Unterste und oberste Ecke der Grube eines Steinbruchs (Grube.luau rechnet genauso)
+function GameConfig.grubenEcken(bruch)
+	local p = bruch.Position
+	local tiefe = #bruch.Lagen * 4
+	return Vector3.new(p.X - bruch.Breite / 2, -tiefe, p.Z - bruch.Laenge / 2), Vector3.new(p.X + bruch.Breite / 2, 0, p.Z + bruch.Laenge / 2)
+end
+
+-- In welcher Grube liegt dieser Punkt? (oder nil). Etwas Spielraum nach oben und unten.
+function GameConfig.steinbruchBei(punkt)
+	for _, bruch in GameConfig.Steinbrueche do
+		local min, max = GameConfig.grubenEcken(bruch)
+		if punkt.X >= min.X and punkt.X <= max.X and punkt.Z >= min.Z and punkt.Z <= max.Z and punkt.Y >= min.Y - 1 and punkt.Y <= max.Y + 2 then
+			return bruch
+		end
+	end
+	return nil
+end
+
+-- Darf dieser Spieler in dem Steinbruch graben? (Server und Client fragen beide)
+-- Der Server schreibt die freigeschalteten als Attribut "Steinbrueche" an den Spieler, z. B. ",Canyon,".
+function GameConfig.steinbruchFrei(spieler, bruch)
+	if bruch.Preis == 0 then
+		return true
+	end
+	local frei = spieler:GetAttribute("Steinbrueche") or ""
+	return string.find(frei, "," .. bruch.Id .. ",", 1, true) ~= nil
+end
+
+-- Leitern in der Grube.
+-- Feste Leitern stehen an allen vier Ecken und in der Mitte jeder Wand (jeweils in einem freien Schacht).
+-- Dazu kann man überall in der Grube mit der Taste L (oder dem Knopf) eine eigene Leiter aufstellen:
+-- Sie reicht von deinen Füßen bis ganz nach oben.
+GameConfig.Leiter = {
+	Taste = Enum.KeyCode.L,
+	Dauer = 120, -- Sekunden, bis eine aufgestellte Leiter wieder verschwindet
+	Pause = 1.5, -- Sekunden zwischen zwei Leitern
+	Remote = "LeiterAufstellen", -- Client -> Server: "Stell mir hier eine Leiter auf"
 }
 
 -- Funde: Dinge, die man beim Graben zufällig findet.

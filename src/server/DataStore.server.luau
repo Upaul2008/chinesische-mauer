@@ -10,6 +10,7 @@
 --   Upgrades      Stufen aus dem Upgrades-Laden
 --   Rebirths      wie oft der Spieler schon neu angefangen hat
 --   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
+--   Steinbrueche  welche Steinbrüche freigeschaltet sind
 --   Mauer         wie viele Abschnitte fertig sind, ihre Steinart und die Ziegel im aktuellen
 --                 Abschnitt (siehe MauerSlots.speichern). Alte Spielstände mit der Liste
 --                 einzelner Plätze werden beim Laden automatisch umgewandelt.
@@ -123,6 +124,7 @@ local function spielstandSammeln(spieler)
 		Skilltree = Fortschritt.skilltreeSpeichern(spieler),
 		Upgrades = Fortschritt.upgradesSpeichern(spieler),
 		Rebirths = Fortschritt.rebirthsSpeichern(spieler),
+		Steinbrueche = Fortschritt.steinbruecheSpeichern(spieler), -- freigeschaltete Steinbrüche
 		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
 		Mauer = MauerSlots.speichern(),
 	}
@@ -256,6 +258,7 @@ local function laden(spieler)
 	-- Alte Spielstände ohne diese Einträge fangen mit der Faust und leerem Skilltree an.
 	Fortschritt.laden(spieler, stand.Werkzeuge, stand.Skilltree, stand.Upgrades)
 	Fortschritt.rebirthsLaden(spieler, stand.Rebirths)
+	Fortschritt.steinbruecheLaden(spieler, stand.Steinbrueche) -- alte Spielstände haben noch keine
 
 	-- Fahrzeuge (alte Spielstände ohne diesen Eintrag haben noch keine)
 	FahrzeugBesitz.laden(spieler, stand.Fahrzeuge)

@@ -107,6 +107,12 @@ end
 
 local karte = neuerOrdner("Karte", workspace)
 
+-- Eine Grube pro Steinbruch (siehe Grube.luau und GameConfig.Steinbrueche)
+local gruben = {}
+for _, bruch in GameConfig.Steinbrueche do
+	table.insert(gruben, Grube.neu(bruch))
+end
+
 ----------------------------------------------------------------------
 -- Boden, Fluss, Brücke und Straße
 ----------------------------------------------------------------------
@@ -133,14 +139,17 @@ local function wiese(name, vonX, bisX)
 end
 
 -- Zwei Wiesen: eine westlich und eine östlich vom Fluss.
--- In der westlichen ist ein Loch für die Grube im Steinbruch.
+-- In der westlichen sind Löcher für die Gruben der Steinbrüche.
 local bodenWestBisX = flussX - flussBreite / 2
-BauHelfer.platteMitLoch(
+local grubenLoecher = {}
+for _, grube in gruben do
+	table.insert(grubenLoecher, { Mitte = grube.Mitte, Groesse = grube:lochMitWand() })
+end
+BauHelfer.platteMitLoechern(
 	"BodenWest",
 	Vector3.new((westRand + bodenWestBisX) / 2, -5, 0),
 	Vector3.new(bodenWestBisX - westRand, 10, kartenTiefe),
-	Zonen.Steinbruch.Position,
-	Grube.lochMitWand(),
+	grubenLoecher,
 	grasFarbe,
 	Enum.Material.Grass,
 	karte
@@ -230,47 +239,135 @@ spawn.TopSurface = Enum.SurfaceType.Smooth
 spawn.Parent = karte
 
 ----------------------------------------------------------------------
--- ZONE 1: Steinbruch
--- Grauer Felsboden mit großen Felsen am Rand und einer Grube zum Abbauen in der Mitte.
+-- ZONE 1: Steinbrüche
+-- Felsboden mit großen Felsen am Rand und einer Grube zum Abbauen in der Mitte.
+-- Der alte Steinbruch liegt am Ende der Hauptstraße. Die neuen liegen nördlich und südlich
+-- der Hauptstraße, jeweils mit einer eigenen Zufahrt. Gesperrte haben einen Zaun um die Grube,
+-- an dem man sie freischaltet (siehe Steinbrueche.server.luau).
 ----------------------------------------------------------------------
 
 local steinbruch = Zonen.Steinbruch
-local steinbruchOrdner = neuerOrdner("Steinbruch", karte)
-
--- Felsboden (mit Loch für die Grube)
-BauHelfer.platteMitLoch(
-	"Felsboden",
-	steinbruch.Position + Vector3.new(0, 0.15, 0),
-	Vector3.new(steinbruch.Groesse.X, 0.3, steinbruch.Groesse.Z),
-	steinbruch.Position,
-	Grube.lochMitWand(),
-	Color3.fromRGB(110, 108, 104),
-	Enum.Material.Slate,
-	steinbruchOrdner
-)
-
--- Felswände: große Felsbrocken an der Nord-, Süd- und Westseite.
--- Die Ostseite bleibt offen, damit man vom Weg aus hineinlaufen kann.
-local randOrdner = neuerOrdner("Felswand", steinbruchOrdner)
 local halbeBreite = steinbruch.Groesse.X / 2
 local halbeLaenge = steinbruch.Groesse.Z / 2
+local zufahrten = {} -- { x, vonZ, bisZ } für die Natur-Sperrbereiche
 
-local function felsbrocken(x, z)
-	zufallsStein("Felsbrocken", steinbruch.Position + Vector3.new(x, 0, z), 8, 16, randOrdner)
+-- Zaun um eine gesperrte Grube. Die Seite zur Straße hat das Schild zum Freischalten.
+-- Ist der Steinbruch freigeschaltet, macht der Client den Zaun für dich durchsichtig und durchlässig.
+local function zaunBauen(grube, strassenSeite, ordner)
+	local bruch = grube.Bruch
+	local zaun = neuerOrdner("Zaun", ordner)
+	local loch = grube:lochMitWand()
+	local abstand = 2.5
+	local breite, laenge = loch.X + abstand * 2, loch.Z + abstand * 2
+	local hoehe = 8
+	local holz = Color3.fromRGB(115, 80, 50)
+	local seiten = {
+		{ Vector3.new(0, 0, -laenge / 2), Vector3.new(breite, hoehe, 0.6), -1 },
+		{ Vector3.new(0, 0, laenge / 2), Vector3.new(breite, hoehe, 0.6), 1 },
+		{ Vector3.new(-breite / 2, 0, 0), Vector3.new(0.6, hoehe, laenge), 0 },
+		{ Vector3.new(breite / 2, 0, 0), Vector3.new(0.6, hoehe, laenge), 0 },
+	}
+	for _, seite in seiten do
+		local teil = neuesTeil("Zaun", seite[2], grube.Mitte + seite[1] + Vector3.new(0, hoehe / 2, 0), holz, Enum.Material.WoodPlanks, zaun)
+		teil.Transparency = 0.15
+		teil:SetAttribute("SteinbruchId", bruch.Id)
+		CollectionService:AddTag(teil, "SteinbruchZaun")
+
+		if seite[3] == strassenSeite then
+			-- Schild und Knopf zum Freischalten auf der Straßenseite
+			local tafel = Instance.new("SurfaceGui")
+			tafel.Name = "Tafel"
+			tafel.Face = if strassenSeite > 0 then Enum.NormalId.Back else Enum.NormalId.Front
+			tafel.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			tafel.PixelsPerStud = 30
+			tafel.Parent = teil
+			local text = Instance.new("TextLabel")
+			text.Size = UDim2.fromScale(1, 1)
+			text.BackgroundTransparency = 1
+			text.TextScaled = true
+			text.Font = Enum.Font.GothamBold
+			text.TextColor3 = Color3.fromRGB(255, 235, 190)
+			text.TextStrokeTransparency = 0.3
+			text.RichText = true
+			local bedingung = if (bruch.BrauchtRebirths or 0) > 0 then " · ab " .. bruch.BrauchtRebirths .. " Rebirth" else ""
+			text.Text = "GESPERRT: " .. bruch.Name .. "\n" .. bruch.Preis .. " Gold" .. bedingung
+			text.Parent = tafel
+
+			local knopf = Instance.new("ProximityPrompt")
+			knopf.Name = "Freischalten"
+			knopf.ActionText = "Freischalten (" .. bruch.Preis .. " Gold)"
+			knopf.ObjectText = bruch.Name
+			knopf.HoldDuration = 0.6
+			knopf.MaxActivationDistance = 12
+			knopf.RequiresLineOfSight = false
+			knopf.KeyboardKeyCode = Enum.KeyCode.E
+			knopf.Parent = teil
+		end
+	end
 end
 
-for x = -halbeBreite, halbeBreite, 10 do
-	felsbrocken(x, -halbeLaenge) -- Nordseite
-	felsbrocken(x, halbeLaenge) -- Südseite
-end
-for z = -halbeLaenge + 10, halbeLaenge - 10, 10 do
-	felsbrocken(-halbeBreite, z) -- Westseite
-end
+for nummer, grube in gruben do
+	local bruch = grube.Bruch
+	local ordner = neuerOrdner(if nummer == 1 then "Steinbruch" else "Steinbruch_" .. bruch.Id, karte)
+	local hb, hl = bruch.Groesse.X / 2, bruch.Groesse.Z / 2
 
--- Die Grube in der Mitte des Steinbruchs: hier baut der Spieler Stein ab (siehe Grube.luau)
-Grube.bauen(steinbruchOrdner)
+	-- Felsboden (mit Loch für die Grube)
+	BauHelfer.platteMitLoch(
+		"Felsboden",
+		bruch.Position + Vector3.new(0, 0.15, 0),
+		Vector3.new(bruch.Groesse.X, 0.3, bruch.Groesse.Z),
+		bruch.Position,
+		grube:lochMitWand(),
+		bruch.Boden,
+		Enum.Material.Slate,
+		ordner
+	)
 
-neuesSchild("Steinbruch", steinbruch.Position + Vector3.new(halbeBreite - 5, 14, 0), steinbruchOrdner)
+	-- Felswände: große Felsbrocken am Rand. Die Seite zur Straße bleibt offen.
+	-- Alter Steinbruch: Straße im Osten. Neue: Straße im Süden (Nord-Steinbrüche) oder Norden.
+	local strassenSeite = if nummer == 1 then 0 elseif bruch.Position.Z < 0 then 1 else -1
+	local randOrdner = neuerOrdner("Felswand", ordner)
+	local function felsbrocken(x, z)
+		local brocken = zufallsStein("Felsbrocken", bruch.Position + Vector3.new(x, 0, z), 8, 16, randOrdner)
+		if nummer > 1 then
+			for _, teil in brocken:GetChildren() do
+				teil.Color = bruch.Fels:Lerp(Color3.new(0, 0, 0), zufall:NextNumber(0, 0.25))
+			end
+		end
+	end
+	for x = -hb, hb, 10 do
+		if strassenSeite ~= -1 then
+			felsbrocken(x, -hl) -- Nordseite
+		end
+		if strassenSeite ~= 1 then
+			felsbrocken(x, hl) -- Südseite
+		end
+	end
+	for z = -hl + 10, hl - 10, 10 do
+		felsbrocken(-hb, z) -- Westseite
+		if nummer > 1 then
+			felsbrocken(hb, z) -- Ostseite
+		end
+	end
+
+	-- Die Grube in der Mitte: hier baut der Spieler Stein ab (siehe Grube.luau)
+	grube:bauen(ordner)
+
+	if nummer == 1 then
+		neuesSchild(bruch.Name, bruch.Position + Vector3.new(hb - 5, 14, 0), ordner)
+	else
+		neuesSchild(bruch.Name, bruch.Position + Vector3.new(0, 14, strassenSeite * (hl - 4)), ordner)
+		-- Zufahrt von der Hauptstraße (Z = 0) bis zum Felsboden
+		local vonZ = strassenBreite / 2
+		local bisZ = math.abs(bruch.Position.Z) - hl
+		local richtung = if bruch.Position.Z < 0 then -1 else 1
+		BauHelfer.strasse(Vector3.new(bruch.Position.X, 0, richtung * (vonZ + bisZ) / 2), bisZ - vonZ, strassenBreite - 4, false, ordner)
+		table.insert(zufahrten, { bruch.Position.X, math.min(richtung * vonZ, richtung * bisZ), math.max(richtung * vonZ, richtung * bisZ) })
+		if bruch.Preis > 0 then
+			zaunBauen(grube, strassenSeite, ordner)
+		end
+	end
+end
 
 ----------------------------------------------------------------------
 -- ZONE 2: Verarbeitungsbereich
@@ -334,6 +431,15 @@ local sperrBereiche = {
 	{ mauerStrecke.StartX - mauerStrecke.TurmBreite - 10, ostRand + 10, mauerStrecke.MitteZ - 15, 14 }, -- Mauer mit Straße daneben
 	{ GameConfig.Rebirth.AltarPosition.X - 12, GameConfig.Rebirth.AltarPosition.X + 12, GameConfig.Rebirth.AltarPosition.Z - 12, GameConfig.Rebirth.AltarPosition.Z + 12 }, -- Rebirth-Altar
 }
+
+-- Die neuen Steinbrüche und ihre Zufahrten
+for _, bruch in GameConfig.Steinbrueche do
+	local hb, hl = bruch.Groesse.X / 2 + 10, bruch.Groesse.Z / 2 + 10
+	table.insert(sperrBereiche, { bruch.Position.X - hb, bruch.Position.X + hb, bruch.Position.Z - hl, bruch.Position.Z + hl })
+end
+for _, zufahrt in zufahrten do
+	table.insert(sperrBereiche, { zufahrt[1] - 14, zufahrt[1] + 14, zufahrt[2] - 2, zufahrt[3] + 2 })
+end
 
 local function istFrei(x, z)
 	for _, bereich in sperrBereiche do

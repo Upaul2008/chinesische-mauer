@@ -217,7 +217,7 @@ for nummer, art in GameConfig.Steinarten do
 	artZeilen[art.Id] = zeile
 end
 local leerHinweis = hinweis("Hinweis", 20, leerSeite)
-leerHinweis.Text = "Aus jedem Stein wird ein Ziegel: erst schmelzen, dann formen, dann abkühlen lassen."
+leerHinweis.Text = "Aus jedem Stein wird ein Ziegel (edle Steine geben mehr): erst schmelzen, dann formen, dann abkühlen lassen."
 local einlegenKnopf = knopf("Einlegen", 44, 30, leerSeite)
 
 -- Seite 2: Schmelzen (schnell tippen)
@@ -335,6 +335,7 @@ local function zustand()
 	return {
 		Phase = spieler:GetAttribute("WerkbankPhase"), -- nil = Werkbank ist leer
 		Anzahl = spieler:GetAttribute("WerkbankAnzahl") or 0,
+		Ziegel = spieler:GetAttribute("WerkbankZiegel") or spieler:GetAttribute("WerkbankAnzahl") or 0,
 		Art = GameConfig.steinart(spieler:GetAttribute("WerkbankArt") or ""),
 		Start = start,
 		Dauer = dauer,
@@ -610,7 +611,7 @@ local function fensterAktualisieren(z)
 		formFuellung.Size = UDim2.new(spiel.Fortschritt, 0, 1, 0)
 		pressKnopf.BackgroundColor3 = if spiel.Gehalten then Color3.fromRGB(150, 150, 210) else Color3.fromRGB(110, 110, 160)
 	elseif welche == "Fertig" then
-		fertigTitel.Text = z.Anzahl .. " Ziegel sind fertig!"
+		fertigTitel.Text = z.Ziegel .. " Ziegel sind fertig!"
 		local amTisch = spiel.Station == "Veredelung"
 		for _, veredelung in Verarbeitung.Veredelungen do
 			local k = veredelnKnoepfe[veredelung.Id]
@@ -638,7 +639,7 @@ local function fensterAktualisieren(z)
 		warteFuellung.Size = UDim2.new(anteil, 0, 1, 0)
 		local veredelung = GameConfig.veredelung(phase)
 		warteFuellung.BackgroundColor3 = if veredelung then veredelung.Farbe else Color3.fromRGB(110, 150, 200)
-		warteRest.Text = z.Anzahl .. " Ziegel, fertig in " .. zeitText(z.Uebrig)
+		warteRest.Text = z.Ziegel .. " Ziegel, fertig in " .. zeitText(z.Uebrig)
 	end
 end
 

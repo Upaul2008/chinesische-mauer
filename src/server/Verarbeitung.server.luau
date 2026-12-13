@@ -1,4 +1,5 @@
--- Verarbeitung: In der Werkstatt werden Rohsteine zu Ziegeln (1 Stein = 1 Ziegel).
+-- Verarbeitung: In der Werkstatt werden Rohsteine zu Ziegeln (1 Stein = 1 Ziegel,
+-- edle Steine aus den neuen Steinbrüchen geben mehr, siehe GameConfig.Steinarten ZiegelProStein).
 --
 -- Die Werkstatt (gebaut von Werkstatt.luau) hat vier Stationen in den Ecken. An jeder
 -- erscheint "Benutzen" (E). Der Server schickt dann "WerkbankOeffnen" mit der Station,
@@ -180,6 +181,12 @@ local function attributeSetzen(spieler)
 	local art = ladung and besteArt(ladung.Steine)
 	spieler:SetAttribute("WerkbankPhase", ladung and ladung.Phase)
 	spieler:SetAttribute("WerkbankAnzahl", ladung and ladung.Anzahl)
+	-- So viele Ziegel kommen am Ende raus (edle Steine geben mehrere pro Stein)
+	local ziegel = 0
+	for artId, anzahl in if ladung then ladung.Steine else {} do
+		ziegel += anzahl * GameConfig.ziegelProStein(artId)
+	end
+	spieler:SetAttribute("WerkbankZiegel", ladung and ziegel)
 	spieler:SetAttribute("WerkbankArt", art and art.Id)
 	spieler:SetAttribute("WerkbankPhaseStart", ladung and ladung.Start)
 	spieler:SetAttribute("WerkbankPhaseDauer", ladung and ladung.Dauer)
@@ -206,6 +213,7 @@ local function ziegelAusgeben(spieler, veredelungId)
 	if not ladung or not ziegelOrdner then
 		return
 	end
+	local ziegelGesamt = 0
 	for artId, anzahl in ladung.Steine do
 		local name = GameConfig.ziegelName(artId, veredelungId)
 		local wert = ziegelOrdner:FindFirstChild(name)
@@ -214,12 +222,15 @@ local function ziegelAusgeben(spieler, veredelungId)
 			wert.Name = name
 			wert.Parent = ziegelOrdner
 		end
-		wert.Value += anzahl
+		-- Edle Steine aus den neuen Steinbrüchen ergeben mehrere Ziegel pro Stein
+		local ziegel = anzahl * GameConfig.ziegelProStein(artId)
+		wert.Value += ziegel
+		ziegelGesamt += ziegel
 	end
 
 	local veredelung = veredelungId and GameConfig.veredelung(veredelungId)
 	local wie = if veredelung then string.lower(veredelung.Id) .. "e " else ""
-	meldung(spieler, ladung.Anzahl .. " " .. wie .. "Ziegel ins Inventar gelegt!")
+	meldung(spieler, ziegelGesamt .. " " .. wie .. "Ziegel ins Inventar gelegt!")
 
 	ladungen[spieler] = nil
 	attributeSetzen(spieler)
