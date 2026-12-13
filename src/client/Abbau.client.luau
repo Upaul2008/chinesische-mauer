@@ -358,34 +358,6 @@ local function kugelPulsieren()
 	end)
 end
 
--- Die Hacke in der Hand schlägt kurz nach unten und geht wieder zurück
-local schwingt = false
-local function hackeSchwingen()
-	local figur = spieler.Character
-	if schwingt or not figur then
-		return
-	end
-	local hacke = nil
-	for _, kind in figur:GetChildren() do
-		if kind:IsA("Tool") and kind:GetAttribute("Spitzhacke") then
-			hacke = kind
-		end
-	end
-	if not hacke then
-		return
-	end
-	schwingt = true
-	local normal = hacke.Grip
-	task.spawn(function()
-		for _, winkel in { 35, 70, 90, 60, 30, 0 } do
-			hacke.Grip = normal * CFrame.Angles(math.rad(-winkel), 0, 0)
-			task.wait(0.03)
-		end
-		hacke.Grip = normal
-		schwingt = false
-	end)
-end
-
 -- Ein Schlag (oder beim Bohrer: ein kurzer Bohr-Stoß)
 local function schlagen()
 	local punkt = zielInReichweite()
@@ -415,9 +387,11 @@ local function schlagen()
 		splitter(oberflaeche, material, farbe)
 		staubwolke(oberflaeche, farbe)
 		kameraWackeln()
-		hackeSchwingen()
 	end
 	kugelPulsieren()
+	-- Für die Werkzeug-Animation (src/client/WerkzeugAnimation.client.luau): "Gerade zugeschlagen, hier"
+	spieler:SetAttribute("LetzterSchlag", os.clock())
+	spieler:SetAttribute("SchlagPunkt", oberflaeche)
 	steinAbbauenEvent:FireServer(punkt)
 end
 
@@ -464,5 +438,7 @@ game:GetService("UserInputService").InputBegan:Connect(function(eingabe, vomSpie
 		zeigeMeldung("Zu weit weg zum Werfen!")
 		return
 	end
+	spieler:SetAttribute("DynamitWurf", punkt) -- die Wurf-Animation fliegt dorthin
+	spieler:SetAttribute("LetzterWurf", os.clock())
 	dynamitEvent:FireServer(punkt)
 end)
