@@ -594,8 +594,9 @@ GameConfig.Mitarbeiter = {
 	TraegerLadung = 20, -- so viele Steine nimmt ein Träger pro Fahrt mit
 	TraegerTempo = 24, -- so schnell läuft ein Träger (Studs pro Sekunde, Spieler: 16)
 	LagerGroesse = 200, -- so viele Steine passen ins Steinlager am Steinbruch
-	-- Während du nicht im Spiel bist, arbeiten die Mitarbeiter weiter, aber höchstens so lange:
-	OfflineMaxSekunden = 2 * 60 * 60, -- 2 Stunden
+	-- Während du nicht im Spiel bist, arbeiten Mitarbeiter und Fabrik weiter, aber höchstens so lange.
+	-- Beim Wiederkommen zeigt ein Fenster, was in der Zeit passiert ist.
+	OfflineMaxSekunden = 3 * 60 * 60, -- 3 Stunden
 }
 
 function GameConfig.mitarbeiterArt(id)

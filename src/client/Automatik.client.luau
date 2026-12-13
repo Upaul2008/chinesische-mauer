@@ -408,7 +408,73 @@ end
 
 schliessen.Activated:Connect(schliessenJetzt)
 
-oeffnenEvent.OnClientEvent:Connect(function(welches)
+----------------------------------------------------------------------
+-- Fenster "Während du weg warst..."
+----------------------------------------------------------------------
+
+local function zeitText(sekunden)
+	local stunden = sekunden // 3600
+	local minuten = (sekunden % 3600) // 60
+	if stunden > 0 then
+		return stunden .. " Std. " .. minuten .. " Min."
+	end
+	return math.max(1, minuten) .. " Minuten"
+end
+
+local function offlineZeigen(bericht)
+	local rahmen = Instance.new("Frame")
+	rahmen.Name = "WegGewesen"
+	rahmen.AnchorPoint = Vector2.new(0.5, 0.5)
+	rahmen.Position = UDim2.fromScale(0.5, 0.45)
+	rahmen.Size = UDim2.fromOffset(400, 0)
+	rahmen.AutomaticSize = Enum.AutomaticSize.Y
+	rahmen.BackgroundColor3 = DUNKEL
+	rahmen.Parent = oberflaeche
+	ecken(rahmen, 14)
+	local rand = Instance.new("UIStroke")
+	rand.Color = Color3.fromRGB(240, 190, 40)
+	rand.Thickness = 2
+	rand.Parent = rahmen
+	local abstand = Instance.new("UIPadding")
+	abstand.PaddingTop = UDim.new(0, 14)
+	abstand.PaddingBottom = UDim.new(0, 16)
+	abstand.PaddingLeft = UDim.new(0, 18)
+	abstand.PaddingRight = UDim.new(0, 18)
+	abstand.Parent = rahmen
+	neueListe(rahmen, 8)
+	reihenfolge = 0
+
+	text(rahmen, "Während du weg warst …", 24, Color3.fromRGB(255, 215, 90))
+	text(rahmen, grau("haben deine Leute " .. zeitText(bericht.Sekunden) .. " lang gearbeitet."), 15)
+	if bericht.Gehauen > 0 then
+		text(rahmen, "⛏  <b>" .. bericht.Gehauen .. "</b> Steine gehauen (liegen im Steinlager)", 17)
+	end
+	if bericht.Getragen > 0 then
+		text(rahmen, "🛒  <b>" .. bericht.Getragen .. "</b> Steine zur Fabrik gebracht", 17)
+	end
+	local ziegel = 0
+	for _, n in bericht.Ziegel do
+		ziegel += n
+	end
+	if ziegel > 0 then
+		text(rahmen, "🧱  <b>" .. ziegel .. "</b> Ziegel in der Fabrik gemacht (hol sie an der Ziegelkiste ab)", 17)
+	end
+	if bericht.Gekappt then
+		text(rahmen, grau("Mehr als " .. zeitText(GameConfig.Mitarbeiter.OfflineMaxSekunden) .. " arbeiten sie ohne dich nicht."), 14)
+	end
+	local ok = knopf(rahmen, "Super!", GRUEN, true, function()
+		rahmen:Destroy()
+	end)
+	ok.Modal = true
+end
+
+oeffnenEvent.OnClientEvent:Connect(function(welches, bericht)
+	if welches == "Offline" then
+		if type(bericht) == "table" then
+			offlineZeigen(bericht)
+		end
+		return
+	end
 	offen = welches
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
 	offenBei = wurzel and wurzel.Position

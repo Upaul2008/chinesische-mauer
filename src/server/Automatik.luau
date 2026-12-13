@@ -349,7 +349,8 @@ end
 
 -- Was die Mitarbeiter geschafft haben, während der Spieler nicht da war.
 -- Grob gerechnet: Steinhauer füllen das Steinlager, Träger bringen davon so viel in die Fabrik,
--- wie sie in der Zeit schaffen. (Die Maschinen der Fabrik arbeiten offline nicht.)
+-- wie sie in der Zeit schaffen, und die Fabrik macht daraus so viele Ziegel, wie ihre
+-- langsamste Maschine schafft (nur wenn die Straße bis zur Ziegelkiste fertig ist).
 -- Die Funktion für die Fahrtdauer der Träger setzt Mitarbeiter.server.luau.
 Automatik.fahrtDauer = function()
 	return 120
@@ -397,6 +398,64 @@ local function offlineArbeit(spieler, d, sekunden)
 	return gehauen, getragen
 end
 
+-- Wie schafft die Fertigungsstraße eine Palette? Folgt den Pfeilen von der Steinannahme bis
+-- zur Ziegelkiste. Gibt zurück: Endzustand der Paletten (z. B. "Ziegel") und Sekunden pro Palette
+-- an der langsamsten Stelle. nil, wenn die Straße nicht bis zur Ziegelkiste reicht.
+function Automatik.fertigungsstrasse(spieler)
+	local d = Automatik.holen(spieler)
+	local f = GameConfig.Fabrik
+	if not d.Fabrik.Gekauft then
+		return nil
+	end
+	local werte = Automatik.werte(spieler)
+	local felder = {}
+	for _, eintrag in d.Fabrik.Platziert do
+		felder[eintrag[2] .. "," .. eintrag[3]] = eintrag
+	end
+	local x, z = 1, f.Reihe
+	local zustand = "Stein"
+	local langsamste = werte.BandZeit
+	local besucht = {}
+	while true do
+		local feld = felder[x .. "," .. z]
+		if not feld or besucht[x .. "," .. z] then
+			return nil -- Lücke oder Kreis
+		end
+		besucht[x .. "," .. z] = true
+		local maschine = GameConfig.maschine(feld[1])
+		local zeit = werte.BandZeit
+		if maschine.Von == zustand then
+			zustand = maschine.Zu
+			zeit += maschine.Zeit * werte.MaschinenFaktor
+		end
+		langsamste = math.max(langsamste, zeit)
+		local r = GameConfig.FabrikRichtungen[feld[4]]
+		x, z = x + r[1], z + r[2]
+		if x == f.Breite + 1 and z == f.Reihe then
+			return zustand, langsamste
+		end
+	end
+end
+
+-- Die Fabrik arbeitet offline weiter: so viele Paletten, wie die langsamste Maschine schafft
+local function offlineFabrik(spieler, d, sekunden)
+	local zustand, sekundenProPalette = Automatik.fertigungsstrasse(spieler)
+	local einstellung = zustand and GameConfig.Fabrik.Zustaende[zustand]
+	if not einstellung or not (zustand == "Ziegel" or einstellung.Veredelung) then
+		return {} -- Straße unfertig: offline passiert nichts
+	end
+	local werte = Automatik.werte(spieler)
+	local moeglich = math.floor(sekunden / sekundenProPalette) * werte.Stapel
+	local genommen = Automatik.nehmen(d.Fabriklager, moeglich)
+	local ziegel = {}
+	for id, n in genommen do
+		local name = GameConfig.ziegelName(id, einstellung.Veredelung)
+		Automatik.dazu(d.Ziegellager, name, n)
+		Automatik.dazu(ziegel, name, n)
+	end
+	return ziegel
+end
+
 -- Würfelt die Steinart für einen Stein aus dieser Lage der Grube (wie beim Graben)
 function Automatik.zufallsStein(lage)
 	local einstellung = GameConfig.Grube.Lagen[lage]
@@ -442,8 +501,20 @@ function Automatik.laden(spieler, stand)
 	if type(stand.Zeit) == "number" then
 		local sekunden = math.clamp(os.time() - stand.Zeit, 0, GameConfig.Mitarbeiter.OfflineMaxSekunden)
 		local gehauen, getragen = offlineArbeit(spieler, d, sekunden)
-		if gehauen > 0 or getragen > 0 then
-			task.delay(4, Automatik.meldung, spieler, "Während du weg warst: " .. gehauen .. " Steine gehauen, " .. getragen .. " zur Fabrik gebracht.")
+		local ziegel = if sekunden >= 30 then offlineFabrik(spieler, d, sekunden) else {}
+		if gehauen > 0 or getragen > 0 or next(ziegel) then
+			-- Fenster "Während du weg warst..." (src/client/Automatik.client.luau)
+			task.delay(4, function()
+				if spieler.Parent then
+					Automatik.OeffnenEvent:FireClient(spieler, "Offline", {
+						Sekunden = sekunden,
+						Gekappt = os.time() - stand.Zeit > GameConfig.Mitarbeiter.OfflineMaxSekunden,
+						Gehauen = gehauen,
+						Getragen = getragen,
+						Ziegel = ziegel,
+					})
+				end
+			end)
 		end
 	end
 
