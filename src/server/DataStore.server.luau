@@ -253,7 +253,7 @@ local function laden(spieler)
 	zahlenEintragen(inventar:FindFirstChild("Funde"), stand.Funde)
 
 	-- Werkzeuge, Skilltree und Upgrades (rechnet danach Kraft, Tragkraft usw. neu aus).
-	-- Alte Spielstände ohne diese Einträge fangen mit Holzhacke und leerem Skilltree an.
+	-- Alte Spielstände ohne diese Einträge fangen mit der Faust und leerem Skilltree an.
 	Fortschritt.laden(spieler, stand.Werkzeuge, stand.Skilltree, stand.Upgrades)
 	Fortschritt.rebirthsLaden(spieler, stand.Rebirths)
 

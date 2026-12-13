@@ -279,49 +279,17 @@ Players.PlayerRemoving:Connect(function(spieler)
 	angefangen[spieler] = nil
 end)
 
-steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
-	-- 1. Liegt die Stelle wirklich in der Grube? (Der Client könnte irgendwas schicken.)
-	if typeof(punkt) ~= "Vector3" or not GrubeBau.enthaelt(punkt) then
-		return
-	end
-
-	-- 2. Steht der Spieler nah genug dran?
-	local charakter = spieler.Character
-	local wurzel = charakter and charakter:FindFirstChild("HumanoidRootPart")
-	if not wurzel then
-		return
-	end
-	if (wurzel.Position - punkt).Magnitude > Abbau.Reichweite + 3 then
-		meldung(spieler, "Zu weit weg! Geh näher ran.")
-		return
-	end
-
-	-- 3. Ist die kurze Pause (Abklingzeit) vorbei?
-	-- (etwas Spielraum, weil Nachrichten übers Internet nicht immer gleich schnell ankommen)
-	local jetzt = os.clock()
-	local abklingzeit = spieler:GetAttribute("Abklingzeit") or Abbau.Abklingzeit
-	if letzterSchlag[spieler] and jetzt - letzterSchlag[spieler] < abklingzeit * 0.85 then
-		return
-	end
-
-	-- 4. Ist im Inventar noch Platz?
+-- Gräbt eine runde Kuhle bei "punkt" und legt die Steine ins Inventar des Spielers.
+-- Gibt zurück: wie viele Steine er bekommen hat, und ob überhaupt Stein weggegraben wurde.
+local function graben(spieler, punkt, radius)
 	local inventar = spieler:FindFirstChild("Inventar")
 	if not inventar then
-		return
+		return 0, false
 	end
 	local tragkraft = spieler:GetAttribute("Tragkraft") or Abbau.Tragkraft
-	local platz = tragkraft - steineImInventar(inventar)
-	if platz <= 0 then
-		meldung(spieler, "Inventar voll! Bring die Steine zur Werkbank.")
-		return
-	end
-	letzterSchlag[spieler] = jetzt
+	local platz = math.max(0, tragkraft - steineImInventar(inventar))
 
-	-- Kuhle graben. Doppelte Kraft = doppeltes Volumen, darum die Kubikwurzel beim Radius.
-	local kraft = spieler:GetAttribute("Kraft") or Abbau.Kraft
-	local radius = Abbau.Radius * kraft ^ (1 / 3)
 	local bereich = GrubeBau.bereichUm(punkt, radius)
-
 	local terrain = workspace.Terrain
 	local materialVorher, fuellungVorher = terrain:ReadVoxels(bereich, VOXEL)
 	terrain:FillBall(punkt, radius, Enum.Material.Air)
@@ -349,7 +317,7 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	local bekommen = 0
 	for _, art in GameConfig.Steinarten do
 		if volumen[art.Id] then
-			rest[art.Id] = (rest[art.Id] or 0) + volumen[art.Id] / Abbau.VolumenProStein
+			rest[art.Id] = math.min((rest[art.Id] or 0) + volumen[art.Id] / Abbau.VolumenProStein, platz + 1)
 			local ganze = math.min(math.floor(rest[art.Id]), platz)
 			rest[art.Id] -= ganze
 			platz -= ganze
@@ -359,26 +327,154 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	end
 
 	-- Wurde überhaupt etwas weggegraben? Dann wächst die Stelle später wieder zu.
-	if next(volumen) and Grube.Nachwachsen then
+	local etwasWeg = next(volumen) ~= nil
+	if etwasWeg and Grube.Nachwachsen then
 		task.spawn(nachwachsen, bereich)
 	end
-
 	weggegrabenZaehlen(volumen)
-
-	-- Die Hacke nutzt sich bei jedem Schlag in den Stein ab
-	if next(volumen) then
-		local kaputt = Fortschritt.abnutzen(spieler)
-		if kaputt then
-			meldung(spieler, kaputt)
-		end
-	end
 
 	-- Vielleicht kommt ein Fund zum Vorschein: pro Stein eine Chance, tiefer = öfter
 	local lage = Grube.Lagen[GrubeBau.lageBei(punkt.Y)]
 	local fundFaktor = spieler:GetAttribute("FundFaktor") or 1 -- Fähigkeit "Glückspilz"
 	if bekommen > 0 and math.random() < lage.FundChance * fundFaktor * bekommen then
-		fundErscheinen(spieler, punkt - Vector3.new(0, radius * 0.5, 0))
+		fundErscheinen(spieler, punkt - Vector3.new(0, math.min(radius, 4) * 0.5, 0))
 	end
+
+	return bekommen, etwasWeg
+end
+
+steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
+	-- 1. Liegt die Stelle wirklich in der Grube? (Der Client könnte irgendwas schicken.)
+	if typeof(punkt) ~= "Vector3" or not GrubeBau.enthaelt(punkt) then
+		return
+	end
+
+	-- 2. Steht der Spieler nah genug dran? (Jedes Werkzeug hat seine eigene Reichweite.)
+	local charakter = spieler.Character
+	local wurzel = charakter and charakter:FindFirstChild("HumanoidRootPart")
+	if not wurzel then
+		return
+	end
+	local reichweite = spieler:GetAttribute("Reichweite") or Abbau.Reichweite
+	if (wurzel.Position - punkt).Magnitude > reichweite + 4 then
+		meldung(spieler, "Zu weit weg! Geh näher ran.")
+		return
+	end
+
+	-- 3. Ist die kurze Pause (Abklingzeit) vorbei?
+	-- (etwas Spielraum, weil Nachrichten übers Internet nicht immer gleich schnell ankommen)
+	local jetzt = os.clock()
+	local abklingzeit = spieler:GetAttribute("Abklingzeit") or Abbau.Abklingzeit
+	if letzterSchlag[spieler] and jetzt - letzterSchlag[spieler] < abklingzeit * 0.8 then
+		return
+	end
+
+	-- 4. Ist im Inventar noch Platz?
+	local inventar = spieler:FindFirstChild("Inventar")
+	if not inventar then
+		return
+	end
+	local tragkraft = spieler:GetAttribute("Tragkraft") or Abbau.Tragkraft
+	if tragkraft - steineImInventar(inventar) <= 0 then
+		meldung(spieler, "Inventar voll! Bring die Steine zur Werkbank.")
+		return
+	end
+	letzterSchlag[spieler] = jetzt
+
+	-- Kuhle graben. Den Radius bestimmt das Werkzeug in der Hand (siehe Fortschritt.luau).
+	local radius = spieler:GetAttribute("Radius") or Abbau.Radius
+	local _, etwasWeg = graben(spieler, punkt, radius)
+
+	-- Das Werkzeug nutzt sich bei jedem Schlag in den Stein ab
+	if etwasWeg then
+		local kaputt = Fortschritt.abnutzen(spieler)
+		if kaputt then
+			meldung(spieler, kaputt)
+		end
+	end
+end)
+
+----------------------------------------------------------------------
+-- Dynamit: Stange fällt auf die Stelle, zischt kurz und sprengt ein großes Loch
+----------------------------------------------------------------------
+
+local Dynamit = GameConfig.Dynamit
+local dynamitEvent = neuesRemoteEvent(GameConfig.Remotes.DynamitWerfen)
+local letzterWurf = {} -- [spieler] = Zeit, damit man nicht 20 Stangen auf einmal wirft
+
+local function dynamitStange(position)
+	local stange = Instance.new("Part")
+	stange.Name = "Dynamit"
+	stange.Shape = Enum.PartType.Cylinder
+	stange.Size = Vector3.new(1.4, 0.5, 0.5)
+	stange.CFrame = CFrame.new(position + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	stange.Color = Color3.fromRGB(200, 40, 35)
+	stange.Material = Enum.Material.SmoothPlastic
+	stange.Anchored = true
+	stange.CanCollide = false
+	stange.CanQuery = false
+	stange.Parent = workspace
+
+	-- Die Zündschnur sprüht Funken
+	local funken = Instance.new("ParticleEmitter")
+	funken.Color = ColorSequence.new(Color3.fromRGB(255, 220, 120), Color3.fromRGB(255, 120, 40))
+	funken.LightEmission = 1
+	funken.Size = NumberSequence.new(0.25, 0)
+	funken.Lifetime = NumberRange.new(0.2, 0.5)
+	funken.Speed = NumberRange.new(4, 8)
+	funken.SpreadAngle = Vector2.new(60, 60)
+	funken.Rate = 60
+	funken.EmissionDirection = Enum.NormalId.Right -- nach oben, weil die Stange gedreht ist
+	funken.Parent = stange
+
+	local licht = Instance.new("PointLight")
+	licht.Color = Color3.fromRGB(255, 170, 80)
+	licht.Range = 8
+	licht.Parent = stange
+	return stange
+end
+
+dynamitEvent.OnServerEvent:Connect(function(spieler, punkt)
+	if typeof(punkt) ~= "Vector3" or not GrubeBau.enthaelt(punkt) then
+		meldung(spieler, "Dynamit nur in der Grube!")
+		return
+	end
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	if not wurzel or (wurzel.Position - punkt).Magnitude > Dynamit.Wurfweite + 4 then
+		meldung(spieler, "So weit kannst du nicht werfen.")
+		return
+	end
+	local jetzt = os.clock()
+	if letzterWurf[spieler] and jetzt - letzterWurf[spieler] < 0.8 then
+		return
+	end
+	if not Fortschritt.dynamitNehmen(spieler) then
+		meldung(spieler, "Du hast kein Dynamit. Kauf welches im Werkzeugladen!")
+		return
+	end
+	letzterWurf[spieler] = jetzt
+
+	local stange = dynamitStange(punkt)
+	task.delay(Dynamit.Zuendzeit, function()
+		stange:Destroy()
+		-- Sichtbarer Knall, der niemandem schadet und nichts kaputt macht (das Loch graben wir selbst)
+		local knall = Instance.new("Explosion")
+		knall.Position = punkt
+		knall.BlastRadius = Dynamit.Radius
+		knall.BlastPressure = 0
+		knall.DestroyJointRadiusPercent = 0
+		knall.ExplosionType = Enum.ExplosionType.NoCraters
+		knall.Parent = workspace
+		if not spieler.Parent then
+			return
+		end
+		local bekommen = graben(spieler, punkt, Dynamit.Radius)
+		meldung(spieler, "BUMM! +" .. bekommen .. " Steine" .. (if bekommen == 0 then " (Inventar voll?)" else ""))
+	end)
+end)
+
+Players.PlayerRemoving:Connect(function(spieler)
+	letzterWurf[spieler] = nil
 end)
 
 print("[Server] Abbau bereit")

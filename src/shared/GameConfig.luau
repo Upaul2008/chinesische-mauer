@@ -190,16 +190,111 @@ GameConfig.Funde = {
 	{ Id = "Schatztruhe", Name = "Schatztruhe", Gewicht = 5, Wert = 200 },
 }
 
--- Verarbeitung an der Werkbank: Rohsteine werden zu Ziegeln (1 Stein = 1 Ziegel).
--- Man legt alle Steine auf einmal in die Werkbank. Sie arbeitet sie nacheinander ab,
--- auch während man schon wieder in der Grube gräbt. Jeder fertige Ziegel landet sofort
--- im Inventar (Inventar.Ziegel.Rohstein, Inventar.Ziegel.Granit, ...).
+----------------------------------------------------------------------
+-- Verarbeitung an der Werkbank: Rohsteine werden zu Ziegeln (1 Stein = 1 Ziegel)
+----------------------------------------------------------------------
+-- Man legt alle Steine auf einmal in die Werkbank (eine "Ladung"). Dann kommen drei Schritte,
+-- jeder mit einem kleinen Spiel:
+--   1. Schmelzen: schnell tippen (Leertaste oder Knopf), damit der Blasebalg das Feuer anheizt.
+--                 Nur wenn das Feuer heiß genug ist, schmilzt der Stein weiter.
+--   2. Formen:    gedrückt halten (Leertaste oder Knopf), die Presse drückt den Stein in Form.
+--   3. Abkühlen:  warten. Dabei darf man weggehen, z. B. schon wieder graben.
+-- Danach holt man die Ziegel ab, oder veredelt sie vorher (Polieren oder Verzaubern).
+-- Veredeln geht mit einem Knopfdruck, dauert aber länger und muss erst im Skilltree
+-- (Zweig "Handwerk") freigeschaltet werden. Veredelte Ziegel bringen mehr Gold an der Mauer.
+--
+-- Wie lange ein Schritt dauert (in Sekunden):
+--   Basis + ProStein * Anzahl Steine, aber höchstens Max.
+--   Upgrades und Fähigkeiten ("Werkbank ausbauen", "Geübte Hände") machen alle Schritte schneller.
+--
+-- Fertige Ziegel landen in Inventar.Ziegel.<Steinart> (z. B. Inventar.Ziegel.Granit),
+-- veredelte in Inventar.Ziegel.<Steinart>_<Veredelung> (z. B. Inventar.Ziegel.Granit_Poliert).
 -- Ziegel zählen NICHT zur Tragkraft, nur Rohsteine.
--- Jeder Spieler bekommt "ZeitProStein" als eigenes Attribut, damit Upgrades sie später senken können.
 GameConfig.Verarbeitung = {
-	ZeitProStein = 2, -- so viele Sekunden braucht die Werkbank für einen Stein
+	-- Grundwert für das Tempo der Werkbank. Fortschritt.luau setzt daraus das Attribut
+	-- "ZeitProStein" (Upgrades senken es). Halbe ZeitProStein = alle Schritte doppelt so schnell.
+	ZeitProStein = 2,
 	Reichweite = 10, -- so nah (in Studs) muss man an der Werkbank stehen, damit "Verarbeiten" erscheint
+
+	Schmelzen = {
+		Basis = 4,
+		ProStein = 0.2,
+		Max = 15,
+		HitzeProTipp = 0.1, -- so viel heißer wird das Feuer bei jedem Tipp (0.1 = 10 %)
+		Abkuehlen = 0.35, -- so viel kälter wird es jede Sekunde von selbst
+		MindestHitze = 0.6, -- ab dieser Hitze schmilzt der Stein (0.6 = 60 %)
+	},
+	Formen = { Basis = 3, ProStein = 0.1, Max = 10 },
+	Abkuehlen = { Basis = 5, ProStein = 0.2, Max = 20 },
+
+	-- Veredeln (wahlweise, nach dem Abkühlen).
+	--   Faktor      = so viel mal Gold bringt der Ziegel an der Mauer (1.5 = 50 % mehr)
+	--   Faehigkeit  = so heißt die Fähigkeit im Skilltree, die das freischaltet
+	Veredelungen = {
+		{ Id = "Poliert", Name = "Polieren", Faktor = 1.5, Basis = 3, ProStein = 0.15, Max = 12, Faehigkeit = "Polieren", Farbe = Color3.fromRGB(120, 190, 230) },
+		{ Id = "Verzaubert", Name = "Verzaubern", Faktor = 2.5, Basis = 6, ProStein = 0.3, Max = 25, Faehigkeit = "Verzaubern", Farbe = Color3.fromRGB(180, 110, 230) },
+	},
 }
+
+-- Die Werkstatt: ein eigenes Haus auf dem Stadtplatz. Jeder Schritt hat seine eigene Ecke,
+-- und an jeder Ecke kann man diesen Schritt mit Gold verbessern (siehe GameConfig.Upgrades,
+-- die Upgrades mit "Station"). Der Ablauf geht im Uhrzeigersinn durchs Haus.
+--   Ecke = wo die Station steht: { X, Z } mit -1/1 (X: -1 = West, Z: -1 = Nord)
+--   Schritte = welche Schritte an dieser Station passieren
+GameConfig.Werkstatt = {
+	Groesse = 40, -- Breite und Länge des Hauses (in Studs)
+	WandHoehe = 16,
+	Stationen = {
+		{ Id = "Ofen", Name = "Schmelzofen", Nummer = 1, Ecke = { -1, -1 }, Schritte = { "Schmelzen" }, Farbe = Color3.fromRGB(255, 120, 40) },
+		{ Id = "Presse", Name = "Formpresse", Nummer = 2, Ecke = { 1, -1 }, Schritte = { "Formen" }, Farbe = Color3.fromRGB(150, 150, 210) },
+		{ Id = "Kuehlbecken", Name = "Kühlbecken", Nummer = 3, Ecke = { 1, 1 }, Schritte = { "Abkuehlen", "Fertig" }, Farbe = Color3.fromRGB(90, 170, 230) },
+		{ Id = "Veredelung", Name = "Veredelungstisch", Nummer = 4, Ecke = { -1, 1 }, Schritte = { "Poliert", "Verzaubert" }, Farbe = Color3.fromRGB(180, 110, 230) },
+	},
+}
+
+-- Station über ihre Id finden, z. B. GameConfig.station("Ofen").Name
+function GameConfig.station(id)
+	for _, station in GameConfig.Werkstatt.Stationen do
+		if station.Id == id then
+			return station
+		end
+	end
+	return nil
+end
+
+-- An welcher Station passiert dieser Schritt? (z. B. "Formen" -> Presse)
+function GameConfig.stationFuerSchritt(phase)
+	for _, station in GameConfig.Werkstatt.Stationen do
+		if table.find(station.Schritte, phase) then
+			return station
+		end
+	end
+	return nil
+end
+
+-- Veredelung über ihre Id finden, z. B. GameConfig.veredelung("Poliert").Faktor
+function GameConfig.veredelung(id)
+	for _, veredelung in GameConfig.Verarbeitung.Veredelungen do
+		if veredelung.Id == id then
+			return veredelung
+		end
+	end
+	return nil
+end
+
+-- Name der Zahl im Ordner Inventar.Ziegel, z. B. ("Granit", nil) -> "Granit",
+-- ("Granit", "Poliert") -> "Granit_Poliert"
+function GameConfig.ziegelName(steinartId, veredelungId)
+	if veredelungId then
+		return steinartId .. "_" .. veredelungId
+	end
+	return steinartId
+end
+
+-- Wie lange dauert ein Schritt für so viele Steine? (ohne Upgrades)
+function GameConfig.schrittDauer(schritt, anzahl)
+	return math.min(schritt.Max, schritt.Basis + schritt.ProStein * anzahl)
+end
 
 -- Mauerbau: Ziegel auf die Mauer setzen und dafür Gold bekommen.
 -- Gold pro Ziegel = "Wert" der Steinart (siehe GameConfig.Steinarten oben).
@@ -212,26 +307,64 @@ GameConfig.Mauer = {
 	SpielerlisteZeigen = false, -- false = die Roblox-Spielerliste oben rechts ausblenden (sonst verdeckt sie das Inventar)
 }
 
--- Werkzeuge: Spitzhacken aus dem Werkzeugladen in der Stadt.
--- Wie in Mining-Simulatoren: Jede Hacke ist eine Stufe besser als die davor.
---   Preis         = einmal zahlen, dann ist die Hacke freigeschaltet
---   NachkaufPreis = eine neue Hacke derselben Sorte, wenn die alte kaputt ist (viel billiger)
---   Haltbarkeit   = so viele Schläge hält eine Hacke (0 = hält ewig, nur die Holzhacke)
---   Kraft         = Größe der Kuhle (wie GameConfig.Abbau.Kraft)
+-- Werkzeuge aus dem Werkzeugladen in der Stadt, vom schwächsten zum stärksten.
+-- Jedes Werkzeug fühlt sich anders an:
+--   Faust bis Spitzhacke: Die Kuhle wird mit jedem Werkzeug deutlich größer.
+--   Bohrer: kleinere Kuhle, aber fast keine Pause. Maustaste gedrückt halten = Dauerbohren.
+--   Grabmaschine: Du sitzt in einer Kabine mit großem Bohrer. Große Kuhle, kaum Pause, weite Reichweite.
+--
+--   Art           = wie das Werkzeug aussieht (Faust, Schraubenzieher, Schaufel, Spitzhacke, Bohrer, Maschine)
+--   Preis         = einmal zahlen, dann ist das Werkzeug freigeschaltet
+--   NachkaufPreis = ein neues Werkzeug derselben Sorte, wenn das alte kaputt ist (viel billiger)
+--   Haltbarkeit   = so viele Schläge hält es (0 = hält ewig, nur die Faust)
+--   Radius        = Größe der Kuhle in Studs (unter 2,5 nimmt Terrain kaum etwas weg!)
 --   Abklingzeit   = Sekunden Pause zwischen zwei Schlägen
+--   Halten        = true: Maustaste gedrückt halten gräbt immer weiter
+--   Reichweite    = so weit weg (in Studs) darf die Stelle sein
+--   UpgradePreis  = Preis für die erste Upgrade-Stufe dieses Werkzeugs (siehe GameConfig.WerkzeugUpgrade)
 --   BrauchtFaehigkeit = erst kaufbar, wenn diese Fähigkeit im Skilltree gelernt ist
--- Ist eine Hacke kaputt, nimmt man automatisch die beste andere, die man noch hat.
--- Die Holzhacke geht nie kaputt, damit man nie ohne Werkzeug dasteht.
+-- Ist ein Werkzeug kaputt, nimmt man automatisch das beste andere, das man noch hat.
 GameConfig.Werkzeuge = {
-	{ Id = "Holzhacke", Name = "Holzhacke", Preis = 0, NachkaufPreis = 0, Haltbarkeit = 0, Kraft = 1, Abklingzeit = 0.7, Farbe = Color3.fromRGB(150, 110, 70) },
-	{ Id = "Steinhacke", Name = "Steinhacke", Preis = 40, NachkaufPreis = 8, Haltbarkeit = 150, Kraft = 2, Abklingzeit = 0.65, Farbe = Color3.fromRGB(140, 140, 135) },
-	{ Id = "Eisenhacke", Name = "Eisenhacke", Preis = 200, NachkaufPreis = 30, Haltbarkeit = 250, Kraft = 3, Abklingzeit = 0.6, Farbe = Color3.fromRGB(190, 195, 200) },
-	{ Id = "Stahlhacke", Name = "Stahlhacke", Preis = 900, NachkaufPreis = 120, Haltbarkeit = 350, Kraft = 5, Abklingzeit = 0.55, Farbe = Color3.fromRGB(90, 120, 160) },
-	{ Id = "Jadehacke", Name = "Jadehacke", Preis = 4000, NachkaufPreis = 450, Haltbarkeit = 500, Kraft = 8, Abklingzeit = 0.5, Farbe = Color3.fromRGB(80, 170, 110), BrauchtFaehigkeit = "Meisterschmied" },
-	{ Id = "Drachenhacke", Name = "Drachenhacke", Preis = 15000, NachkaufPreis = 1500, Haltbarkeit = 700, Kraft = 12, Abklingzeit = 0.45, Farbe = Color3.fromRGB(200, 60, 40), BrauchtFaehigkeit = "Drachenschmiede" },
+	{ Id = "Faust", Name = "Faust", Art = "Faust", Preis = 0, NachkaufPreis = 0, Haltbarkeit = 0, Radius = 2.5, Abklingzeit = 0.8, Reichweite = 14, UpgradePreis = 10, Farbe = Color3.fromRGB(230, 180, 140) },
+	{ Id = "Schraubenzieher", Name = "Schraubenzieher", Art = "Schraubenzieher", Preis = 30, NachkaufPreis = 6, Haltbarkeit = 200, Radius = 2.9, Abklingzeit = 0.7, Reichweite = 16, UpgradePreis = 20, Farbe = Color3.fromRGB(220, 60, 50) },
+	{ Id = "Schaufel", Name = "Schaufel", Art = "Schaufel", Preis = 150, NachkaufPreis = 25, Haltbarkeit = 300, Radius = 3.5, Abklingzeit = 0.7, Reichweite = 18, UpgradePreis = 60, Farbe = Color3.fromRGB(150, 155, 160) },
+	{ Id = "Spitzhacke", Name = "Spitzhacke", Art = "Spitzhacke", Preis = 700, NachkaufPreis = 100, Haltbarkeit = 400, Radius = 4.3, Abklingzeit = 0.6, Reichweite = 18, UpgradePreis = 250, Farbe = Color3.fromRGB(90, 120, 160) },
+	{ Id = "Bohrer", Name = "Bohrer", Art = "Bohrer", Preis = 3500, NachkaufPreis = 400, Haltbarkeit = 3000, Radius = 3.0, Abklingzeit = 0.12, Halten = true, Reichweite = 16, UpgradePreis = 1000, Farbe = Color3.fromRGB(240, 170, 30), BrauchtFaehigkeit = "Meisterschmied" },
+	{ Id = "Grabmaschine", Name = "Grabmaschine", Art = "Maschine", Preis = 15000, NachkaufPreis = 1500, Haltbarkeit = 5000, Radius = 5.0, Abklingzeit = 0.15, Halten = true, Reichweite = 26, UpgradePreis = 4000, Farbe = Color3.fromRGB(245, 200, 40), BrauchtFaehigkeit = "Drachenschmiede" },
 }
 
--- Werkzeug über seine Id finden, z. B. GameConfig.werkzeug("Eisenhacke").Kraft
+-- Jedes Werkzeug kann man im Werkzeugladen einzeln verbessern (Stufe 0 bis MaxStufe).
+-- Pro Stufe: größere Kuhle, kürzere Pause, hält länger. Der Preis steigt mit jeder Stufe.
+-- Preis einer Stufe = UpgradePreis des Werkzeugs * PreisFaktor ^ (schon gekaufte Stufen)
+GameConfig.WerkzeugUpgrade = {
+	MaxStufe = 5,
+	PreisFaktor = 1.8,
+	Radius = 0.06, -- +6 % Kuhlengröße pro Stufe
+	Abklingzeit = -0.06, -- 6 % kürzere Pause pro Stufe
+	Haltbarkeit = 0.25, -- hält 25 % länger pro Stufe
+}
+
+-- Dynamit: kann man im Werkzeugladen immer kaufen, Stange für Stange.
+-- In der Grube mit der Taste T auf die Stelle werfen, auf die die Maus zeigt.
+GameConfig.Dynamit = {
+	Preis = 20, -- Gold pro Stange
+	Radius = 8, -- so groß ist das Loch nach der Explosion
+	Zuendzeit = 2, -- Sekunden bis zum Knall
+	Wurfweite = 45, -- so weit weg darf die Stelle sein
+	Taste = Enum.KeyCode.T,
+}
+
+-- Was kostet die nächste Upgrade-Stufe dieses Werkzeugs?
+function GameConfig.werkzeugUpgradePreis(werkzeug, stufe)
+	return math.floor(werkzeug.UpgradePreis * GameConfig.WerkzeugUpgrade.PreisFaktor ^ stufe + 0.5)
+end
+
+-- So viele Schläge hält ein Werkzeug auf dieser Upgrade-Stufe (0 = ewig)
+function GameConfig.werkzeugHaltbarkeit(werkzeug, stufe)
+	return math.floor(werkzeug.Haltbarkeit * (1 + GameConfig.WerkzeugUpgrade.Haltbarkeit * (stufe or 0)) + 0.5)
+end
+
+-- Werkzeug über seine Id finden, z. B. GameConfig.werkzeug("Schaufel").Radius
 function GameConfig.werkzeug(id)
 	for _, werkzeug in GameConfig.Werkzeuge do
 		if werkzeug.Id == id then
@@ -279,9 +412,9 @@ GameConfig.Skilltree = {
 		{ Id = "StarkeArme1", Platz = { 0.5, 0 }, Zweig = "Abbau", Name = "Starke Arme I", Kosten = 1, Wirkung = { Kraft = 0.2 } },
 		{ Id = "SchnellerSchlag1", Platz = { 0, 1 }, Zweig = "Abbau", Name = "Schneller Schlag I", Kosten = 1, Braucht = { "StarkeArme1" }, Wirkung = { Abklingzeit = -0.1 } },
 		{ Id = "StarkeArme2", Platz = { 1, 1 }, Zweig = "Abbau", Name = "Starke Arme II", Kosten = 2, Braucht = { "StarkeArme1" }, Wirkung = { Kraft = 0.3 } },
-		{ Id = "Meisterschmied", Platz = { 1, 2 }, Zweig = "Abbau", Name = "Meisterschmied", Kosten = 3, Braucht = { "StarkeArme2" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Jadehacke." },
+		{ Id = "Meisterschmied", Platz = { 1, 2 }, Zweig = "Abbau", Name = "Meisterschmied", Kosten = 3, Braucht = { "StarkeArme2" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir den Bohrer." },
 		{ Id = "SchnellerSchlag2", Platz = { 0, 2 }, Zweig = "Abbau", Name = "Schneller Schlag II", Kosten = 3, Braucht = { "SchnellerSchlag1", "StarkeArme2" }, Wirkung = { Abklingzeit = -0.15 } },
-		{ Id = "Drachenschmiede", Platz = { 1, 3 }, Zweig = "Abbau", Name = "Drachenschmiede", Kosten = 5, Braucht = { "Meisterschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Drachenhacke." },
+		{ Id = "Drachenschmiede", Platz = { 1, 3 }, Zweig = "Abbau", Name = "Ingenieur", Kosten = 5, Braucht = { "Meisterschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Grabmaschine." },
 
 		{ Id = "Rucksack1", Platz = { 0.5, 0 }, Zweig = "Tragen", Name = "Großer Rucksack I", Kosten = 1, Wirkung = { Tragkraft = 10 } },
 		{ Id = "FlinkeFuesse1", Platz = { 0, 1 }, Zweig = "Tragen", Name = "Flinke Füße I", Kosten = 1, Braucht = { "Rucksack1" }, Wirkung = { Laufen = 3 } },
@@ -294,6 +427,9 @@ GameConfig.Skilltree = {
 		{ Id = "GeuebteHaende2", Platz = { 1, 1 }, Zweig = "Handwerk", Name = "Geübte Hände II", Kosten = 2, Braucht = { "GeuebteHaende1" }, Wirkung = { ZeitProStein = -0.2 } },
 		{ Id = "Glueckspilz", Platz = { 0, 2 }, Zweig = "Handwerk", Name = "Glückspilz", Kosten = 2, Braucht = { "Sparsam" }, Wirkung = { Funde = 0.5 } },
 		{ Id = "GeuebteHaende3", Platz = { 1, 2 }, Zweig = "Handwerk", Name = "Geübte Hände III", Kosten = 4, Braucht = { "GeuebteHaende2" }, Wirkung = { ZeitProStein = -0.25 } },
+		-- Veredeln an der Werkbank (siehe GameConfig.Verarbeitung.Veredelungen)
+		{ Id = "Polieren", Platz = { 0, 3 }, Zweig = "Handwerk", Name = "Polieren", Kosten = 2, Braucht = { "Glueckspilz" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel polieren: +50 % Gold" },
+		{ Id = "Verzaubern", Platz = { 1, 3 }, Zweig = "Handwerk", Name = "Verzaubern", Kosten = 4, Braucht = { "Polieren" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel verzaubern: +150 % Gold" },
 
 		{ Id = "Maurer1", Platz = { 0.5, 0 }, Zweig = "Mauer", Name = "Flinker Maurer I", Kosten = 1, Wirkung = { ZeitProZiegel = -0.3 } },
 		{ Id = "GoldeneKelle1", Platz = { 0, 1 }, Zweig = "Mauer", Name = "Goldene Kelle I", Kosten = 2, Braucht = { "Maurer1" }, Wirkung = { Gold = 0.2 } },
@@ -315,7 +451,25 @@ GameConfig.Upgrades = {
 	{ Id = "Schuhe", Name = "Bessere Schuhe", MaxStufe = 8, Preis = 30, PreisFaktor = 1.6, ProStufe = { Laufen = 1 } },
 	{ Id = "Werkbank", Name = "Werkbank ausbauen", MaxStufe = 10, Preis = 40, PreisFaktor = 1.6, ProStufe = { ZeitProStein = -0.05 } },
 	{ Id = "Kelle", Name = "Bessere Kelle", MaxStufe = 5, Preis = 50, PreisFaktor = 1.8, ProStufe = { ZeitProZiegel = -0.1 } },
+
+	-- Upgrades in der Werkstatt: Die kauft man direkt an der Station (nicht im Upgrades-Laden).
+	--   ZeitSchmelzen/ZeitFormen/ZeitAbkuehlen/ZeitVeredeln = -0.07 heißt dieser Schritt 7 % kürzer
+	--   Blasebalg = +0.1 heißt jeder Tipp heizt 10 % mehr    VeredelGold = +0.05 heißt veredelte Ziegel +5 % Gold
+	{ Id = "Blasebalg", Station = "Ofen", Name = "Größerer Blasebalg", MaxStufe = 10, Preis = 30, PreisFaktor = 1.6, ProStufe = { Blasebalg = 0.12, ZeitSchmelzen = -0.05 } },
+	{ Id = "Presse", Station = "Presse", Name = "Stärkere Presse", MaxStufe = 10, Preis = 30, PreisFaktor = 1.6, ProStufe = { ZeitFormen = -0.07 } },
+	{ Id = "Kuehlung", Station = "Kuehlbecken", Name = "Eiskaltes Wasser", MaxStufe = 10, Preis = 40, PreisFaktor = 1.6, ProStufe = { ZeitAbkuehlen = -0.07 } },
+	{ Id = "Feinschliff", Station = "Veredelung", Name = "Meisterliche Veredelung", MaxStufe = 10, Preis = 80, PreisFaktor = 1.7, ProStufe = { ZeitVeredeln = -0.05, VeredelGold = 0.05 } },
 }
+
+-- Das Upgrade, das man an dieser Werkstatt-Station kaufen kann (oder nil)
+function GameConfig.stationsUpgrade(stationId)
+	for _, upgrade in GameConfig.Upgrades do
+		if upgrade.Station == stationId then
+			return upgrade
+		end
+	end
+	return nil
+end
 
 function GameConfig.upgrade(id)
 	for _, upgrade in GameConfig.Upgrades do
@@ -391,12 +545,13 @@ GameConfig.Remotes = {
 	SteinAbbauen = "SteinAbbauen", -- Client -> Server: "Ich habe auf diese Stelle in der Grube geklickt"
 	AbbauMeldung = "AbbauMeldung", -- Server -> Client: kurzer Hinweis, z. B. "Inventar voll!"
 	WerkbankOeffnen = "WerkbankOeffnen", -- Server -> Client: "Zeig das Werkbank-Fenster"
-	VerarbeitungStarten = "VerarbeitungStarten", -- Client -> Server: "Leg meine Steine in die Werkbank"
+	WerkbankAktion = "WerkbankAktion", -- Client -> Server: "Einlegen", "Schmelzen", "Formen", "Abholen", "Poliert", "Verzaubert"
 	ZiegelGesetzt = "ZiegelGesetzt", -- Server -> Client: "Ziegel liegt hier, du hast so viel Gold bekommen"
 	LadenOeffnen = "LadenOeffnen", -- Server -> Client: "Zeig das Fenster dieses Ladens" (Werkzeuge, Faehigkeiten)
 	FortschrittDaten = "FortschrittDaten", -- Server -> Client: deine Werkzeuge und dein Skilltree
 	LadenAktion = "LadenAktion", -- Client -> Server: "Ich will das kaufen / ausrüsten / lernen / verkaufen"
 	TestGold = "TestGold", -- Client -> Server: nur in Studio, 1000 Gold zum Testen
+	DynamitWerfen = "DynamitWerfen", -- Client -> Server: "Wirf eine Stange Dynamit an diese Stelle"
 	RebirthFenster = "RebirthFenster", -- Server -> Client: "Zeig das Rebirth-Fenster" (mit: ist die Mauer lang genug? wie viele Abschnitte?)
 	RebirthBestaetigen = "RebirthBestaetigen", -- Client -> Server: "Ja, ich will neu anfangen"
 }
