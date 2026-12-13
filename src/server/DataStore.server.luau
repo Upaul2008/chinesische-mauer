@@ -1,0 +1,336 @@
+-- DataStore: Spielstand speichern und beim nächsten Besuch wiederherstellen.
+--
+-- Was gespeichert wird:
+--   Gold          player.leaderstats.Gold
+--   Rohsteine     player.Inventar.<Steinart>   (dazu die Steine, die noch in der Werkbank liegen)
+--   Ziegel        player.Inventar.Ziegel.<Steinart>
+--   Funde         player.Inventar.Funde.<FundId>
+--   Werte         die Attribute Tragkraft und Kraft (für spätere Upgrades)
+--   Mauer         welche Plätze belegt sind und mit welcher Steinart
+--
+-- Wann gespeichert wird:
+--   - wenn der Spieler das Spiel verlässt
+--   - wenn der Server herunterfährt (auch beim Stoppen des Tests in Studio)
+--   - zwischendurch automatisch (GameConfig.DataStore.AutoSpeichernSekunden)
+--
+-- Wann geladen wird: sobald der Spieler das Spiel betritt.
+--
+-- Sicherheit: Jeder Zugriff auf den Roblox-Speicher steht in pcall. Klappt etwas nicht,
+-- läuft das Spiel trotzdem weiter. Konnte der Spielstand NICHT geladen werden, wird für
+-- diesen Spieler auch nichts gespeichert. Sonst würde ein leerer Spielstand den echten überschreiben.
+--
+-- Die Mauer gibt es im Moment nur einmal für alle. Das Spiel ist für einen Spieler gedacht:
+-- Die Mauer wird nur aus dem Spielstand aufgebaut, solange sie noch leer ist.
+--
+-- In Roblox Studio funktioniert das nur, wenn das Spiel veröffentlicht ist und unter
+-- Spieleinstellungen -> Sicherheit "Studio-Zugriff auf API-Dienste" eingeschaltet ist.
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local MauerSlots = require(script.Parent.MauerSlots)
+local Einstellungen = GameConfig.DataStore
+
+----------------------------------------------------------------------
+-- Den Speicher öffnen
+----------------------------------------------------------------------
+
+-- Version im Namen: Mit Version = 2 in GameConfig fangen alle neu an.
+local speicherName = Einstellungen.Name .. "_v" .. Einstellungen.Version
+
+local speicher = nil
+local speicherFehler = nil
+
+if RunService:IsStudio() and not Einstellungen.InStudioSpeichern then
+	speicherFehler = "In Studio ausgeschaltet (GameConfig.DataStore.InStudioSpeichern)"
+else
+	local ok, ergebnis = pcall(function()
+		return DataStoreService:GetDataStore(speicherName)
+	end)
+	if ok then
+		speicher = ergebnis
+	else
+		speicherFehler = tostring(ergebnis)
+	end
+end
+
+if speicherFehler then
+	warn("[DataStore] Speichern ist aus: " .. speicherFehler)
+end
+
+local function schluessel(spieler)
+	return "Spieler_" .. spieler.UserId
+end
+
+-- Kurzer Hinweis oben rechts (dasselbe Fenster wie beim Abbauen)
+local function meldung(spieler, text)
+	local remotes = ReplicatedStorage:WaitForChild("Remotes", 10)
+	local event = remotes and remotes:WaitForChild(GameConfig.Remotes.AbbauMeldung, 10)
+	if event and spieler.Parent then
+		event:FireClient(spieler, text)
+	end
+end
+
+----------------------------------------------------------------------
+-- Was weiß dieses Skript über jeden Spieler?
+----------------------------------------------------------------------
+
+local geladen = {} -- [spieler] = true, wenn der Spielstand geladen wurde (oder es noch keinen gab)
+local fertig = {} -- [spieler] = true, wenn beim Verlassen schon gespeichert wurde
+local laufendeSpeicherungen = 0 -- wie viele Speicherungen gerade unterwegs sind
+
+-- Studio-Testmodus: unendlich großer Rucksack. Den wollen wir nicht speichern.
+local testRucksack = RunService:IsStudio() and GameConfig.Test.UnendlichTragen
+
+----------------------------------------------------------------------
+-- Spielstand aus den Werten im Spiel zusammenstellen
+-- (läuft ohne Warten, damit beim Verlassen nichts dazwischenkommt)
+----------------------------------------------------------------------
+
+local function zahlenAusOrdner(ordner)
+	local zahlen = {}
+	if ordner then
+		for _, wert in ordner:GetChildren() do
+			if wert:IsA("IntValue") and wert.Value > 0 then
+				zahlen[wert.Name] = wert.Value
+			end
+		end
+	end
+	return zahlen
+end
+
+local function spielstandSammeln(spieler)
+	local inventar = spieler:FindFirstChild("Inventar")
+	local leaderstats = spieler:FindFirstChild("leaderstats")
+	local gold = leaderstats and leaderstats:FindFirstChild("Gold")
+
+	local stand = {
+		Version = Einstellungen.Version,
+		Gold = if gold then gold.Value else 0,
+		Rohsteine = zahlenAusOrdner(inventar),
+		Ziegel = zahlenAusOrdner(inventar and inventar:FindFirstChild("Ziegel")),
+		Funde = zahlenAusOrdner(inventar and inventar:FindFirstChild("Funde")),
+		Kraft = spieler:GetAttribute("Kraft"),
+		Mauer = {},
+	}
+	if not testRucksack then
+		stand.Tragkraft = spieler:GetAttribute("Tragkraft")
+	end
+
+	-- Steine, die noch in der Werkbank liegen, kommen als Rohsteine zurück ins Inventar
+	for _, art in GameConfig.Steinarten do
+		local inWerkbank = spieler:GetAttribute("Werkbank_" .. art.Id) or 0
+		if inWerkbank > 0 then
+			stand.Rohsteine[art.Id] = (stand.Rohsteine[art.Id] or 0) + inWerkbank
+		end
+	end
+
+	-- Mauer: { {Nummer des Platzes, Steinart}, ... } in der Reihenfolge aus MauerSlots
+	for nummer, slot in MauerSlots.sortiert() do
+		if slot:GetAttribute("Belegt") then
+			table.insert(stand.Mauer, { nummer, slot:GetAttribute("Steinart") or "Rohstein" })
+		end
+	end
+
+	return stand
+end
+
+----------------------------------------------------------------------
+-- Speichern
+----------------------------------------------------------------------
+
+local function speichern(spieler, stand)
+	if not speicher or not geladen[spieler] then
+		return -- nichts geladen = nichts speichern (sonst wäre der echte Spielstand weg)
+	end
+	laufendeSpeicherungen += 1
+	local ok, fehler = pcall(function()
+		speicher:SetAsync(schluessel(spieler), stand, { spieler.UserId })
+	end)
+	laufendeSpeicherungen -= 1
+	if ok then
+		print("[DataStore] Gespeichert: " .. spieler.Name .. " (" .. stand.Gold .. " Gold, " .. #stand.Mauer .. " Ziegel in der Mauer)")
+	else
+		warn("[DataStore] Speichern fehlgeschlagen für " .. spieler.Name .. ": " .. tostring(fehler))
+	end
+end
+
+-- Beim Verlassen und beim Herunterfahren: genau einmal speichern
+local function abschliessen(spieler)
+	if fertig[spieler] then
+		return
+	end
+	fertig[spieler] = true
+	local stand = spielstandSammeln(spieler) -- sofort einsammeln, solange noch alles da ist
+	speichern(spieler, stand)
+	geladen[spieler] = nil
+end
+
+----------------------------------------------------------------------
+-- Laden
+----------------------------------------------------------------------
+
+local function zahlenEintragen(ordner, zahlen)
+	if not ordner or type(zahlen) ~= "table" then
+		return
+	end
+	for name, anzahl in zahlen do
+		if type(anzahl) == "number" then
+			local wert = ordner:FindFirstChild(name)
+			if not wert then
+				-- z. B. ein Fund, den es im Ordner noch nicht gibt
+				wert = Instance.new("IntValue")
+				wert.Name = name
+				wert.Parent = ordner
+			end
+			-- dazuzählen statt ersetzen: falls der Spieler beim Laden schon etwas abgebaut hat
+			wert.Value += anzahl
+		end
+	end
+end
+
+local function mauerAufbauen(eintraege)
+	if type(eintraege) ~= "table" or #eintraege == 0 then
+		return
+	end
+	if not MauerSlots.warten(30) then
+		warn("[DataStore] Mauer-Plätze nicht gefunden, Mauer wird nicht geladen")
+		return
+	end
+
+	local slots = MauerSlots.sortiert()
+	for _, slot in slots do
+		if slot:GetAttribute("Belegt") then
+			return -- Mauer ist schon (teilweise) gebaut: nicht überschreiben
+		end
+	end
+
+	local aufgebaut = 0
+	for _, eintrag in eintraege do
+		local slot = slots[eintrag[1]]
+		local art = MauerSlots.steinart(eintrag[2])
+		if slot and art then
+			slot:SetAttribute("Belegt", true)
+			slot:SetAttribute("Steinart", art.Id)
+			MauerSlots.ziegelZeigen(slot, art, false)
+			aufgebaut += 1
+		end
+	end
+	MauerSlots.Geladen:Fire()
+	print("[DataStore] Mauer geladen: " .. aufgebaut .. " Ziegel")
+end
+
+local function laden(spieler)
+	-- Warten, bis die anderen Skripte Inventar und Gold angelegt haben
+	local inventar = spieler:WaitForChild("Inventar", 15)
+	local leaderstats = spieler:WaitForChild("leaderstats", 15)
+	if not inventar or not leaderstats or not spieler.Parent then
+		warn("[DataStore] Inventar oder Gold fehlt bei " .. spieler.Name .. ", Spielstand wird nicht geladen")
+		return
+	end
+
+	if not speicher then
+		if RunService:IsStudio() and Einstellungen.InStudioSpeichern then
+			meldung(spieler, "Speichern ist aus. Studio: Spieleinstellungen > Sicherheit > API-Zugriff einschalten.")
+		end
+		return
+	end
+
+	local ok, stand = pcall(function()
+		return speicher:GetAsync(schluessel(spieler))
+	end)
+	if not spieler.Parent then
+		return
+	end
+	if not ok then
+		warn("[DataStore] Laden fehlgeschlagen für " .. spieler.Name .. ": " .. tostring(stand))
+		if RunService:IsStudio() then
+			meldung(spieler, "Spielstand konnte nicht geladen werden. Ist der API-Zugriff in Studio an?")
+		else
+			meldung(spieler, "Spielstand konnte nicht geladen werden. Diesmal wird nicht gespeichert.")
+		end
+		return -- geladen bleibt leer: dann wird auch nichts gespeichert
+	end
+
+	geladen[spieler] = true
+
+	if type(stand) ~= "table" then
+		print("[DataStore] Neuer Spieler: " .. spieler.Name)
+		return
+	end
+
+	-- Gold
+	local gold = leaderstats:FindFirstChild("Gold")
+	if gold and type(stand.Gold) == "number" then
+		gold.Value += stand.Gold
+	end
+
+	-- Inventar
+	zahlenEintragen(inventar, stand.Rohsteine)
+	zahlenEintragen(inventar:FindFirstChild("Ziegel"), stand.Ziegel)
+	zahlenEintragen(inventar:FindFirstChild("Funde"), stand.Funde)
+
+	-- Spieler-Werte: nur übernehmen, wenn sie größer sind als der Startwert
+	if type(stand.Kraft) == "number" then
+		spieler:SetAttribute("Kraft", math.max(stand.Kraft, spieler:GetAttribute("Kraft") or 0))
+	end
+	if type(stand.Tragkraft) == "number" and not testRucksack then
+		spieler:SetAttribute("Tragkraft", math.max(stand.Tragkraft, spieler:GetAttribute("Tragkraft") or 0))
+	end
+
+	-- Mauer
+	mauerAufbauen(stand.Mauer)
+
+	print("[DataStore] Geladen: " .. spieler.Name .. " (" .. (stand.Gold or 0) .. " Gold)")
+	meldung(spieler, "Willkommen zurück! Dein Spielstand ist geladen.")
+end
+
+----------------------------------------------------------------------
+-- Verbinden
+----------------------------------------------------------------------
+
+local function spielerKommt(spieler)
+	task.spawn(laden, spieler)
+end
+
+Players.PlayerAdded:Connect(spielerKommt)
+for _, spieler in Players:GetPlayers() do
+	spielerKommt(spieler)
+end
+
+Players.PlayerRemoving:Connect(function(spieler)
+	abschliessen(spieler)
+	fertig[spieler] = nil
+end)
+
+-- Server fährt herunter (oder der Test in Studio wird gestoppt): alle speichern und warten,
+-- bis alle Speicherungen fertig sind. Roblox wartet dafür höchstens 30 Sekunden.
+game:BindToClose(function()
+	for _, spieler in Players:GetPlayers() do
+		task.spawn(abschliessen, spieler)
+	end
+	local start = os.clock()
+	task.wait() -- den Speicherungen einen Moment geben, um loszulaufen
+	while laufendeSpeicherungen > 0 and os.clock() - start < 25 do
+		task.wait(0.1)
+	end
+end)
+
+-- Zwischendurch automatisch speichern, falls der Server einmal abstürzt
+if speicher and Einstellungen.AutoSpeichernSekunden > 0 then
+	task.spawn(function()
+		while true do
+			task.wait(Einstellungen.AutoSpeichernSekunden)
+			for _, spieler in Players:GetPlayers() do
+				if geladen[spieler] and not fertig[spieler] then
+					task.spawn(speichern, spieler, spielstandSammeln(spieler))
+				end
+			end
+		end
+	end)
+end
+
+print("[DataStore] bereit (" .. speicherName .. ")")

@@ -20,9 +20,9 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local MauerSlots = require(script.Parent.MauerSlots) -- Reihenfolge der Plätze und Ziegel-Aussehen
 local MauerConfig = GameConfig.Mauer
 
 ----------------------------------------------------------------------
@@ -85,18 +85,7 @@ local slots = {} -- alle Plätze, sortiert: zuerst unten, dann von einem Ende zu
 local slotsVeraltet = true -- true = neu sortieren, weil neue Plätze dazugekommen sind
 
 local function slotsSortieren()
-	slots = CollectionService:GetTagged(GameConfig.Tags.MauerSlot)
-	table.sort(slots, function(a, b)
-		local lageA, lageB = a:GetAttribute("Lage") or 0, b:GetAttribute("Lage") or 0
-		if lageA ~= lageB then
-			return lageA < lageB
-		end
-		local spalteA, spalteB = a:GetAttribute("Spalte") or 0, b:GetAttribute("Spalte") or 0
-		if spalteA ~= spalteB then
-			return spalteA < spalteB
-		end
-		return (a:GetAttribute("Reihe") or 0) < (b:GetAttribute("Reihe") or 0)
-	end)
+	slots = MauerSlots.sortiert() -- die Reihenfolge steht in MauerSlots.luau
 	slotsVeraltet = false
 end
 
@@ -211,6 +200,14 @@ CollectionService:GetInstanceAddedSignal(GameConfig.Tags.MauerSlot):Connect(func
 end)
 zielAktualisieren()
 
+-- Der Spielstand hat die Mauer wieder aufgebaut (siehe DataStore.server.luau):
+-- nächsten freien Platz suchen und die Rahmen der aktuellen Lage neu färben.
+MauerSlots.Geladen.Event:Connect(function()
+	slotsVeraltet = true
+	markierterSlot = nil
+	zielAktualisieren()
+end)
+
 ----------------------------------------------------------------------
 -- Einen Ziegel setzen
 ----------------------------------------------------------------------
@@ -242,29 +239,6 @@ local function ziegelAnzahl(spieler)
 		end
 	end
 	return summe
-end
-
--- Den leeren Platz in einen echten Ziegel verwandeln, der von oben hineinfällt
-local function ziegelZeigen(slot, art)
-	local rahmen = slot:FindFirstChildWhichIsA("SelectionBox")
-	if rahmen then
-		rahmen:Destroy()
-	end
-
-	-- Jeder Ziegel ist ein kleines bisschen heller oder dunkler, damit die Mauer lebendig aussieht
-	local helligkeit = (math.random() - 0.5) * 0.16
-	local farbe = if helligkeit > 0
-		then art.Farbe:Lerp(Color3.new(1, 1, 1), helligkeit)
-		else art.Farbe:Lerp(Color3.new(0, 0, 0), -helligkeit)
-
-	local endCFrame = slot.CFrame
-	slot.Color = farbe
-	slot.Material = Enum.Material.Concrete
-	slot.Transparency = 0
-	slot.CastShadow = true
-	slot.CanCollide = true -- jetzt kann man darauf stehen
-	slot.CFrame = endCFrame + Vector3.new(0, 3, 0)
-	TweenService:Create(slot, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = endCFrame }):Play()
 end
 
 local function abstandZumZiel(spieler)
@@ -300,7 +274,7 @@ local function einenZiegelSetzen(spieler)
 	slot:SetAttribute("Steinart", art.Id)
 	gold.Value += art.Wert
 
-	ziegelZeigen(slot, art)
+	MauerSlots.ziegelZeigen(slot, art, true)
 	ziegelGesetztEvent:FireClient(spieler, slot.Position, art.Wert, art.Id)
 	zielAktualisieren()
 	return true
