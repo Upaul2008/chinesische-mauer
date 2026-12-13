@@ -24,6 +24,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
 local Fortschritt = require(script.Parent.Fortschritt)
 
 local REICHWEITE = 14 -- so nah (in Studs) muss man an der Ladentür stehen
@@ -140,6 +141,8 @@ local function fundeVerkaufen(spieler, fundId)
 		return false, "Du hast nichts zum Verkaufen. Funde gibt's beim Graben in der Grube."
 	end
 	gold.Value += erloes
+	Statistik.zaehlen(spieler, "FundeVerkauft", stueck)
+	Statistik.zaehlen(spieler, "GoldVerdient", erloes)
 	return true, stueck .. (if stueck == 1 then " Fund" else " Funde") .. " verkauft: +" .. erloes .. " Gold!"
 end
 
