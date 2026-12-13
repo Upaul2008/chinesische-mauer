@@ -231,6 +231,8 @@ function Fortschritt.aktualisieren(spieler)
 	spieler:SetAttribute("Abklingzeit", math.max(0.2, werkzeug.Abklingzeit * (1 + (wirkung.Abklingzeit or 0))))
 
 	local tragkraft = GameConfig.Abbau.Tragkraft + (wirkung.Tragkraft or 0)
+	-- Ladefläche des besten Fahrzeugs (setzt FahrzeugBesitz.luau)
+	tragkraft += spieler:GetAttribute("FahrzeugTragkraft") or 0
 	if RunService:IsStudio() and GameConfig.Test.UnendlichTragen then
 		tragkraft = 999999 -- Testmodus in Studio: unendlich großer Rucksack
 	end

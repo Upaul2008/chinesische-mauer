@@ -7,6 +7,7 @@
 --   Funde         player.Inventar.Funde.<FundId>
 --   Werkzeuge     freigeschaltete Hacken, wie lange sie noch halten, welche in der Hand ist
 --   Skilltree     Skillpunkte und gelernte Fähigkeiten (extra, damit ein Rebirth sie behalten kann)
+--   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
 --   Mauer         welche Plätze belegt sind und mit welcher Steinart
 --
 -- Wann gespeichert wird:
@@ -33,6 +34,7 @@ local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Fortschritt = require(script.Parent.Fortschritt)
+local FahrzeugBesitz = require(script.Parent.FahrzeugBesitz)
 local MauerSlots = require(script.Parent.MauerSlots)
 local Einstellungen = GameConfig.DataStore
 
@@ -115,6 +117,7 @@ local function spielstandSammeln(spieler)
 		-- Kraft und Tragkraft werden nicht mehr gespeichert: Sie ergeben sich aus Werkzeug und Skilltree.
 		Werkzeuge = Fortschritt.werkzeugeSpeichern(spieler),
 		Skilltree = Fortschritt.skilltreeSpeichern(spieler),
+		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
 		Mauer = {},
 	}
 
@@ -274,6 +277,9 @@ local function laden(spieler)
 	-- Werkzeuge und Skilltree (rechnet danach Kraft, Tragkraft usw. neu aus).
 	-- Alte Spielstände ohne diese Einträge fangen mit Holzhacke und leerem Skilltree an.
 	Fortschritt.laden(spieler, stand.Werkzeuge, stand.Skilltree)
+
+	-- Fahrzeuge (alte Spielstände ohne diesen Eintrag haben noch keine)
+	FahrzeugBesitz.laden(spieler, stand.Fahrzeuge)
 
 	-- Mauer
 	mauerAufbauen(stand.Mauer)

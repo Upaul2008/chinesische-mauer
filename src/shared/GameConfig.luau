@@ -345,4 +345,46 @@ GameConfig.Tags = {
 	Laden = "Laden",
 }
 
+----------------------------------------------------------------------
+-- Fahrzeuge (Fahrzeughändler in der Stadt)
+----------------------------------------------------------------------
+-- Wie in Roblox-Simulatoren: Ein Fahrzeug kauft man einmal mit Gold, dann gehört es einem für immer.
+-- Gekaufte Fahrzeuge ruft man mit der Taste V (oder dem Knopf unten rechts) herbei.
+-- Es gibt immer nur EIN Fahrzeug von dir auf der Karte: Rufst du ein anderes, verschwindet das alte.
+--   Preis     = Gold beim Händler
+--   Tempo     = Höchstgeschwindigkeit in Studs pro Sekunde (zum Vergleich: Laufen = 16)
+--   Tragkraft = Ladefläche: so viele Steine kannst du zusätzlich tragen.
+--               Es zählt nur das Fahrzeug mit der größten Ladefläche, das du besitzt.
+--   Art       = welches Modell gebaut wird (siehe src/server/FahrzeugModelle.luau)
+--   Farbe     = Lackfarbe
+GameConfig.Fahrzeuge = {
+	{ Id = "Handkarren", Name = "Handkarren", Preis = 150, Tempo = 30, Tragkraft = 10, Art = "Karren", Farbe = Color3.fromRGB(150, 105, 60), Text = "Ein kleiner Holzkarren. Langsam, aber schneller als Laufen." },
+	{ Id = "Transporter", Name = "Kleiner Transporter", Preis = 1200, Tempo = 50, Tragkraft = 30, Art = "Transporter", Farbe = Color3.fromRGB(235, 235, 230), Text = "Ein Lieferwagen mit Platz für Steine." },
+	{ Id = "Lastwagen", Name = "Lastwagen", Preis = 6000, Tempo = 65, Tragkraft = 80, Art = "Lastwagen", Farbe = Color3.fromRGB(230, 140, 40), Text = "Ein großer Laster mit riesiger Ladefläche." },
+	{ Id = "Sportwagen", Name = "Sportwagen", Preis = 20000, Tempo = 110, Tragkraft = 0, Art = "Sportwagen", Farbe = Color3.fromRGB(200, 30, 30), Text = "Superschnell, aber ohne Ladefläche." },
+}
+
+-- Wie sich die Fahrzeuge fahren (für alle gleich)
+GameConfig.Fahren = {
+	Beschleunigung = 35, -- so schnell (Studs pro Sekunde) wird man jede Sekunde schneller
+	Bremsen = 90, -- so stark bremst man (S beim Vorwärtsfahren)
+	Rueckwaerts = 0.35, -- rückwärts geht nur so ein Teil der Höchstgeschwindigkeit
+	Lenken = 1.6, -- so schnell dreht sich das Fahrzeug beim Lenken (1.6 = etwa 90° pro Sekunde)
+	RufenTaste = Enum.KeyCode.V, -- Taste zum Herbeirufen
+	RufenPause = 3, -- Sekunden zwischen zwei Mal Rufen
+	-- Namen der RemoteEvents für die Fahrzeuge (liegen wie die anderen in ReplicatedStorage.Remotes)
+	RemoteAktion = "FahrzeugAktion", -- Client -> Server: "Kaufen", "Rufen", "Wegschicken", "Daten"
+	RemoteDaten = "FahrzeugDaten", -- Server -> Client: was du besitzt, was gerade unterwegs ist
+}
+
+-- Fahrzeug über seine Id finden, z. B. GameConfig.fahrzeug("Lastwagen").Tempo
+function GameConfig.fahrzeug(id)
+	for _, fahrzeug in GameConfig.Fahrzeuge do
+		if fahrzeug.Id == id then
+			return fahrzeug
+		end
+	end
+	return nil
+end
+
 return GameConfig
