@@ -383,7 +383,8 @@ local function schlagen()
 	end
 	-- Abklingzeit schon hier beachten, damit nur zählende Schläge Splitter machen
 	local jetzt = os.clock()
-	if jetzt - letzterKlick < (spieler:GetAttribute("Abklingzeit") or Abbau.Abklingzeit) then
+	local abklingzeit = (spieler:GetAttribute("Abklingzeit") or Abbau.Abklingzeit) * (workspace:GetAttribute("WetterAbbauFaktor") or 1) -- Regen macht langsamer
+	if jetzt - letzterKlick < abklingzeit then
 		return
 	end
 	letzterKlick = jetzt
