@@ -197,7 +197,9 @@ local function zielInReichweite()
 	if maus.Target ~= terrain then
 		return nil
 	end
-	local punkt = maus.Hit.Position
+	-- Die Kugel sitzt etwas IM Stein, nicht genau auf der Oberfläche. Terrain besteht aus
+	-- Würfeln mit 4 Studs Kante: Eine Kugel nur auf der Oberfläche würde kaum etwas wegnehmen.
+	local punkt = maus.Hit.Position + maus.UnitRay.Direction * aktuellerRadius() * 0.6
 	if not inDerGrube(punkt) then
 		return nil
 	end
@@ -317,8 +319,9 @@ maus.Button1Down:Connect(function()
 	local material = if strahl then strahl.Material else Enum.Material.Rock
 	local farbe = materialFarbe(material)
 
-	splitter(punkt, material, farbe)
-	staubwolke(punkt, farbe)
+	local oberflaeche = maus.Hit.Position -- Splitter und Staub kommen aus der Oberfläche
+	splitter(oberflaeche, material, farbe)
+	staubwolke(oberflaeche, farbe)
 	kameraWackeln()
 	kugelPulsieren()
 	steinAbbauenEvent:FireServer(punkt)

@@ -93,8 +93,8 @@ GameConfig.Abbau = {
 	Kraft = 1, -- Stärke eines Schlags: doppelte Kraft = doppelt so viel Stein pro Klick
 	Abklingzeit = 0.7, -- Sekunden Pause zwischen zwei Schlägen
 	Reichweite = 18, -- so nah (in Studs) muss man an der Stelle stehen
-	Radius = 2, -- Radius der Kuhle bei Kraft 1 (in Studs)
-	VolumenProStein = 15, -- so viel abgegrabener Stein (in Kubik-Studs) ergibt 1 Stein im Inventar
+	Radius = 2.5, -- Radius der Kuhle bei Kraft 1 (in Studs). Unter 2,5 nimmt Terrain kaum noch etwas weg!
+	VolumenProStein = 30, -- so viel abgegrabener Stein (in Kubik-Studs) ergibt 1 Stein im Inventar
 }
 
 -- Steinarten: Normaler Rohstein liegt überall, seltenere Steine findet man nur tiefer unten.
