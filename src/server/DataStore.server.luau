@@ -7,11 +7,8 @@
 --   Funde         player.Inventar.Funde.<FundId>
 --   Werkzeuge     freigeschaltete Hacken, wie lange sie noch halten, welche in der Hand ist
 --   Skilltree     Skillpunkte und gelernte Fähigkeiten (extra, damit ein Rebirth sie behalten kann)
-<<<<<<< HEAD
---   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
-=======
 --   Upgrades      Stufen aus dem Upgrades-Laden
->>>>>>> 0adf1b2587f92920c211c15e209a55d9cb6be77e
+--   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
 --   Mauer         welche Plätze belegt sind und mit welcher Steinart
 --
 -- Wann gespeichert wird:
@@ -121,11 +118,8 @@ local function spielstandSammeln(spieler)
 		-- Kraft und Tragkraft werden nicht mehr gespeichert: Sie ergeben sich aus Werkzeug und Skilltree.
 		Werkzeuge = Fortschritt.werkzeugeSpeichern(spieler),
 		Skilltree = Fortschritt.skilltreeSpeichern(spieler),
-<<<<<<< HEAD
-		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
-=======
 		Upgrades = Fortschritt.upgradesSpeichern(spieler),
->>>>>>> 0adf1b2587f92920c211c15e209a55d9cb6be77e
+		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
 		Mauer = {},
 	}
 
