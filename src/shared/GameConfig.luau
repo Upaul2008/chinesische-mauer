@@ -574,15 +574,16 @@ GameConfig.Tags = {
 -- Es gibt immer nur EIN Fahrzeug von dir auf der Karte: Rufst du ein anderes, verschwindet das alte.
 --   Preis     = Gold beim Händler
 --   Tempo     = Höchstgeschwindigkeit in Studs pro Sekunde (zum Vergleich: Laufen = 16)
---   Tragkraft = Ladefläche: so viele Steine kannst du zusätzlich tragen.
---               Es zählt nur das Fahrzeug mit der größten Ladefläche, das du besitzt.
+--   Ladeplatz = so viele Rohsteine passen auf die Ladefläche (0 = keine Ladefläche).
+--               Beladen: am geparkten Fahrzeug B drücken, deine Steine fliegen auf die Ladefläche.
+--               Abladen: mit dem Fahrzeug zur Werkstatt fahren und dort B drücken.
 --   Art       = welches Modell gebaut wird (siehe src/server/FahrzeugModelle.luau)
 --   Farbe     = Lackfarbe
 GameConfig.Fahrzeuge = {
-	{ Id = "Handkarren", Name = "Handkarren", Preis = 150, Tempo = 30, Tragkraft = 10, Art = "Karren", Farbe = Color3.fromRGB(150, 105, 60), Text = "Ein kleiner Holzkarren. Langsam, aber schneller als Laufen." },
-	{ Id = "Transporter", Name = "Kleiner Transporter", Preis = 1200, Tempo = 50, Tragkraft = 30, Art = "Transporter", Farbe = Color3.fromRGB(235, 235, 230), Text = "Ein Lieferwagen mit Platz für Steine." },
-	{ Id = "Lastwagen", Name = "Lastwagen", Preis = 6000, Tempo = 65, Tragkraft = 80, Art = "Lastwagen", Farbe = Color3.fromRGB(230, 140, 40), Text = "Ein großer Laster mit riesiger Ladefläche." },
-	{ Id = "Sportwagen", Name = "Sportwagen", Preis = 20000, Tempo = 110, Tragkraft = 0, Art = "Sportwagen", Farbe = Color3.fromRGB(200, 30, 30), Text = "Superschnell, aber ohne Ladefläche." },
+	{ Id = "Handkarren", Name = "Handkarren", Preis = 150, Tempo = 30, Ladeplatz = 15, Art = "Karren", Farbe = Color3.fromRGB(150, 105, 60), Text = "Ein kleiner Holzkarren. Langsam, aber schneller als Laufen." },
+	{ Id = "Transporter", Name = "Kleiner Transporter", Preis = 1200, Tempo = 50, Ladeplatz = 40, Art = "Transporter", Farbe = Color3.fromRGB(235, 235, 230), Text = "Ein Lieferwagen mit Platz für Steine." },
+	{ Id = "Lastwagen", Name = "Lastwagen", Preis = 6000, Tempo = 65, Ladeplatz = 120, Art = "Lastwagen", Farbe = Color3.fromRGB(230, 140, 40), Text = "Ein großer Laster mit riesiger Ladefläche." },
+	{ Id = "Sportwagen", Name = "Sportwagen", Preis = 20000, Tempo = 110, Ladeplatz = 0, Art = "Sportwagen", Farbe = Color3.fromRGB(200, 30, 30), Text = "Superschnell, aber ohne Ladefläche." },
 }
 
 -- Wie sich die Fahrzeuge fahren (für alle gleich)
@@ -596,6 +597,33 @@ GameConfig.Fahren = {
 	-- Namen der RemoteEvents für die Fahrzeuge (liegen wie die anderen in ReplicatedStorage.Remotes)
 	RemoteAktion = "FahrzeugAktion", -- Client -> Server: "Kaufen", "Rufen", "Wegschicken", "Daten"
 	RemoteDaten = "FahrzeugDaten", -- Server -> Client: was du besitzt, was gerade unterwegs ist
+	RemoteFlug = "FahrzeugSteinFlug", -- Server -> alle Clients: "Lass einen Stein von hier nach da fliegen"
+}
+
+-- Beladen und Abladen
+GameConfig.Beladen = {
+	Taste = Enum.KeyCode.B, -- Taste für "Beladen" und "Abladen" (am Fahrzeug)
+	ZeitProStein = 0.12, -- Sekunden zwischen zwei Steinen (so schnell fliegen sie auf die Ladefläche)
+	FlugDauer = 0.45, -- so lange fliegt ein Stein (Sekunden)
+	Reichweite = 14, -- so nah muss man beim Beladen am Fahrzeug stehen
+	WerkstattRadius = 80, -- Abladen geht nur so nah (in Studs) an der Werkstatt (Mitte des Hauses)
+}
+
+-- Linienbus: fährt nach Fahrplan, kostet nichts. Für den Anfang, wenn man noch kein Fahrzeug hat.
+-- Er fährt von der Grube durch die Stadt zur Mauer und wieder zurück, dann wartet er an der Grube.
+GameConfig.Bus = {
+	Takt = 180, -- alle so viele Sekunden fährt der Bus an der Grube los (180 = alle 3 Minuten)
+	Tempo = 45, -- Studs pro Sekunde
+	HalteZeit = 12, -- so lange (Sekunden) wartet er an jeder Haltestelle unterwegs
+	WendeZeit = 3, -- so lange dauert das Wenden an den Enden
+	Farbe = Color3.fromRGB(200, 40, 40),
+	Anzeige = "Linie 1  Grube - Stadt - Mauer",
+	-- Haltestellen entlang der Hauptstraße (X-Wert). Die erste und die letzte sind die Enden.
+	Haltestellen = {
+		{ Name = "Grube", X = -830 },
+		{ Name = "Stadt (Werkstatt)", X = 45 },
+		{ Name = "Mauer", X = 405 },
+	},
 }
 
 -- Fahrzeug über seine Id finden, z. B. GameConfig.fahrzeug("Lastwagen").Tempo
