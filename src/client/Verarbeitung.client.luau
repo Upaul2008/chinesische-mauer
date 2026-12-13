@@ -23,6 +23,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
 local Verarbeitung = GameConfig.Verarbeitung
 
 local spieler = Players.LocalPlayer
@@ -170,6 +171,7 @@ fenster.BackgroundTransparency = 0.1
 fenster.Visible = false
 fenster.Parent = oberflaeche
 ecken(fenster, 12)
+TouchSteuerung.fensterAnpassen(fenster) -- passt auch auf kleine Handys
 
 local innen = Instance.new("UIPadding")
 innen.PaddingTop = UDim.new(0, 12)
@@ -309,6 +311,7 @@ mini.BackgroundTransparency = 0.2
 mini.Visible = false
 mini.Parent = oberflaeche
 ecken(mini, 10)
+TouchSteuerung.hudAnpassen(mini)
 
 local miniInnen = Instance.new("UIPadding")
 miniInnen.PaddingTop = UDim.new(0, 6)

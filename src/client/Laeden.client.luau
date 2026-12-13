@@ -23,6 +23,7 @@ local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
 
 local spieler = Players.LocalPlayer
 
@@ -967,6 +968,9 @@ hudKasten.BackgroundColor3 = DUNKEL
 hudKasten.BackgroundTransparency = 0.2
 hudKasten.Parent = hud
 ecken(hudKasten, 10)
+TouchSteuerung.hudAnpassen(hudKasten)
+-- Auf dem Handy liegt unten links das Steuerkreuz: dort sitzt die Anzeige oben links
+TouchSteuerung.position(hudKasten, UDim2.new(0, 16, 1, -16), UDim2.fromOffset(12, 8), Vector2.new(0, 0))
 
 local hudName = label(hudKasten, 16, true)
 hudName.Position = UDim2.fromOffset(12, 5)
@@ -1005,7 +1009,7 @@ local function hudAktualisieren()
 	hudName.Text = werkzeug.Name .. (if stufe > 0 then " +" .. stufe else "")
 	local dynamit = spieler:GetAttribute("Dynamit") or 0
 	hudDynamit.Visible = dynamit > 0
-	hudDynamit.Text = "TNT " .. dynamit .. " (T)"
+	hudDynamit.Text = "TNT " .. dynamit .. TouchSteuerung.tasteText(GameConfig.Dynamit.Taste)
 	hudName.TextColor3 = werkzeug.Farbe:Lerp(Color3.new(1, 1, 1), 0.4)
 	if werkzeug.Haltbarkeit == 0 then
 		hudFuellung.Size = UDim2.fromScale(1, 1)
@@ -1026,6 +1030,7 @@ spieler:GetAttributeChangedSignal("Werkzeug"):Connect(hudAktualisieren)
 spieler:GetAttributeChangedSignal("WerkzeugHaltbarkeit"):Connect(hudAktualisieren)
 spieler:GetAttributeChangedSignal("WerkzeugStufe"):Connect(hudAktualisieren)
 spieler:GetAttributeChangedSignal("Dynamit"):Connect(hudAktualisieren)
+TouchSteuerung.Geaendert:Connect(hudAktualisieren)
 hudAktualisieren()
 
 ----------------------------------------------------------------------
