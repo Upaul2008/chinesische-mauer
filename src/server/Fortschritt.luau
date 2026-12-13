@@ -5,6 +5,7 @@
 --              und welche Hacke man gerade in der Hand hat.
 --   Skilltree: wie viele Skillpunkte man hat, wie viele man schon gekauft hat,
 --              und welche Fähigkeiten gelernt sind.
+--   Upgrades:  welche Stufe jedes Upgrade aus dem Upgrades-Laden hat.
 --
 -- Daraus berechnet es die Spieler-Werte, die die anderen Skripte lesen (als Attribute):
 --   Kraft, Abklingzeit, Tragkraft     -> Abbau.server.luau
@@ -16,8 +17,8 @@
 -- Benutzt von: Laeden.server.luau (kaufen, lernen), Abbau.server.luau (Hacke nutzt sich ab)
 -- und DataStore.server.luau (speichern und laden).
 --
--- Die Skilltree-Daten werden getrennt von den Werkzeugen gespeichert, damit ein späterer
--- Rebirth Gold, Werkzeuge und Mauer zurücksetzen kann, der Skilltree aber bleibt.
+-- Die Skilltree-Daten werden getrennt von Werkzeugen und Upgrades gespeichert, damit ein
+-- späterer Rebirth Gold, Werkzeuge, Upgrades und Mauer zurücksetzen kann, der Skilltree aber bleibt.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -65,6 +66,7 @@ local function neueDaten()
 			Gekauft = 0, -- so viele Punkte wurden insgesamt gekauft (macht den nächsten teurer)
 			Gelernt = {}, -- [FaehigkeitId] = true
 		},
+		Upgrades = {}, -- [UpgradeId] = Stufe
 	}
 end
 
@@ -91,6 +93,21 @@ function Fortschritt.wirkung(spieler)
 		if gelernt[faehigkeit.Id] then
 			for name, wert in faehigkeit.Wirkung or {} do
 				summe[name] = (summe[name] or 0) + wert
+			end
+		end
+	end
+	return summe
+end
+
+-- Zählt die Wirkung aller Upgrade-Stufen zusammen, z. B. { Tragkraft = 15, ZeitProStein = -0.1 }
+function Fortschritt.upgradeWirkung(spieler)
+	local summe = {}
+	local stufen = Fortschritt.holen(spieler).Upgrades
+	for _, upgrade in GameConfig.Upgrades do
+		local stufe = stufen[upgrade.Id] or 0
+		if stufe > 0 then
+			for name, wert in upgrade.ProStufe do
+				summe[name] = (summe[name] or 0) + wert * stufe
 			end
 		end
 	end
@@ -212,6 +229,7 @@ local function datenSenden(spieler)
 	datenEvent:FireClient(spieler, {
 		Werkzeuge = d.Werkzeuge,
 		Skilltree = d.Skilltree,
+		Upgrades = d.Upgrades,
 		NachkaufPreise = preise,
 	})
 end
@@ -222,15 +240,25 @@ function Fortschritt.aktualisieren(spieler)
 		return
 	end
 	local d = Fortschritt.holen(spieler)
-	local wirkung = Fortschritt.wirkung(spieler)
+	local skill = Fortschritt.wirkung(spieler)
+	local upgrade = Fortschritt.upgradeWirkung(spieler)
 	local werkzeug = GameConfig.werkzeug(d.Werkzeuge.Ausgeruestet) or GameConfig.Werkzeuge[1]
+
+	-- Skilltree und Upgrades zusammen: Prozente werden malgenommen (so kann nichts unter 0 fallen) ...
+	local function faktor(name)
+		return math.max(0.05, (1 + (skill[name] or 0)) * (1 + (upgrade[name] or 0)))
+	end
+	-- ... und feste Zahlen (Tragkraft, Laufen) addiert
+	local function plus(name)
+		return (skill[name] or 0) + (upgrade[name] or 0)
+	end
 
 	spieler:SetAttribute("Werkzeug", werkzeug.Id)
 	spieler:SetAttribute("WerkzeugHaltbarkeit", if werkzeug.Haltbarkeit > 0 then d.Werkzeuge.Haltbarkeit[werkzeug.Id] or 0 else nil)
-	spieler:SetAttribute("Kraft", werkzeug.Kraft * (1 + (wirkung.Kraft or 0)))
-	spieler:SetAttribute("Abklingzeit", math.max(0.2, werkzeug.Abklingzeit * (1 + (wirkung.Abklingzeit or 0))))
+	spieler:SetAttribute("Kraft", werkzeug.Kraft * faktor("Kraft"))
+	spieler:SetAttribute("Abklingzeit", math.max(0.2, werkzeug.Abklingzeit * faktor("Abklingzeit")))
 
-	local tragkraft = GameConfig.Abbau.Tragkraft + (wirkung.Tragkraft or 0)
+	local tragkraft = GameConfig.Abbau.Tragkraft + plus("Tragkraft")
 	-- Ladefläche des besten Fahrzeugs (setzt FahrzeugBesitz.luau)
 	tragkraft += spieler:GetAttribute("FahrzeugTragkraft") or 0
 	if RunService:IsStudio() and GameConfig.Test.UnendlichTragen then
@@ -238,12 +266,12 @@ function Fortschritt.aktualisieren(spieler)
 	end
 	spieler:SetAttribute("Tragkraft", tragkraft)
 
-	spieler:SetAttribute("ZeitProStein", math.max(0.1, GameConfig.Verarbeitung.ZeitProStein * (1 + (wirkung.ZeitProStein or 0))))
-	spieler:SetAttribute("ZeitProZiegel", math.max(0.02, GameConfig.Mauer.ZeitProZiegel * (1 + (wirkung.ZeitProZiegel or 0))))
-	spieler:SetAttribute("GoldFaktor", 1 + (wirkung.Gold or 0))
-	spieler:SetAttribute("FundFaktor", 1 + (wirkung.Funde or 0))
-	spieler:SetAttribute("Abnutzung", math.max(0.1, 1 + (wirkung.Abnutzung or 0)))
-	spieler:SetAttribute("Laufen", GameConfig.Laufen + (wirkung.Laufen or 0))
+	spieler:SetAttribute("ZeitProStein", math.max(0.1, GameConfig.Verarbeitung.ZeitProStein * faktor("ZeitProStein")))
+	spieler:SetAttribute("ZeitProZiegel", math.max(0.02, GameConfig.Mauer.ZeitProZiegel * faktor("ZeitProZiegel")))
+	spieler:SetAttribute("GoldFaktor", faktor("Gold"))
+	spieler:SetAttribute("FundFaktor", faktor("Funde"))
+	spieler:SetAttribute("Abnutzung", math.max(0.1, faktor("Abnutzung")))
+	spieler:SetAttribute("Laufen", GameConfig.Laufen + plus("Laufen"))
 	spieler:SetAttribute("Skillpunkte", d.Skilltree.Punkte)
 
 	local humanoid = spieler.Character and spieler.Character:FindFirstChildOfClass("Humanoid")
@@ -393,6 +421,31 @@ function Fortschritt.faehigkeitLernen(spieler, faehigkeitId)
 end
 
 ----------------------------------------------------------------------
+-- Upgrades: eine Stufe höher für Gold
+----------------------------------------------------------------------
+
+function Fortschritt.upgradeKaufen(spieler, upgradeId)
+	local upgrade = GameConfig.upgrade(upgradeId)
+	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
+	if not upgrade or not gold then
+		return false, nil
+	end
+	local stufen = Fortschritt.holen(spieler).Upgrades
+	local stufe = stufen[upgrade.Id] or 0
+	if stufe >= upgrade.MaxStufe then
+		return false, upgrade.Name .. " ist schon ganz ausgebaut."
+	end
+	local preis = GameConfig.upgradePreis(upgrade, stufe)
+	if gold.Value < preis then
+		return false, "Zu wenig Gold! Du brauchst " .. preis .. " Gold."
+	end
+	gold.Value -= preis
+	stufen[upgrade.Id] = stufe + 1
+	Fortschritt.aktualisieren(spieler)
+	return true, upgrade.Name .. " ist jetzt auf Stufe " .. stufe + 1 .. "!"
+end
+
+----------------------------------------------------------------------
 -- Speichern und Laden (benutzt von DataStore.server.luau)
 ----------------------------------------------------------------------
 
@@ -420,9 +473,24 @@ function Fortschritt.skilltreeSpeichern(spieler)
 	return { Punkte = baum.Punkte, Gekauft = baum.Gekauft, Gelernt = gelernt }
 end
 
--- Gespeicherte Daten übernehmen. Unbekannte Werkzeuge oder Fähigkeiten (z. B. umbenannt) werden übersprungen.
-function Fortschritt.laden(spieler, werkzeuge, skilltree)
+-- Upgrade-Stufen zum Speichern (setzt ein Rebirth später zurück)
+function Fortschritt.upgradesSpeichern(spieler)
+	return table.clone(Fortschritt.holen(spieler).Upgrades)
+end
+
+-- Gespeicherte Daten übernehmen. Unbekannte Werkzeuge, Fähigkeiten oder Upgrades
+-- (z. B. umbenannt) werden übersprungen.
+function Fortschritt.laden(spieler, werkzeuge, skilltree, upgrades)
 	local d = Fortschritt.holen(spieler)
+
+	if type(upgrades) == "table" then
+		for id, stufe in upgrades do
+			local upgrade = GameConfig.upgrade(id)
+			if upgrade and type(stufe) == "number" then
+				d.Upgrades[id] = math.clamp(math.floor(stufe), 0, upgrade.MaxStufe)
+			end
+		end
+	end
 
 	if type(werkzeuge) == "table" then
 		for _, id in if type(werkzeuge.Freigeschaltet) == "table" then werkzeuge.Freigeschaltet else {} do

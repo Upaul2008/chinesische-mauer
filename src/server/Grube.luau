@@ -64,6 +64,41 @@ local function materialAuswuerfeln(lage)
 	return lage.Material
 end
 
+-- Füllt die ganze Grube mit Stein: Lage für Lage, Würfel für Würfel.
+-- Die seltenen Steine werden jedes Mal neu ausgewürfelt, liegen also immer woanders.
+function Grube.fuellen()
+	local g = GameConfig.Grube
+	local loch = Grube.lochGroesse()
+	local anzahlX = loch.X / VOXEL
+	local anzahlY = #g.Lagen
+	local anzahlZ = loch.Z / VOXEL
+	local materialien = {}
+	for x = 1, anzahlX do
+		materialien[x] = {}
+		for y = 1, anzahlY do
+			materialien[x][y] = {}
+			local lage = g.Lagen[anzahlY - y + 1] -- y = 1 ist ganz unten, Lage 1 ganz oben
+			for z = 1, anzahlZ do
+				-- In der Ecke (1, 1) bleibt ein Schacht frei, darin steht die Leiter
+				if x == 1 and z == 1 then
+					continue
+				end
+				local material = materialAuswuerfeln(lage)
+				materialien[x][y][z] = material
+				workspace.Terrain:FillBlock(CFrame.new(Grube.voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), material)
+			end
+		end
+	end
+	Grube.original = materialien
+end
+
+-- So viel Stein (in Kubik-Studs) passt in die volle Grube
+function Grube.steinVolumen()
+	local loch = Grube.lochGroesse()
+	local spalten = (loch.X / VOXEL) * (loch.Z / VOXEL) - 1 -- ohne den Leiter-Schacht
+	return spalten * #GameConfig.Grube.Lagen * VOXEL ^ 3
+end
+
 function Grube.bauen(eltern)
 	local g = GameConfig.Grube
 	local mitte = GameConfig.Zonen.Steinbruch.Position
@@ -113,28 +148,11 @@ function Grube.bauen(eltern)
 		end
 	end
 
-	-- Die Grube mit Stein füllen: Lage für Lage, Würfel für Würfel
+	-- Die Grube mit Stein füllen
+	Grube.fuellen()
 	local anzahlX = loch.X / VOXEL
 	local anzahlY = #g.Lagen
 	local anzahlZ = loch.Z / VOXEL
-	local materialien = {}
-	for x = 1, anzahlX do
-		materialien[x] = {}
-		for y = 1, anzahlY do
-			materialien[x][y] = {}
-			local lage = g.Lagen[anzahlY - y + 1] -- y = 1 ist ganz unten, Lage 1 ganz oben
-			for z = 1, anzahlZ do
-				-- In der Ecke (1, 1) bleibt ein Schacht frei, darin steht die Leiter
-				if x == 1 and z == 1 then
-					continue
-				end
-				local material = materialAuswuerfeln(lage)
-				materialien[x][y][z] = material
-				workspace.Terrain:FillBlock(CFrame.new(Grube.voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), material)
-			end
-		end
-	end
-	Grube.original = materialien
 
 	-- Leiter im freien Schacht in der Ecke: Damit kommt man aus der tiefen Grube wieder raus.
 	-- (Ein TrussPart ist in Roblox automatisch kletterbar.)

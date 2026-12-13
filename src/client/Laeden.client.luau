@@ -5,8 +5,10 @@
 --      Dort schaltest du Hacken frei, kaufst neue, wenn eine kaputt ist, und nimmst eine in die Hand.
 --   2. Vor dem Laden "Fähigkeiten" geht der Skilltree auf. Oben kaufst du Skillpunkte mit Gold,
 --      darunter klickst du eine Fähigkeit an und lernst sie mit "Lernen".
---   3. Unten links steht immer, welche Hacke du in der Hand hast und wie lange sie noch hält.
---   4. Nur in Studio: Taste H gibt 1000 Gold zum Testen.
+--   3. Im Laden "Upgrades" baust du Rucksack, Griff, Schuhe, Werkbank und Kelle Stufe für Stufe aus.
+--   4. Im Antiquitätenladen verkaufst du deine Funde aus der Grube.
+--   5. Unten links steht immer, welche Hacke du in der Hand hast und wie lange sie noch hält.
+--   6. Nur in Studio: Taste H gibt 1000 Gold zum Testen.
 --
 -- Was wirklich passiert (Gold abziehen usw.), entscheidet der Server
 -- (siehe src/server/Laeden.server.luau und src/server/Fortschritt.luau).
@@ -514,9 +516,10 @@ local function prozent(wert)
 	return math.floor(math.abs(wert) * 100 + 0.5) .. " %"
 end
 
-local function wirkungText(faehigkeit)
+-- w = Wirkung einer Fähigkeit (oder einer Upgrade-Stufe), extra = zusätzlicher Satz
+local function wirkungText(w, extra)
 	local teile = {}
-	local w = faehigkeit.Wirkung or {}
+	w = w or {}
 	if w.Kraft then
 		table.insert(teile, "+" .. prozent(w.Kraft) .. " Kraft: größere Kuhlen, mehr Steine pro Schlag")
 	end
@@ -547,8 +550,8 @@ local function wirkungText(faehigkeit)
 	if w.Nachkauf then
 		table.insert(teile, "Neue Hacken (Nachkauf) kosten " .. prozent(w.Nachkauf) .. " weniger")
 	end
-	if faehigkeit.Text then
-		table.insert(teile, faehigkeit.Text)
+	if extra then
+		table.insert(teile, extra)
 	end
 	return table.concat(teile, ". ") .. "."
 end
@@ -580,7 +583,7 @@ function detailsAktualisieren()
 	end
 	local zustand = zustandVon(faehigkeit)
 	detailName.Text = faehigkeit.Name .. "  (" .. faehigkeit.Kosten .. " SP)"
-	local text = wirkungText(faehigkeit)
+	local text = wirkungText(faehigkeit.Wirkung, faehigkeit.Text)
 	if zustand == "gesperrt" then
 		local fehlt = {}
 		for _, vorher in faehigkeit.Braucht or {} do
@@ -656,6 +659,188 @@ local function skillFensterAktualisieren()
 end
 
 ----------------------------------------------------------------------
+-- Upgrades-Fenster
+----------------------------------------------------------------------
+
+-- Eine Liste mit Zeilen (für Upgrades und Antiquitäten): Erklärung oben, darunter scrollbar
+local function listenFenster(name, titel, erklaerung, hoehe)
+	local fenster = neuesFenster(name, 540, hoehe, titel)
+	local info = label(fenster, 15, false)
+	info.Position = UDim2.fromOffset(16, 44)
+	info.Size = UDim2.new(1, -32, 0, 36)
+	info.TextColor3 = GRAU
+	info.TextWrapped = true
+	info.TextYAlignment = Enum.TextYAlignment.Top
+	info.Text = erklaerung
+
+	local liste = Instance.new("ScrollingFrame")
+	liste.Position = UDim2.fromOffset(12, 86)
+	liste.Size = UDim2.new(1, -24, 1, -98)
+	liste.BackgroundTransparency = 1
+	liste.BorderSizePixel = 0
+	liste.ScrollBarThickness = 6
+	liste.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	liste.CanvasSize = UDim2.new()
+	liste.Parent = fenster
+
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 6)
+	layout.Parent = liste
+	return fenster, liste
+end
+
+-- Eine Zeile: Name, zwei Textzeilen und ein Knopf rechts
+local function listenZeile(liste, nummer, farbe)
+	local zeile = Instance.new("Frame")
+	zeile.Size = UDim2.new(1, -8, 0, 70)
+	zeile.BackgroundColor3 = MITTEL
+	zeile.LayoutOrder = nummer
+	zeile.Parent = liste
+	ecken(zeile, 8)
+
+	local streifen = Instance.new("Frame")
+	streifen.Position = UDim2.fromOffset(0, 0)
+	streifen.Size = UDim2.new(0, 6, 1, 0)
+	streifen.BackgroundColor3 = farbe
+	streifen.Parent = zeile
+	ecken(streifen, 3)
+
+	local name = label(zeile, 18, true)
+	name.Position = UDim2.fromOffset(16, 6)
+	name.Size = UDim2.new(1, -190, 0, 22)
+
+	local zeile2 = label(zeile, 13, false)
+	zeile2.Position = UDim2.fromOffset(16, 29)
+	zeile2.Size = UDim2.new(1, -190, 0, 18)
+	zeile2.TextColor3 = GRAU
+	zeile2.TextWrapped = true
+
+	local zeile3 = label(zeile, 13, false)
+	zeile3.Position = UDim2.fromOffset(16, 47)
+	zeile3.Size = UDim2.new(1, -190, 0, 18)
+
+	local k = knopf(zeile, 14)
+	k.AnchorPoint = Vector2.new(1, 0.5)
+	k.Position = UDim2.new(1, -10, 0.5, 0)
+	k.Size = UDim2.fromOffset(160, 40)
+	k.TextWrapped = true
+
+	return { Name = name, Zeile2 = zeile2, Zeile3 = zeile3, Knopf = k }
+end
+
+local upgradeFenster, upgradeListe = listenFenster(
+	"UpgradesFenster",
+	"Upgrades",
+	"Bau deine Ausrüstung Stufe für Stufe mit Gold aus. Jede Stufe wird etwas teurer.",
+	470
+)
+
+local upgradeZeilen = {}
+for nummer, upgrade in GameConfig.Upgrades do
+	local z = listenZeile(upgradeListe, nummer, Color3.fromRGB(90, 160, 90))
+	z.Name.Text = upgrade.Name
+	z.Zeile2.Text = "Pro Stufe: " .. wirkungText(upgrade.ProStufe)
+	z.Knopf.Activated:Connect(function()
+		if z.Knopf.Active then
+			ladenAktionEvent:FireServer("UpgradeKaufen", upgrade.Id)
+		end
+	end)
+	upgradeZeilen[upgrade.Id] = z
+end
+
+local function upgradeFensterAktualisieren()
+	if not daten then
+		return
+	end
+	local gold = goldWert()
+	for _, upgrade in GameConfig.Upgrades do
+		local z = upgradeZeilen[upgrade.Id]
+		local stufe = (daten.Upgrades and daten.Upgrades[upgrade.Id]) or 0
+		-- Stufe als Kästchen: ■■■□□□
+		z.Zeile3.Text = "Stufe " .. stufe .. " / " .. upgrade.MaxStufe .. "   " .. string.rep("■", stufe) .. string.rep("□", upgrade.MaxStufe - stufe)
+		z.Zeile3.TextColor3 = Color3.fromRGB(150, 210, 150)
+		if stufe >= upgrade.MaxStufe then
+			z.Knopf.Text = "Ganz ausgebaut"
+			knopfAktiv(z.Knopf, false, GRUEN)
+		else
+			local preis = GameConfig.upgradePreis(upgrade, stufe)
+			z.Knopf.Text = "Ausbauen: " .. preis .. " Gold"
+			knopfAktiv(z.Knopf, gold >= preis, GRUEN)
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Antiquitäten-Fenster
+----------------------------------------------------------------------
+
+local antikFenster, antikListe = listenFenster(
+	"AntiquitaetenFenster",
+	"Antiquitäten",
+	"Hier kaufen wir alles, was du beim Graben in der Grube findest. Je tiefer du gräbst, desto öfter findest du etwas.",
+	440
+)
+
+local antikZeilen = {}
+for nummer, fund in GameConfig.Funde do
+	local z = listenZeile(antikListe, nummer, Color3.fromRGB(255, 215, 110))
+	z.Name.Text = fund.Name
+	z.Zeile2.Text = "Wir zahlen " .. fund.Wert .. " Gold pro Stück"
+	z.Knopf.Activated:Connect(function()
+		if z.Knopf.Active then
+			ladenAktionEvent:FireServer("Verkaufen", fund.Id)
+		end
+	end)
+	antikZeilen[fund.Id] = z
+end
+
+-- Ganz unten: alles auf einmal verkaufen
+local allesVerkaufen = knopf(antikListe, 18)
+allesVerkaufen.Size = UDim2.new(1, -8, 0, 46)
+allesVerkaufen.LayoutOrder = 1000
+allesVerkaufen.Activated:Connect(function()
+	if allesVerkaufen.Active then
+		ladenAktionEvent:FireServer("Verkaufen")
+	end
+end)
+
+local function antikFensterAktualisieren()
+	local funde = spieler:FindFirstChild("Inventar") and spieler.Inventar:FindFirstChild("Funde")
+	local gesamt = 0
+	for _, fund in GameConfig.Funde do
+		local z = antikZeilen[fund.Id]
+		local wert = funde and funde:FindFirstChild(fund.Id)
+		local anzahl = if wert then wert.Value else 0
+		gesamt += anzahl * fund.Wert
+		z.Zeile3.Text = "Du hast: " .. anzahl
+		z.Zeile3.TextColor3 = if anzahl > 0 then Color3.fromRGB(255, 215, 110) else GRAU
+		z.Knopf.Text = if anzahl > 0 then "Verkaufen: +" .. anzahl * fund.Wert .. " Gold" else "Keine dabei"
+		knopfAktiv(z.Knopf, anzahl > 0, Color3.fromRGB(200, 150, 40))
+	end
+	allesVerkaufen.Text = if gesamt > 0 then "Alles verkaufen: +" .. gesamt .. " Gold" else "Nichts zum Verkaufen"
+	knopfAktiv(allesVerkaufen, gesamt > 0, Color3.fromRGB(200, 150, 40))
+end
+
+-- Funde ändern sich (neuer Fund, verkauft): Fenster aktuell halten
+task.spawn(function()
+	local funde = spieler:WaitForChild("Inventar"):WaitForChild("Funde")
+	local function beobachten(wert)
+		if wert:IsA("IntValue") then
+			wert.Changed:Connect(antikFensterAktualisieren)
+		end
+	end
+	funde.ChildAdded:Connect(function(wert)
+		beobachten(wert)
+		antikFensterAktualisieren()
+	end)
+	for _, wert in funde:GetChildren() do
+		beobachten(wert)
+	end
+	antikFensterAktualisieren()
+end)
+
+----------------------------------------------------------------------
 -- Hacken-Anzeige unten links
 ----------------------------------------------------------------------
 
@@ -725,6 +910,8 @@ hudAktualisieren()
 local function allesAktualisieren()
 	werkzeugFensterAktualisieren()
 	skillFensterAktualisieren()
+	upgradeFensterAktualisieren()
+	antikFensterAktualisieren()
 end
 
 datenEvent.OnClientEvent:Connect(function(neu)
@@ -759,13 +946,15 @@ end
 ladenOeffnenEvent.OnClientEvent:Connect(function(ladenId)
 	werkzeugFenster.Visible = ladenId == "Werkzeuge"
 	skillFenster.Visible = ladenId == "Faehigkeiten"
+	upgradeFenster.Visible = ladenId == "Upgrades"
+	antikFenster.Visible = ladenId == "Antiquitaeten"
 	offenerLaden = ladenTuer(ladenId)
 	UserInputService.MouseIconEnabled = true
 	allesAktualisieren()
 end)
 
 RunService.RenderStepped:Connect(function()
-	local offen = werkzeugFenster.Visible or skillFenster.Visible
+	local offen = werkzeugFenster.Visible or skillFenster.Visible or upgradeFenster.Visible or antikFenster.Visible
 	if not offen then
 		return
 	end
@@ -776,6 +965,8 @@ RunService.RenderStepped:Connect(function()
 	if offenerLaden and wurzel and (offenerLaden.Position - wurzel.Position).Magnitude > 20 then
 		werkzeugFenster.Visible = false
 		skillFenster.Visible = false
+		upgradeFenster.Visible = false
+		antikFenster.Visible = false
 	end
 end)
 

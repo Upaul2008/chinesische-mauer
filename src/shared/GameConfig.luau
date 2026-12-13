@@ -61,6 +61,7 @@ GameConfig.Laeden = {
 	{ Id = "Werkzeuge", Name = "Werkzeugladen", X = -26.5, Seite = -1, Farbe = Color3.fromRGB(190, 90, 60) },
 	{ Id = "Upgrades", Name = "Upgrades", X = 26.5, Seite = 1, Farbe = Color3.fromRGB(90, 160, 90) },
 	{ Id = "Faehigkeiten", Name = "Fähigkeiten", X = 63.5, Seite = 1, Farbe = Color3.fromRGB(150, 90, 170) },
+	{ Id = "Antiquitaeten", Name = "Antiquitäten", X = -63.5, Seite = -1, Farbe = Color3.fromRGB(150, 120, 70) },
 }
 
 -- Mauer: die erhöhte Plattform, auf der gebaut wird.
@@ -149,6 +150,10 @@ GameConfig.Grube = {
 	Nachwachsen = false, -- true = abgegrabene Stellen füllen sich nach einer Weile wieder
 	NachwachsZeit = 45, -- Sekunden, bis eine abgegrabene Stelle wieder voll ist (nur wenn Nachwachsen = true)
 	FundVerschwindetNach = 120, -- Sekunden, bis ein liegengelassener Fund wieder weg ist
+	-- Neu füllen: Ist so viel der Grube weggegraben (0.6 = 60 %), wird sie komplett neu gefüllt.
+	-- Die seltenen Steine liegen danach woanders. Wer in der Grube steht, wird vorher rausgestellt.
+	NeuFuellenAb = 0.6, -- 1 = nie neu füllen
+	NeuFuellenWarnung = 10, -- so viele Sekunden vorher kommt eine Warnung
 
 	-- Die Lagen von oben nach unten, jede 4 Studs dick. Mehr Einträge = tiefere Grube.
 	-- Material = Gestein für normalen Rohstein in dieser Lage (wird nach unten dunkler).
@@ -288,6 +293,34 @@ GameConfig.Skilltree = {
 	},
 }
 
+-- Upgrades im Laden "Upgrades": mit Gold Stufe für Stufe ausbauen.
+-- Anders als der Skilltree werden Upgrades bei einem späteren Rebirth zurückgesetzt.
+--   MaxStufe   = höchste Stufe
+--   Preis      = Preis für Stufe 1, jede weitere kostet PreisFaktor-mal so viel
+--   ProStufe   = Wirkung pro Stufe (gleiche Namen wie bei den Fähigkeiten im Skilltree)
+-- Upgrades und Fähigkeiten wirken zusammen: Prozente werden malgenommen, Zahlen addiert.
+GameConfig.Upgrades = {
+	{ Id = "Rucksack", Name = "Größerer Rucksack", MaxStufe = 10, Preis = 25, PreisFaktor = 1.6, ProStufe = { Tragkraft = 5 } },
+	{ Id = "Griff", Name = "Fester Griff", MaxStufe = 10, Preis = 60, PreisFaktor = 1.7, ProStufe = { Kraft = 0.08 } },
+	{ Id = "Schuhe", Name = "Bessere Schuhe", MaxStufe = 8, Preis = 30, PreisFaktor = 1.6, ProStufe = { Laufen = 1 } },
+	{ Id = "Werkbank", Name = "Werkbank ausbauen", MaxStufe = 10, Preis = 40, PreisFaktor = 1.6, ProStufe = { ZeitProStein = -0.05 } },
+	{ Id = "Kelle", Name = "Bessere Kelle", MaxStufe = 5, Preis = 50, PreisFaktor = 1.8, ProStufe = { ZeitProZiegel = -0.1 } },
+}
+
+function GameConfig.upgrade(id)
+	for _, upgrade in GameConfig.Upgrades do
+		if upgrade.Id == id then
+			return upgrade
+		end
+	end
+	return nil
+end
+
+-- Was kostet die nächste Stufe, wenn das Upgrade schon auf "stufe" ist?
+function GameConfig.upgradePreis(upgrade, stufe)
+	return math.floor(upgrade.Preis * upgrade.PreisFaktor ^ stufe + 0.5)
+end
+
 -- Fähigkeit über ihre Id finden
 function GameConfig.faehigkeit(id)
 	for _, faehigkeit in GameConfig.Skilltree.Faehigkeiten do
@@ -331,7 +364,7 @@ GameConfig.Remotes = {
 	ZiegelGesetzt = "ZiegelGesetzt", -- Server -> Client: "Ziegel liegt hier, du hast so viel Gold bekommen"
 	LadenOeffnen = "LadenOeffnen", -- Server -> Client: "Zeig das Fenster dieses Ladens" (Werkzeuge, Faehigkeiten)
 	FortschrittDaten = "FortschrittDaten", -- Server -> Client: deine Werkzeuge und dein Skilltree
-	LadenAktion = "LadenAktion", -- Client -> Server: "Ich will das kaufen / ausrüsten / lernen"
+	LadenAktion = "LadenAktion", -- Client -> Server: "Ich will das kaufen / ausrüsten / lernen / verkaufen"
 	TestGold = "TestGold", -- Client -> Server: nur in Studio, 1000 Gold zum Testen
 }
 
