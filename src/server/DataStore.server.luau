@@ -9,6 +9,7 @@
 --   Skilltree     Skillpunkte und gelernte Fähigkeiten (extra, damit ein Rebirth sie behalten kann)
 --   Upgrades      Stufen aus dem Upgrades-Laden
 --   Rebirths      wie oft der Spieler schon neu angefangen hat
+--   Prestige      Prestige-Stufe, Kaisersiegel, Siegel-Boni, alle Rebirths zusammen
 --   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
 --   Steinbrueche  welche Steinbrüche freigeschaltet sind
 --   Mauer         wie viele Abschnitte fertig sind, ihre Steinart und die Ziegel im aktuellen
@@ -125,6 +126,7 @@ local function spielstandSammeln(spieler)
 		Upgrades = Fortschritt.upgradesSpeichern(spieler),
 		Rebirths = Fortschritt.rebirthsSpeichern(spieler),
 		Steinbrueche = Fortschritt.steinbruecheSpeichern(spieler), -- freigeschaltete Steinbrüche
+		Prestige = Fortschritt.prestigeSpeichern(spieler), -- Prestige-Stufe, Kaisersiegel, Siegel-Boni
 		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
 		Mauer = MauerSlots.speichern(),
 	}
@@ -259,6 +261,7 @@ local function laden(spieler)
 	Fortschritt.laden(spieler, stand.Werkzeuge, stand.Skilltree, stand.Upgrades)
 	Fortschritt.rebirthsLaden(spieler, stand.Rebirths)
 	Fortschritt.steinbruecheLaden(spieler, stand.Steinbrueche) -- alte Spielstände haben noch keine
+	Fortschritt.prestigeLaden(spieler, stand.Prestige)
 
 	-- Fahrzeuge (alte Spielstände ohne diesen Eintrag haben noch keine)
 	FahrzeugBesitz.laden(spieler, stand.Fahrzeuge)
