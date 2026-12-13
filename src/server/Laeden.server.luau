@@ -1,4 +1,4 @@
--- Läden: Werkzeugladen und Fähigkeiten-Laden (Skilltree) in der Stadt.
+-- Läden: Werkzeugladen, Fähigkeiten (Skilltree), Upgrades und Antiquitäten in der Stadt.
 --
 -- Ablauf:
 --   1. Vor der Tür jedes Ladens erscheint "Einkaufen" (ein ProximityPrompt, Taste E).
@@ -8,11 +8,13 @@
 --        "Ausruesten", Id       -> andere Hacke in die Hand nehmen
 --        "PunktKaufen"          -> Skillpunkt für Gold kaufen
 --        "Lernen", Id           -> Fähigkeit im Skilltree lernen
+--        "UpgradeKaufen", Id    -> Upgrade eine Stufe höher
+--        "Verkaufen", Id        -> Funde dieser Sorte verkaufen (ohne Id: alle Funde)
 --        "Daten"                -> "Schick mir bitte meine Daten" (beim Start des Clients)
 --   4. Der Server prüft alles (genug Gold? nah genug am Laden?) und erledigt es
 --      über src/server/Fortschritt.luau.
 --
--- Die Läden Fahrzeuge und Upgrades bekommen ihre Fenster in einem späteren Schritt.
+-- Der Fahrzeughändler bekommt sein Fenster in einem eigenen Skript.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -28,6 +30,8 @@ local REICHWEITE = 14 -- so nah (in Studs) muss man an der Ladentür stehen
 local OFFENE_LAEDEN = {
 	Werkzeuge = "Werkzeugladen",
 	Faehigkeiten = "Fähigkeiten",
+	Upgrades = "Upgrades",
+	Antiquitaeten = "Antiquitäten",
 }
 
 ----------------------------------------------------------------------
@@ -110,6 +114,34 @@ local function amLaden(spieler, ladenId)
 end
 
 ----------------------------------------------------------------------
+-- Antiquitätenladen: Funde aus der Grube gegen Gold verkaufen
+----------------------------------------------------------------------
+
+-- Verkauft alle Funde einer Sorte (fundId) oder, ohne fundId, alle Funde
+local function fundeVerkaufen(spieler, fundId)
+	local inventar = spieler:FindFirstChild("Inventar")
+	local funde = inventar and inventar:FindFirstChild("Funde")
+	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
+	if not funde or not gold then
+		return false, nil
+	end
+	local stueck, erloes = 0, 0
+	for _, fund in GameConfig.Funde do
+		local anzahl = funde:FindFirstChild(fund.Id)
+		if anzahl and anzahl.Value > 0 and (fundId == nil or fundId == fund.Id) then
+			stueck += anzahl.Value
+			erloes += anzahl.Value * fund.Wert
+			anzahl.Value = 0
+		end
+	end
+	if stueck == 0 then
+		return false, "Du hast nichts zum Verkaufen. Funde gibt's beim Graben in der Grube."
+	end
+	gold.Value += erloes
+	return true, stueck .. (if stueck == 1 then " Fund" else " Funde") .. " verkauft: +" .. erloes .. " Gold!"
+end
+
+----------------------------------------------------------------------
 -- Knöpfe in den Fenstern
 ----------------------------------------------------------------------
 
@@ -150,6 +182,18 @@ ladenAktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 		else
 			ok, text = Fortschritt.faehigkeitLernen(spieler, id)
 		end
+	elseif aktion == "UpgradeKaufen" then
+		if not amLaden(spieler, "Upgrades") then
+			meldung(spieler, "Geh näher an den Upgrades-Laden.")
+			return
+		end
+		ok, text = Fortschritt.upgradeKaufen(spieler, id)
+	elseif aktion == "Verkaufen" then
+		if not amLaden(spieler, "Antiquitaeten") then
+			meldung(spieler, "Geh näher an den Antiquitätenladen.")
+			return
+		end
+		ok, text = fundeVerkaufen(spieler, id)
 	else
 		return
 	end

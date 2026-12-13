@@ -7,6 +7,7 @@
 --   Funde         player.Inventar.Funde.<FundId>
 --   Werkzeuge     freigeschaltete Hacken, wie lange sie noch halten, welche in der Hand ist
 --   Skilltree     Skillpunkte und gelernte Fähigkeiten (extra, damit ein Rebirth sie behalten kann)
+--   Upgrades      Stufen aus dem Upgrades-Laden
 --   Mauer         welche Plätze belegt sind und mit welcher Steinart
 --
 -- Wann gespeichert wird:
@@ -115,6 +116,7 @@ local function spielstandSammeln(spieler)
 		-- Kraft und Tragkraft werden nicht mehr gespeichert: Sie ergeben sich aus Werkzeug und Skilltree.
 		Werkzeuge = Fortschritt.werkzeugeSpeichern(spieler),
 		Skilltree = Fortschritt.skilltreeSpeichern(spieler),
+		Upgrades = Fortschritt.upgradesSpeichern(spieler),
 		Mauer = {},
 	}
 
@@ -271,9 +273,9 @@ local function laden(spieler)
 	zahlenEintragen(inventar:FindFirstChild("Ziegel"), stand.Ziegel)
 	zahlenEintragen(inventar:FindFirstChild("Funde"), stand.Funde)
 
-	-- Werkzeuge und Skilltree (rechnet danach Kraft, Tragkraft usw. neu aus).
+	-- Werkzeuge, Skilltree und Upgrades (rechnet danach Kraft, Tragkraft usw. neu aus).
 	-- Alte Spielstände ohne diese Einträge fangen mit Holzhacke und leerem Skilltree an.
-	Fortschritt.laden(spieler, stand.Werkzeuge, stand.Skilltree)
+	Fortschritt.laden(spieler, stand.Werkzeuge, stand.Skilltree, stand.Upgrades)
 
 	-- Mauer
 	mauerAufbauen(stand.Mauer)
