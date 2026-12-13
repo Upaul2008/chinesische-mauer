@@ -46,7 +46,7 @@ end
 
 -- Der Originalzustand der Grube (welches Material wo liegt).
 -- Damit lässt Abbau.server.luau abgegrabene Stellen wieder nachwachsen.
-Grube.original = nil -- { Materialien = {...}, Fuellung = {...} }, Indizes [x][y][z]
+Grube.original = nil -- Material jedes Würfels, Indizes [x][y][z] (y = 1 ist ganz unten)
 
 -- Würfelt aus, welches Material ein Stück der Lage bekommt.
 local function materialAuswuerfeln(lage)
@@ -117,20 +117,34 @@ function Grube.bauen(eltern)
 	local anzahlX = loch.X / VOXEL
 	local anzahlY = #g.Lagen
 	local anzahlZ = loch.Z / VOXEL
-	local materialien, fuellung = {}, {}
+	local materialien = {}
 	for x = 1, anzahlX do
-		materialien[x], fuellung[x] = {}, {}
+		materialien[x] = {}
 		for y = 1, anzahlY do
-			materialien[x][y], fuellung[x][y] = {}, {}
+			materialien[x][y] = {}
 			local lage = g.Lagen[anzahlY - y + 1] -- y = 1 ist ganz unten, Lage 1 ganz oben
 			for z = 1, anzahlZ do
-				materialien[x][y][z] = materialAuswuerfeln(lage)
-				fuellung[x][y][z] = 1 -- ganz voll
+				local material = materialAuswuerfeln(lage)
+				materialien[x][y][z] = material
+				workspace.Terrain:FillBlock(CFrame.new(Grube.voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), material)
 			end
 		end
 	end
-	workspace.Terrain:WriteVoxels(Grube.bereich(), VOXEL, materialien, fuellung)
-	Grube.original = { Materialien = materialien, Fuellung = fuellung }
+	Grube.original = materialien
+
+	-- Kontrolle im Ausgabe-Fenster: Ist die Grube wirklich gefüllt?
+	local _, fuellung = workspace.Terrain:ReadVoxels(Grube.bereich(), VOXEL)
+	local volle = 0
+	for x = 1, #fuellung do
+		for y = 1, #fuellung[x] do
+			for z = 1, #fuellung[x][y] do
+				if fuellung[x][y][z] > 0 then
+					volle += 1
+				end
+			end
+		end
+	end
+	print("[Server] Grube gefüllt: " .. volle .. " von " .. anzahlX * anzahlY * anzahlZ .. " Stein-Würfeln")
 
 	-- Schild über der Grube
 	BauHelfer.neuesSchild("Grube", mitte + Vector3.new(0, 12, 0), ordner)
@@ -142,6 +156,13 @@ function Grube.lageBei(y)
 	return math.clamp(lage, 1, #GameConfig.Grube.Lagen)
 end
 
+-- Mittelpunkt des Terrain-Würfels Nummer (x, y, z) in der Grube (x, y, z fangen bei 1 an)
+function Grube.voxelMitte(x, y, z)
+	local grube = Grube.bereich()
+	local min = grube.CFrame.Position - grube.Size / 2
+	return min + Vector3.new(x - 0.5, y - 0.5, z - 0.5) * VOXEL
+end
+
 -- Einen Teil der Grube wieder in den Originalzustand bringen (nachwachsen lassen).
 -- bereich muss am 4er-Raster ausgerichtet sein und in der Grube liegen.
 function Grube.wiederherstellen(bereich)
@@ -151,7 +172,7 @@ function Grube.wiederherstellen(bereich)
 	local grube = Grube.bereich()
 	local grubeMin = grube.CFrame.Position - grube.Size / 2
 	local min = bereich.CFrame.Position - bereich.Size / 2
-	-- Wo fängt der Bereich im Original an? (Index-Verschiebung)
+	-- Wo fängt der Bereich in der Grube an? (Index-Verschiebung)
 	local ox = math.round((min.X - grubeMin.X) / VOXEL)
 	local oy = math.round((min.Y - grubeMin.Y) / VOXEL)
 	local oz = math.round((min.Z - grubeMin.Z) / VOXEL)
@@ -159,18 +180,16 @@ function Grube.wiederherstellen(bereich)
 	local ny = math.round(bereich.Size.Y / VOXEL)
 	local nz = math.round(bereich.Size.Z / VOXEL)
 
-	local materialien, fuellung = {}, {}
-	for x = 1, nx do
-		materialien[x], fuellung[x] = {}, {}
-		for y = 1, ny do
-			materialien[x][y], fuellung[x][y] = {}, {}
-			for z = 1, nz do
-				materialien[x][y][z] = Grube.original.Materialien[ox + x][oy + y][oz + z]
-				fuellung[x][y][z] = Grube.original.Fuellung[ox + x][oy + y][oz + z]
+	for x = ox + 1, ox + nx do
+		for y = oy + 1, oy + ny do
+			for z = oz + 1, oz + nz do
+				local material = Grube.original[x] and Grube.original[x][y] and Grube.original[x][y][z]
+				if material then
+					workspace.Terrain:FillBlock(CFrame.new(Grube.voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), material)
+				end
 			end
 		end
 	end
-	workspace.Terrain:WriteVoxels(bereich, VOXEL, materialien, fuellung)
 end
 
 -- Rechteck um eine Kugel, am 4er-Raster ausgerichtet und auf die Grube begrenzt.
