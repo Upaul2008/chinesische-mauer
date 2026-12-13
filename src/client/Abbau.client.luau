@@ -189,6 +189,7 @@ vorschau.Material = Enum.Material.ForceField
 vorschau.Color = Color3.fromRGB(255, 220, 120)
 vorschau.Transparency = 1
 vorschau.Parent = workspace
+local kugelPulsiert = false -- true für einen kurzen Moment nach jedem Schlag
 maus.TargetFilter = vorschau -- die Maus soll durch die Kugel hindurch auf den Stein zeigen
 
 -- Zeigt die Maus gerade auf Stein in der Grube, nah genug am Spieler?
@@ -211,7 +212,7 @@ end
 game:GetService("RunService").RenderStepped:Connect(function()
 	local punkt = zielInReichweite()
 	if punkt then
-		local d = aktuellerRadius() * 2
+		local d = aktuellerRadius() * 2 * (if kugelPulsiert then 1.3 else 1)
 		vorschau.Size = Vector3.new(d, d, d)
 		vorschau.Position = punkt
 		vorschau.Transparency = 0.5
@@ -220,21 +221,83 @@ game:GetService("RunService").RenderStepped:Connect(function()
 	end
 end)
 
--- Ein paar kleine Steinsplitter fliegen an der Klickstelle weg
-local function splitter(punkt, material)
-	local farbe = terrain:GetMaterialColor(material)
-	for _ = 1, 5 do
+-- Wucht beim Zuschlagen: Splitter, Staubwolke, Kamera-Wackeln und eine pulsierende Kugel
+
+local function materialFarbe(material)
+	-- GetMaterialColor klappt nur bei Terrain-Materialien, sonst nehmen wir Grau
+	local ok, farbe = pcall(function()
+		return terrain:GetMaterialColor(material)
+	end)
+	return if ok then farbe else Color3.fromRGB(140, 135, 130)
+end
+
+-- Steinsplitter fliegen in alle Richtungen und hüpfen über den Boden
+local function splitter(punkt, material, farbe)
+	for _ = 1, 10 do
 		local stueck = Instance.new("Part")
-		stueck.Size = Vector3.new(0.5, 0.5, 0.5)
+		local groesse = math.random(3, 8) / 10
+		stueck.Size = Vector3.new(groesse, groesse, groesse)
 		stueck.Color = farbe
-		stueck.Material = material
-		stueck.CanCollide = false
+		stueck.Material = if material == Enum.Material.Air then Enum.Material.Rock else material
 		stueck.CanQuery = false
-		stueck.CFrame = CFrame.new(punkt) * CFrame.Angles(math.random(), math.random(), math.random())
-		stueck.AssemblyLinearVelocity = Vector3.new(math.random(-8, 8), math.random(12, 20), math.random(-8, 8))
+		stueck.CanTouch = false
+		stueck.CFrame = CFrame.new(punkt + Vector3.new(0, 0.5, 0)) * CFrame.Angles(math.random(), math.random(), math.random())
+		stueck.AssemblyLinearVelocity = Vector3.new(math.random(-14, 14), math.random(15, 28), math.random(-14, 14))
+		stueck.AssemblyAngularVelocity = Vector3.new(math.random(-10, 10), math.random(-10, 10), math.random(-10, 10))
 		stueck.Parent = workspace
-		Debris:AddItem(stueck, 1) -- nach 1 Sekunde wieder weg
+		Debris:AddItem(stueck, 1.5) -- nach 1,5 Sekunden wieder weg
 	end
+end
+
+-- Eine kurze Staubwolke an der Klickstelle
+local function staubwolke(punkt, farbe)
+	local halter = Instance.new("Part")
+	halter.Anchored = true
+	halter.CanCollide = false
+	halter.CanQuery = false
+	halter.Transparency = 1
+	halter.Size = Vector3.new(1, 1, 1)
+	halter.Position = punkt
+	halter.Parent = workspace
+
+	local staub = Instance.new("ParticleEmitter")
+	staub.Color = ColorSequence.new(farbe:Lerp(Color3.new(1, 1, 1), 0.3))
+	staub.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 4) })
+	staub.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+	staub.Lifetime = NumberRange.new(0.6, 1.1)
+	staub.Speed = NumberRange.new(6, 12)
+	staub.SpreadAngle = Vector2.new(180, 180)
+	staub.Drag = 4
+	staub.Rate = 0 -- nur einmal auf Knopfdruck, nicht dauernd
+	staub.Parent = halter
+	staub:Emit(18)
+
+	Debris:AddItem(halter, 2)
+end
+
+-- Kamera wackelt kurz, wie bei einem kräftigen Schlag
+local function kameraWackeln()
+	local menschlein = spieler.Character and spieler.Character:FindFirstChildOfClass("Humanoid")
+	if not menschlein then
+		return
+	end
+	task.spawn(function()
+		for staerke = 0.5, 0.1, -0.1 do
+			menschlein.CameraOffset = Vector3.new(math.random(-10, 10) / 10, math.random(-10, 10) / 10, 0) * staerke
+			task.wait(0.03)
+		end
+		menschlein.CameraOffset = Vector3.zero
+	end)
+end
+
+-- Die Vorschau-Kugel blitzt beim Schlag kurz größer und heller auf
+local function kugelPulsieren()
+	kugelPulsiert = true
+	vorschau.Color = Color3.fromRGB(255, 255, 255)
+	task.delay(0.12, function()
+		vorschau.Color = Color3.fromRGB(255, 220, 120)
+		kugelPulsiert = false
+	end)
 end
 
 maus.Button1Down:Connect(function()
@@ -252,7 +315,11 @@ maus.Button1Down:Connect(function()
 	-- Welches Material liegt an der Klickstelle? (für die Farbe der Splitter)
 	local strahl = workspace:Raycast(maus.UnitRay.Origin, maus.UnitRay.Direction * 500)
 	local material = if strahl then strahl.Material else Enum.Material.Rock
+	local farbe = materialFarbe(material)
 
-	splitter(punkt, material)
+	splitter(punkt, material, farbe)
+	staubwolke(punkt, farbe)
+	kameraWackeln()
+	kugelPulsieren()
 	steinAbbauenEvent:FireServer(punkt)
 end)

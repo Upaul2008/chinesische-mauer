@@ -305,7 +305,7 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	end
 
 	-- Wurde überhaupt etwas weggegraben? Dann wächst die Stelle später wieder zu.
-	if next(volumen) then
+	if next(volumen) and Grube.Nachwachsen then
 		task.spawn(nachwachsen, bereich)
 	end
 
