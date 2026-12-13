@@ -1,10 +1,18 @@
--- Grube: ein Loch im Steinbruch, gefüllt mit Stein aus Roblox-Terrain.
--- Wird von MapSetup aufgerufen: Grube.bauen(steinbruchOrdner)
+-- Grube: ein Loch in einem Steinbruch, gefüllt mit Stein aus Roblox-Terrain.
+-- Es gibt mehrere Steinbrüche (GameConfig.Steinbrueche), jeder hat seine eigene Grube.
+--
+--   local Grube = require(script.Parent.Grube)
+--   local grube = Grube.neu(GameConfig.Steinbrueche[1])  -- einmal pro Steinbruch (macht MapSetup)
+--   grube:bauen(ordner)
+--   Grube.finden(punkt)  -> die Grube, in der dieser Punkt liegt (oder nil)
+--   Grube.alle           -> Liste aller Gruben
 --
 -- Warum Terrain und keine Parts? Terrain kann man "weich" weggraben: Ein Klick schneidet
 -- eine runde Kuhle hinein (siehe src/server/Abbau.server.luau).
 --
--- Wie die Grube aussieht, steht in GameConfig.Grube (Größe, Lagen, seltene Steine).
+-- Leitern: In jeder Ecke und in der Mitte jeder Wand bleibt ein Schacht frei, in dem eine
+-- Leiter steht. So kommt man aus jeder Tiefe wieder raus. Dazu kann man mit L überall eine
+-- eigene Leiter aufstellen (siehe src/server/Steinbrueche.server.luau).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -12,41 +20,111 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
 
 local Grube = {}
+Grube.__index = Grube
+Grube.alle = {} -- alle Gruben, in der Reihenfolge von GameConfig.Steinbrueche
 
 local VOXEL = 4 -- Terrain-Würfel sind immer 4 Studs groß
 local WAND_DICKE = 0.5 -- so dick ist die Felswand rund um die Grube
 
+-- Neue Grube für einen Steinbruch aus GameConfig.Steinbrueche
+function Grube.neu(bruch)
+	local grube = setmetatable({}, Grube)
+	grube.Id = bruch.Id
+	grube.Bruch = bruch
+	grube.Lagen = bruch.Lagen
+	grube.Mitte = bruch.Position
+	grube.original = nil -- Material jedes Würfels, Indizes [x][y][z] (y = 1 ist ganz unten)
+	table.insert(Grube.alle, grube)
+	return grube
+end
+
+-- In welcher Grube liegt dieser Punkt? (mit etwas Spielraum nach oben)
+function Grube.finden(punkt)
+	for _, grube in Grube.alle do
+		if grube:enthaelt(punkt) then
+			return grube
+		end
+	end
+	return nil
+end
+
+function Grube.nachId(id)
+	for _, grube in Grube.alle do
+		if grube.Id == id then
+			return grube
+		end
+	end
+	return nil
+end
+
+-- Ordner für Leitern, die Spieler selbst aufstellen
+function Grube.leiternOrdner()
+	local ordner = workspace:FindFirstChild("Leitern")
+	if not ordner then
+		ordner = Instance.new("Folder")
+		ordner.Name = "Leitern"
+		ordner.Parent = workspace
+	end
+	return ordner
+end
+
 -- Wie groß ist das Loch? (ohne Wand)
-function Grube.lochGroesse()
-	local g = GameConfig.Grube
-	return Vector3.new(g.Breite, #g.Lagen * VOXEL, g.Laenge)
+function Grube:lochGroesse()
+	return Vector3.new(self.Bruch.Breite, #self.Lagen * VOXEL, self.Bruch.Laenge)
 end
 
 -- Wie groß muss das Loch im Boden sein? (mit Wand rundherum)
-function Grube.lochMitWand()
-	return Grube.lochGroesse() + Vector3.new(WAND_DICKE * 2, 0, WAND_DICKE * 2)
+function Grube:lochMitWand()
+	return self:lochGroesse() + Vector3.new(WAND_DICKE * 2, 0, WAND_DICKE * 2)
+end
+
+function Grube:tiefe()
+	return #self.Lagen * VOXEL
 end
 
 -- Der Bereich der Grube als Region3 (unten links bis oben rechts)
-function Grube.bereich()
-	local mitte = GameConfig.Zonen.Steinbruch.Position
-	local loch = Grube.lochGroesse()
-	local min = Vector3.new(mitte.X - loch.X / 2, -loch.Y, mitte.Z - loch.Z / 2)
-	local max = Vector3.new(mitte.X + loch.X / 2, 0, mitte.Z + loch.Z / 2)
+function Grube:bereich()
+	local min, max = GameConfig.grubenEcken(self.Bruch)
 	return Region3.new(min, max)
 end
 
 -- Liegt ein Punkt in der Grube? (mit etwas Spielraum nach oben)
-function Grube.enthaelt(punkt)
-	local bereich = Grube.bereich()
-	local min = bereich.CFrame.Position - bereich.Size / 2
-	local max = bereich.CFrame.Position + bereich.Size / 2
+function Grube:enthaelt(punkt)
+	local min, max = GameConfig.grubenEcken(self.Bruch)
 	return punkt.X >= min.X and punkt.X <= max.X and punkt.Z >= min.Z and punkt.Z <= max.Z and punkt.Y >= min.Y - 1 and punkt.Y <= max.Y + 2
 end
 
--- Der Originalzustand der Grube (welches Material wo liegt).
--- Damit lässt Abbau.server.luau abgegrabene Stellen wieder nachwachsen.
-Grube.original = nil -- Material jedes Würfels, Indizes [x][y][z] (y = 1 ist ganz unten)
+-- Anzahl Würfel in jede Richtung
+function Grube:anzahl()
+	local loch = self:lochGroesse()
+	return loch.X / VOXEL, #self.Lagen, loch.Z / VOXEL
+end
+
+-- Die Leiter-Schächte: alle vier Ecken und die Mitte jeder Wand.
+-- Gibt eine Liste { x, z, richtungX, richtungZ } zurück (Richtung = zu welcher Wand die Leiter rückt).
+function Grube:schaechte()
+	local nx, _, nz = self:anzahl()
+	local mx, mz = math.ceil(nx / 2), math.ceil(nz / 2)
+	return {
+		{ 1, 1, -1, -1 },
+		{ nx, 1, 1, -1 },
+		{ 1, nz, -1, 1 },
+		{ nx, nz, 1, 1 },
+		{ mx, 1, 0, -1 },
+		{ mx, nz, 0, 1 },
+		{ 1, mz, -1, 0 },
+		{ nx, mz, 1, 0 },
+	}
+end
+
+function Grube:istSchacht(x, z)
+	for _, schacht in self:schaechte() do
+		if schacht[1] == x and schacht[2] == z then
+			return true
+		end
+	end
+	return false
+end
 
 -- Würfelt aus, welches Material ein Stück der Lage bekommt.
 local function materialAuswuerfeln(lage)
@@ -66,46 +144,56 @@ end
 
 -- Füllt die ganze Grube mit Stein: Lage für Lage, Würfel für Würfel.
 -- Die seltenen Steine werden jedes Mal neu ausgewürfelt, liegen also immer woanders.
-function Grube.fuellen()
-	local g = GameConfig.Grube
-	local loch = Grube.lochGroesse()
-	local anzahlX = loch.X / VOXEL
-	local anzahlY = #g.Lagen
-	local anzahlZ = loch.Z / VOXEL
+function Grube:fuellen()
+	local anzahlX, anzahlY, anzahlZ = self:anzahl()
 	local materialien = {}
 	for x = 1, anzahlX do
 		materialien[x] = {}
 		for y = 1, anzahlY do
 			materialien[x][y] = {}
-			local lage = g.Lagen[anzahlY - y + 1] -- y = 1 ist ganz unten, Lage 1 ganz oben
+			local lage = self.Lagen[anzahlY - y + 1] -- y = 1 ist ganz unten, Lage 1 ganz oben
 			for z = 1, anzahlZ do
-				-- In der Ecke (1, 1) bleibt ein Schacht frei, darin steht die Leiter
-				if x == 1 and z == 1 then
+				-- In den Leiter-Schächten bleibt alles frei
+				if self:istSchacht(x, z) then
+					workspace.Terrain:FillBlock(CFrame.new(self:voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), Enum.Material.Air)
 					continue
 				end
 				local material = materialAuswuerfeln(lage)
 				materialien[x][y][z] = material
-				workspace.Terrain:FillBlock(CFrame.new(Grube.voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), material)
+				workspace.Terrain:FillBlock(CFrame.new(self:voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), material)
 			end
 		end
 	end
-	Grube.original = materialien
+	self.original = materialien
 end
 
 -- So viel Stein (in Kubik-Studs) passt in die volle Grube
-function Grube.steinVolumen()
-	local loch = Grube.lochGroesse()
-	local spalten = (loch.X / VOXEL) * (loch.Z / VOXEL) - 1 -- ohne den Leiter-Schacht
-	return spalten * #GameConfig.Grube.Lagen * VOXEL ^ 3
+function Grube:steinVolumen()
+	local nx, ny, nz = self:anzahl()
+	local spalten = nx * nz - #self:schaechte()
+	return spalten * ny * VOXEL ^ 3
 end
 
-function Grube.bauen(eltern)
-	local g = GameConfig.Grube
-	local mitte = GameConfig.Zonen.Steinbruch.Position
-	local loch = Grube.lochGroesse()
+-- Eine feste Leiter in einem Schacht, an die Wand gerückt
+local function leiterBauen(position, hoehe, eltern)
+	local leiter = Instance.new("TrussPart")
+	leiter.Name = "Leiter"
+	leiter.Size = Vector3.new(2, hoehe, 2)
+	leiter.Position = position
+	leiter.Anchored = true
+	leiter.Color = Color3.fromRGB(120, 80, 45)
+	leiter.Material = Enum.Material.Wood
+	leiter.Parent = eltern
+	return leiter
+end
+
+function Grube:bauen(eltern)
+	local bruch = self.Bruch
+	local mitte = self.Mitte
+	local loch = self:lochGroesse()
 	local tiefe = loch.Y
 	local ordner = BauHelfer.neuerOrdner("Grube", eltern)
-	local wandFarbe = Color3.fromRGB(95, 90, 85)
+	local wandFarbe = bruch.Fels:Lerp(Color3.fromRGB(60, 58, 55), 0.4)
 
 	-- Vier Felswände rund um das Loch (reichen bis knapp über den Felsboden)
 	local wandHoehe = tiefe + 0.3
@@ -149,25 +237,21 @@ function Grube.bauen(eltern)
 	end
 
 	-- Die Grube mit Stein füllen
-	Grube.fuellen()
-	local anzahlX = loch.X / VOXEL
-	local anzahlY = #g.Lagen
-	local anzahlZ = loch.Z / VOXEL
+	self:fuellen()
 
-	-- Leiter im freien Schacht in der Ecke: Damit kommt man aus der tiefen Grube wieder raus.
-	-- (Ein TrussPart ist in Roblox automatisch kletterbar.)
-	local schacht = Grube.voxelMitte(1, 1, 1)
-	local leiter = Instance.new("TrussPart")
-	leiter.Name = "Leiter"
-	leiter.Size = Vector3.new(2, tiefe + 2, 2)
-	leiter.Position = Vector3.new(schacht.X - 1, -tiefe + (tiefe + 2) / 2, schacht.Z - 1) -- an der Wand, ragt oben etwas raus
-	leiter.Anchored = true
-	leiter.Color = Color3.fromRGB(120, 80, 45)
-	leiter.Material = Enum.Material.Wood
-	leiter.Parent = ordner
+	-- Leitern in den freien Schächten: Damit kommt man aus jeder Tiefe wieder raus.
+	-- (Ein TrussPart ist in Roblox automatisch kletterbar.) Sie ragen oben 2 Studs raus.
+	local leitern = BauHelfer.neuerOrdner("Leitern", ordner)
+	for _, schacht in self:schaechte() do
+		local x, z, rx, rz = schacht[1], schacht[2], schacht[3], schacht[4]
+		local unten = self:voxelMitte(x, 1, z)
+		local hoehe = tiefe + 2
+		leiterBauen(Vector3.new(unten.X + rx, -tiefe + hoehe / 2, unten.Z + rz), hoehe, leitern)
+	end
 
 	-- Kontrolle im Ausgabe-Fenster: Ist die Grube wirklich gefüllt?
-	local _, fuellung = workspace.Terrain:ReadVoxels(Grube.bereich(), VOXEL)
+	local anzahlX, anzahlY, anzahlZ = self:anzahl()
+	local _, fuellung = workspace.Terrain:ReadVoxels(self:bereich(), VOXEL)
 	local volle = 0
 	for x = 1, #fuellung do
 		for y = 1, #fuellung[x] do
@@ -178,33 +262,39 @@ function Grube.bauen(eltern)
 			end
 		end
 	end
-	print("[Server] Grube gefüllt: " .. volle .. " von " .. anzahlX * anzahlY * anzahlZ - anzahlY .. " Stein-Würfeln")
+	print(
+		"[Server] Grube "
+			.. bruch.Name
+			.. " gefüllt: "
+			.. volle
+			.. " von "
+			.. (anzahlX * anzahlZ - #self:schaechte()) * anzahlY
+			.. " Stein-Würfeln"
+	)
 
 	-- Schild über der Grube
-	BauHelfer.neuesSchild("Grube", mitte + Vector3.new(0, 12, 0), ordner)
+	BauHelfer.neuesSchild(bruch.Name, mitte + Vector3.new(0, 12, 0), ordner)
 end
 
 -- In welcher Lage (1 = oben) liegt diese Höhe?
-function Grube.lageBei(y)
+function Grube:lageBei(y)
 	local lage = math.floor(-y / VOXEL) + 1
-	return math.clamp(lage, 1, #GameConfig.Grube.Lagen)
+	return math.clamp(lage, 1, #self.Lagen)
 end
 
 -- Mittelpunkt des Terrain-Würfels Nummer (x, y, z) in der Grube (x, y, z fangen bei 1 an)
-function Grube.voxelMitte(x, y, z)
-	local grube = Grube.bereich()
-	local min = grube.CFrame.Position - grube.Size / 2
+function Grube:voxelMitte(x, y, z)
+	local min = GameConfig.grubenEcken(self.Bruch)
 	return min + Vector3.new(x - 0.5, y - 0.5, z - 0.5) * VOXEL
 end
 
 -- Einen Teil der Grube wieder in den Originalzustand bringen (nachwachsen lassen).
 -- bereich muss am 4er-Raster ausgerichtet sein und in der Grube liegen.
-function Grube.wiederherstellen(bereich)
-	if not Grube.original then
+function Grube:wiederherstellen(bereich)
+	if not self.original then
 		return
 	end
-	local grube = Grube.bereich()
-	local grubeMin = grube.CFrame.Position - grube.Size / 2
+	local grubeMin = GameConfig.grubenEcken(self.Bruch)
 	local min = bereich.CFrame.Position - bereich.Size / 2
 	-- Wo fängt der Bereich in der Grube an? (Index-Verschiebung)
 	local ox = math.round((min.X - grubeMin.X) / VOXEL)
@@ -217,9 +307,9 @@ function Grube.wiederherstellen(bereich)
 	for x = ox + 1, ox + nx do
 		for y = oy + 1, oy + ny do
 			for z = oz + 1, oz + nz do
-				local material = Grube.original[x] and Grube.original[x][y] and Grube.original[x][y][z]
+				local material = self.original[x] and self.original[x][y] and self.original[x][y][z]
 				if material then
-					workspace.Terrain:FillBlock(CFrame.new(Grube.voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), material)
+					workspace.Terrain:FillBlock(CFrame.new(self:voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), material)
 				end
 			end
 		end
@@ -227,10 +317,8 @@ function Grube.wiederherstellen(bereich)
 end
 
 -- Rechteck um eine Kugel, am 4er-Raster ausgerichtet und auf die Grube begrenzt.
-function Grube.bereichUm(mitte, radius)
-	local grube = Grube.bereich()
-	local gMin = grube.CFrame.Position - grube.Size / 2
-	local gMax = grube.CFrame.Position + grube.Size / 2
+function Grube:bereichUm(mitte, radius)
+	local gMin, gMax = GameConfig.grubenEcken(self.Bruch)
 	local r = Vector3.new(radius, radius, radius) + Vector3.new(VOXEL, VOXEL, VOXEL) -- etwas Rand
 	local function rasterAb(v)
 		return Vector3.new(math.floor(v.X / VOXEL) * VOXEL, math.floor(v.Y / VOXEL) * VOXEL, math.floor(v.Z / VOXEL) * VOXEL)

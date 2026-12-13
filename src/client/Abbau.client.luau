@@ -125,7 +125,8 @@ local function anzeigeAktualisieren()
 		local wert = if anzahl then anzahl.Value else 0
 		summe += wert
 		-- Seltene Steine erst anzeigen, wenn man welche hat
-		artZeilen[art.Id].Text = art.Name .. ": " .. wert
+		local mehr = if (art.ZiegelProStein or 1) > 1 then "  (x" .. art.ZiegelProStein .. " Ziegel)" else ""
+		artZeilen[art.Id].Text = art.Name .. ": " .. wert .. mehr
 		artZeilen[art.Id].Visible = wert > 0 or art.Id == "Rohstein"
 	end
 	local tragkraftText = if tragkraft >= 999999 then "∞" else tostring(tragkraft)
@@ -217,14 +218,27 @@ local maus = spieler:GetMouse()
 local terrain = workspace.Terrain
 local letzterKlick = 0
 
--- Die Grube: Wo liegt sie? (gleiche Rechnung wie in src/server/Grube.luau)
-local grubenMitte = GameConfig.Zonen.Steinbruch.Position
-local grubenTiefe = #GameConfig.Grube.Lagen * 4
+-- Liegt der Punkt in einer Grube, die man schon freigeschaltet hat? (gleiche Rechnung wie in
+-- src/server/Grube.luau). Gibt als Zweites den gesperrten Steinbruch zurück, falls er zu ist.
 local function inDerGrube(punkt)
-	return math.abs(punkt.X - grubenMitte.X) <= GameConfig.Grube.Breite / 2
-		and math.abs(punkt.Z - grubenMitte.Z) <= GameConfig.Grube.Laenge / 2
-		and punkt.Y >= -grubenTiefe - 1
-		and punkt.Y <= 2
+	local bruch = GameConfig.steinbruchBei(punkt)
+	if not bruch then
+		return false, nil
+	end
+	if not GameConfig.steinbruchFrei(spieler, bruch) then
+		return false, bruch
+	end
+	return true, nil
+end
+
+-- Hinweis beim Klick in eine gesperrte Grube (höchstens alle 3 Sekunden)
+local letzterSperrHinweis = 0
+local function sperrHinweis(punkt)
+	local _, gesperrt = inDerGrube(punkt)
+	if gesperrt and os.clock() - letzterSperrHinweis > 3 then
+		letzterSperrHinweis = os.clock()
+		zeigeMeldung(gesperrt.Name .. " ist noch gesperrt. Freischalten am Zaun: " .. gesperrt.Preis .. " Gold.")
+	end
 end
 
 local function aktuellerRadius()
@@ -362,6 +376,9 @@ end
 local function schlagen()
 	local punkt = zielInReichweite()
 	if not punkt then
+		if maus.Target == terrain then
+			sperrHinweis(maus.Hit.Position)
+		end
 		return
 	end
 	-- Abklingzeit schon hier beachten, damit nur zählende Schläge Splitter machen
@@ -430,7 +447,12 @@ game:GetService("UserInputService").InputBegan:Connect(function(eingabe, vomSpie
 	end
 	local punkt = maus.Hit.Position
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-	if not inDerGrube(punkt) then
+	local frei, gesperrt = inDerGrube(punkt)
+	if gesperrt then
+		sperrHinweis(punkt)
+		return
+	end
+	if not frei then
 		zeigeMeldung("Zeig mit der Maus in die Grube, um Dynamit zu werfen.")
 		return
 	end

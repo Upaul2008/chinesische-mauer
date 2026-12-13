@@ -71,6 +71,7 @@ local function neueDaten()
 		},
 		Upgrades = {}, -- [UpgradeId] = Stufe
 		Rebirths = 0, -- so oft hat der Spieler schon neu angefangen (bleibt immer)
+		Steinbrueche = {}, -- [SteinbruchId] = true: freigeschaltete Steinbrüche (bleiben bei Rebirth)
 	}
 end
 
@@ -249,6 +250,14 @@ function Fortschritt.aktualisieren(spieler)
 	spieler:SetAttribute("Abnutzung", math.max(0.1, faktor("Abnutzung")))
 	spieler:SetAttribute("Laufen", GameConfig.Laufen + plus("Laufen"))
 	spieler:SetAttribute("Skillpunkte", d.Skilltree.Punkte)
+	-- Freigeschaltete Steinbrüche als ",Canyon,Gletscher," (liest GameConfig.steinbruchFrei)
+	local frei = {}
+	for _, bruch in GameConfig.Steinbrueche do
+		if d.Steinbrueche[bruch.Id] then
+			table.insert(frei, bruch.Id)
+		end
+	end
+	spieler:SetAttribute("Steinbrueche", "," .. table.concat(frei, ",") .. ",")
 
 	local humanoid = spieler.Character and spieler.Character:FindFirstChildOfClass("Humanoid")
 	if humanoid and humanoid.WalkSpeed < 50 then -- nicht stören, wenn der Testmodus gerade schnell läuft
@@ -497,6 +506,55 @@ function Fortschritt.rebirth(spieler)
 	d.Skilltree.Punkte += GameConfig.Rebirth.SkillpunkteProRebirth
 	Fortschritt.aktualisieren(spieler)
 	Fortschritt.RebirthPassiert:Fire(spieler)
+end
+
+----------------------------------------------------------------------
+-- Steinbrüche freischalten (Zaun am Steinbruch, siehe Steinbrueche.server.luau)
+----------------------------------------------------------------------
+
+-- Gibt zurück: ok (true/false), Text für den Hinweis
+function Fortschritt.steinbruchKaufen(spieler, bruchId)
+	local bruch = GameConfig.steinbruch(bruchId)
+	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
+	if not bruch or not gold or bruch.Preis == 0 then
+		return false, nil
+	end
+	local d = Fortschritt.holen(spieler)
+	if d.Steinbrueche[bruch.Id] then
+		return false, bruch.Name .. " gehört dir schon."
+	end
+	local braucht = bruch.BrauchtRebirths or 0
+	if d.Rebirths < braucht then
+		return false, bruch.Name .. " gibt es erst ab " .. braucht .. " Rebirth" .. (if braucht > 1 then "s" else "") .. "."
+	end
+	if gold.Value < bruch.Preis then
+		return false, "Zu wenig Gold! " .. bruch.Name .. " kostet " .. bruch.Preis .. " Gold."
+	end
+	gold.Value -= bruch.Preis
+	d.Steinbrueche[bruch.Id] = true
+	Fortschritt.aktualisieren(spieler)
+	return true, bruch.Name .. " freigeschaltet! Viel Spaß beim Graben."
+end
+
+function Fortschritt.steinbruecheSpeichern(spieler)
+	local liste = {}
+	for id in Fortschritt.holen(spieler).Steinbrueche do
+		table.insert(liste, id)
+	end
+	return liste
+end
+
+function Fortschritt.steinbruecheLaden(spieler, liste)
+	if type(liste) ~= "table" then
+		return
+	end
+	local d = Fortschritt.holen(spieler)
+	for _, id in liste do
+		if GameConfig.steinbruch(id) then
+			d.Steinbrueche[id] = true
+		end
+	end
+	Fortschritt.aktualisieren(spieler)
 end
 
 function Fortschritt.rebirthsSpeichern(spieler)
