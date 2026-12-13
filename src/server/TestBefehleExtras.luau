@@ -1,0 +1,362 @@
+-- TestBefehleExtras: Cheats für Spielfunktionen, die in eigenen Zweigen gebaut wurden
+-- (Steinbrüche, Prestige, Tag/Nacht und Wetter, Aufträge und Tutorial, Mitarbeiter und
+-- Fabrik, Meilensteine).
+--
+-- Jeder Block prüft zuerst, ob es die Funktion im Spiel schon gibt (Modul, Config-Eintrag
+-- oder Daten-Feld). Fehlt sie, erscheinen ihre Befehle einfach nicht im Fenster.
+-- So funktioniert dieses Modul vor UND nach dem Zusammenführen aller Zweige.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Fortschritt = require(script.Parent.Fortschritt)
+local MauerSlots = require(script.Parent.MauerSlots)
+local TestBefehle = require(script.Parent.TestBefehle)
+
+local neu = TestBefehle.neu
+local server = script.Parent
+local geteilt = ReplicatedStorage.Shared
+
+local function zahl(wert)
+	return math.max(0, math.floor(wert or 0))
+end
+
+----------------------------------------------------------------------
+-- Steinbrüche (Zweig "Neue Steinbrüche + Leitern")
+----------------------------------------------------------------------
+
+if type(GameConfig.Steinbrueche) == "table" then
+	neu({
+		Id = "SteinbruecheAlle",
+		Kategorie = "Freischalten",
+		Name = "Alle Steinbrüche freischalten",
+		Alles = 50,
+		Ausfuehren = function(spieler)
+			local d = Fortschritt.holen(spieler)
+			if type(d.Steinbrueche) ~= "table" then
+				return "Steinbrüche gibt es in dieser Version noch nicht."
+			end
+			for _, bruch in GameConfig.Steinbrueche do
+				d.Steinbrueche[bruch.Id] = true
+			end
+			Fortschritt.aktualisieren(spieler)
+			return "Alle " .. #GameConfig.Steinbrueche .. " Steinbrüche gehören dir."
+		end,
+	})
+end
+
+----------------------------------------------------------------------
+-- Prestige und Kaisersiegel (Zweig "Rebirth ausbauen und Prestige")
+----------------------------------------------------------------------
+
+local function prestigeDaten(spieler)
+	local p = Fortschritt.holen(spieler).Prestige
+	return if type(p) == "table" then p else nil
+end
+
+if type(Fortschritt.siegelWirkung) == "function" then
+	neu({
+		Id = "SiegelGeben",
+		Kategorie = "Rebirth",
+		Name = "Kaisersiegel dazu",
+		Zahl = 50,
+		Alles = 60,
+		Ausfuehren = function(spieler, anzahl)
+			local p = prestigeDaten(spieler)
+			if not p then
+				return "Kaisersiegel gibt es noch nicht."
+			end
+			p.Siegel = zahl(p.Siegel + anzahl)
+			Fortschritt.aktualisieren(spieler)
+			return "Kaisersiegel: " .. p.Siegel
+		end,
+	})
+
+	neu({
+		Id = "PrestigeSetzen",
+		Kategorie = "Rebirth",
+		Name = "Prestige-Stufe setzen",
+		Text = "Ändert nur die Zahl (Gold-Bonus, Titel), setzt sonst nichts zurück.",
+		Zahl = 1,
+		Ausfuehren = function(spieler, anzahl)
+			local p = prestigeDaten(spieler)
+			if not p then
+				return "Prestige gibt es noch nicht."
+			end
+			p.Stufe = zahl(anzahl)
+			Fortschritt.aktualisieren(spieler)
+			return "Prestige-Stufe: " .. p.Stufe
+		end,
+	})
+
+	if type(GameConfig.SiegelBoni) == "table" then
+		neu({
+			Id = "SiegelBoniMax",
+			Kategorie = "Rebirth",
+			Name = "Alle Siegel-Boni ganz ausbauen",
+			Alles = 61,
+			Ausfuehren = function(spieler)
+				local p = prestigeDaten(spieler)
+				if not p or type(p.Boni) ~= "table" then
+					return "Siegel-Boni gibt es noch nicht."
+				end
+				for _, bonus in GameConfig.SiegelBoni do
+					p.Boni[bonus.Id] = bonus.MaxStufe
+				end
+				Fortschritt.aktualisieren(spieler)
+				return "Alle Siegel-Boni auf der höchsten Stufe."
+			end,
+		})
+	end
+end
+
+----------------------------------------------------------------------
+-- Tag/Nacht und Wetter (Zweig "Tag-Nacht-Zyklus und Wetter")
+----------------------------------------------------------------------
+
+local WetterConfig = TestBefehle.modul(geteilt, "WetterConfig")
+if WetterConfig and type(WetterConfig.tagStartFuer) == "function" then
+	neu({
+		Id = "Uhrzeit",
+		Kategorie = "Welt",
+		Name = "Uhrzeit setzen",
+		Optionen = function()
+			local liste = {}
+			for stunde = 0, 21, 3 do
+				table.insert(liste, { Id = tostring(stunde), Name = stunde .. " Uhr" })
+			end
+			return liste
+		end,
+		Ausfuehren = function(_, _, optionId)
+			local stunde = tonumber(optionId) or 12
+			workspace:SetAttribute("TagStart", WetterConfig.tagStartFuer(workspace:GetServerTimeNow(), stunde))
+			return "Es ist jetzt " .. stunde .. " Uhr."
+		end,
+	})
+end
+
+if WetterConfig and type(WetterConfig.Arten) == "table" then
+	neu({
+		Id = "Wetter",
+		Kategorie = "Welt",
+		Name = "Wetter wechseln",
+		Text = "Hält, bis das Spiel von selbst das nächste Wetter auswürfelt (ein paar Minuten).",
+		Optionen = function()
+			local liste = {}
+			for _, art in WetterConfig.Arten do
+				table.insert(liste, { Id = art.Id, Name = art.Name or art.Id })
+			end
+			return liste
+		end,
+		Ausfuehren = function(_, _, optionId)
+			for _, art in WetterConfig.Arten do
+				if art.Id == optionId then
+					workspace:SetAttribute("Wetter", art.Id)
+					workspace:SetAttribute("WetterAbbauFaktor", art.AbbauFaktor or 1)
+					return "Wetter: " .. (art.Name or art.Id)
+				end
+			end
+			return "Dieses Wetter gibt es nicht."
+		end,
+	})
+end
+
+----------------------------------------------------------------------
+-- Tutorial, Aufträge, tägliche Belohnung (Zweig "Tutorial, Aufträge, Erfolge")
+----------------------------------------------------------------------
+
+local Ziele = TestBefehle.modul(server, "Ziele")
+local Statistik = TestBefehle.modul(server, "Statistik")
+local ZieleConfig = TestBefehle.modul(geteilt, "ZieleConfig")
+
+if Ziele and type(Ziele.speichern) == "function" and type(Ziele.laden) == "function" then
+	-- Ziele-Stand holen, ändern und wieder laden. Statistik bleibt draußen,
+	-- sonst würde sie beim Laden doppelt gezählt.
+	local function zieleAendern(spieler, aendern)
+		local stand = Ziele.speichern(spieler)
+		if type(stand) ~= "table" or type(stand.Auftraege) ~= "table" then
+			return "Die Ziele sind noch nicht geladen (ein paar Sekunden warten)."
+		end
+		stand.Statistik = nil
+		local text = aendern(stand)
+		Ziele.laden(spieler, stand)
+		return text
+	end
+
+	neu({
+		Id = "TutorialUeberspringen",
+		Kategorie = "Ziele",
+		Name = "Tutorial überspringen",
+		Alles = 80,
+		Ausfuehren = function(spieler)
+			return zieleAendern(spieler, function(stand)
+				stand.TutorialFertig = true
+				stand.Tutorial = nil
+				return "Tutorial übersprungen."
+			end)
+		end,
+	})
+
+	neu({
+		Id = "TutorialNeu",
+		Kategorie = "Ziele",
+		Name = "Tutorial von vorne",
+		Ausfuehren = function(spieler)
+			return zieleAendern(spieler, function(stand)
+				stand.TutorialFertig = false
+				stand.Tutorial = { Schritt = 1, Start = 0 }
+				return "Tutorial fängt von vorne an."
+			end)
+		end,
+	})
+
+	if Statistik and ZieleConfig and type(ZieleConfig.auftrag) == "function" then
+		neu({
+			Id = "AuftraegeFertig",
+			Kategorie = "Ziele",
+			Name = "Alle aktuellen Aufträge fertig",
+			Text = "Danach im Aufträge-Fenster (J) die Belohnungen abholen.",
+			Ausfuehren = function(spieler)
+				return zieleAendern(spieler, function(stand)
+					for _, eintrag in stand.Auftraege.Aktiv do
+						local auftrag = ZieleConfig.auftrag(eintrag.Nr)
+						if auftrag then
+							eintrag.Start = Statistik.wert(spieler, auftrag.Stat) - auftrag.Menge
+						end
+					end
+					return #stand.Auftraege.Aktiv .. " Aufträge fertig. Belohnung im Aufträge-Fenster (J) abholen!"
+				end)
+			end,
+		})
+	end
+
+	neu({
+		Id = "TaeglichNochmal",
+		Kategorie = "Ziele",
+		Name = "Tägliche Belohnung wieder abholbar",
+		Text = "Tut so, als wäre schon morgen. Die Login-Serie zählt weiter.",
+		Ausfuehren = function(spieler)
+			return zieleAendern(spieler, function(stand)
+				local t = if type(stand.Taeglich) == "table" then stand.Taeglich else { Serie = 0 }
+				stand.Taeglich = { LetzterTag = math.floor(os.time() / 86400) - 1, Serie = t.Serie or 0 }
+				return "Die tägliche Belohnung kann wieder abgeholt werden."
+			end)
+		end,
+	})
+end
+
+----------------------------------------------------------------------
+-- Mitarbeiter und Fabrik (Zweig "Automatisierung")
+----------------------------------------------------------------------
+
+local Automatik = TestBefehle.modul(server, "Automatik")
+
+if Automatik and type(Automatik.holen) == "function" then
+	local function neuAufbauen(spieler)
+		if Automatik.NeuAufbauen then
+			Automatik.NeuAufbauen:Fire(spieler)
+		end
+		if type(Automatik.geaendert) == "function" then
+			Automatik.geaendert(spieler)
+		end
+	end
+
+	if type(GameConfig.Fabrik) == "table" and type(GameConfig.Fabrik.Maschinen) == "table" then
+		neu({
+			Id = "FabrikGeben",
+			Kategorie = "Automatik",
+			Name = "Fabrik + viele Maschinen",
+			Text = "Fabrik gekauft, 60 Fließbänder und 5 von jeder Maschine zum Aufstellen.",
+			Alles = 70,
+			Ausfuehren = function(spieler)
+				local d = Automatik.holen(spieler)
+				d.Fabrik.Gekauft = true
+				for _, maschine in GameConfig.Fabrik.Maschinen do
+					local soViele = if maschine.Id == "Band" then 60 else 5
+					d.Fabrik.Besitz[maschine.Id] = math.max(d.Fabrik.Besitz[maschine.Id] or 0, soViele)
+				end
+				neuAufbauen(spieler)
+				return "Die Fabrik gehört dir, Maschinen liegen bereit."
+			end,
+		})
+	end
+
+	if type(GameConfig.Mitarbeiter) == "table" and type(GameConfig.Mitarbeiter.Arten) == "table" then
+		neu({
+			Id = "MitarbeiterAlle",
+			Kategorie = "Automatik",
+			Name = "Alle Mitarbeiter einstellen (so viele wie erlaubt)",
+			Alles = 71,
+			Ausfuehren = function(spieler)
+				local d = Automatik.holen(spieler)
+				for _, art in GameConfig.Mitarbeiter.Arten do
+					d.Mitarbeiter[art.Id] = art.Max
+				end
+				neuAufbauen(spieler)
+				return "Alle Mitarbeiter eingestellt."
+			end,
+		})
+	end
+
+	neu({
+		Id = "LagerFuellen",
+		Kategorie = "Automatik",
+		Name = "Steinlager und Fabriklager füllen",
+		Text = "So viele Rohsteine (wertvollste Sorte) ins Steinlager am Steinbruch und ins Fabriklager.",
+		Zahl = 200,
+		Ausfuehren = function(spieler, anzahl)
+			local d = Automatik.holen(spieler)
+			local beste = GameConfig.Steinarten[1]
+			for _, art in GameConfig.Steinarten do
+				if art.Wert > beste.Wert then
+					beste = art
+				end
+			end
+			d.Steinlager[beste.Id] = (d.Steinlager[beste.Id] or 0) + zahl(anzahl)
+			d.Fabriklager[beste.Id] = (d.Fabriklager[beste.Id] or 0) + zahl(anzahl)
+			neuAufbauen(spieler)
+			return zahl(anzahl) .. " " .. beste.Name .. " in beide Lager gelegt."
+		end,
+	})
+end
+
+----------------------------------------------------------------------
+-- Meilensteine (Zweig "Meilensteine an der Mauer"): hinbeamen
+----------------------------------------------------------------------
+
+local MeilensteinConfig = TestBefehle.modul(geteilt, "MeilensteinConfig")
+
+if MeilensteinConfig and type(MeilensteinConfig.Feste) == "table" and type(MauerSlots.abschnittEndeX) == "function" then
+	neu({
+		Id = "MeilensteinBeamen",
+		Kategorie = "Teleport",
+		Name = "Zu einem Meilenstein",
+		Text = "Steht erst da, wenn die Landschaft so weit gebaut ist (vorher Abschnitte dazubauen).",
+		Optionen = function()
+			local liste = {}
+			for _, eintrag in MeilensteinConfig.Feste do
+				table.insert(liste, { Id = tostring(eintrag.Abschnitt), Name = eintrag.Name .. " (" .. eintrag.Abschnitt .. ")" })
+			end
+			return liste
+		end,
+		Ausfuehren = function(spieler, _, optionId)
+			local nummer = tonumber(optionId)
+			local figur = spieler.Character
+			if not nummer or not figur then
+				return "Geht gerade nicht."
+			end
+			local x = MauerSlots.abschnittEndeX(nummer) + 10
+			pcall(function()
+				spieler:RequestStreamAroundAsync(Vector3.new(x, 0, 0), 3)
+			end)
+			local humanoid = figur:FindFirstChildOfClass("Humanoid")
+			if humanoid and humanoid.SeatPart then
+				humanoid.Sit = false
+			end
+			figur:PivotTo(CFrame.new(x, 6, 0))
+			return "Gebeamt zu Abschnitt " .. nummer .. "."
+		end,
+	})
+end
+
+return true
