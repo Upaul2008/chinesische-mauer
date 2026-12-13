@@ -19,6 +19,7 @@ local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
 
 local spieler = Players.LocalPlayer
 
@@ -114,6 +115,15 @@ goldText.Parent = kasten
 local schrift = Instance.new("UIScale")
 schrift.Parent = kasten
 
+-- Auf kleinen Handys ist die Goldanzeige etwas kleiner
+local function grundGroesse()
+	return if TouchSteuerung.istKlein() then 0.8 else 1
+end
+schrift.Scale = grundGroesse()
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+	schrift.Scale = grundGroesse()
+end)
+
 -- 12345 -> "12.345" (mit Punkt, wie man es in Deutschland schreibt)
 local function mitPunkten(zahl)
 	local text = tostring(math.floor(zahl))
@@ -132,8 +142,8 @@ local function goldAktualisieren()
 	goldText.Text = mitPunkten(gold.Value)
 	if gold.Value > letzterWert then
 		-- Kurz größer werden und zurückfedern
-		schrift.Scale = 1.15
-		TweenService:Create(schrift, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		schrift.Scale = grundGroesse() * 1.15
+		TweenService:Create(schrift, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = grundGroesse() }):Play()
 	end
 	letzterWert = gold.Value
 end
@@ -165,6 +175,13 @@ local laengeInnen = Instance.new("UIPadding")
 laengeInnen.PaddingLeft = UDim.new(0, 10)
 laengeInnen.PaddingRight = UDim.new(0, 10)
 laengeInnen.Parent = laengeText
+TouchSteuerung.hudAnpassen(laengeText)
+-- Direkt unter der Goldanzeige, auch wenn die auf dem Handy kleiner ist
+local function laengeVerschieben()
+	laengeText.Position = UDim2.new(0.5, 0, 0, 10 + 44 * grundGroesse() + 4)
+end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(laengeVerschieben)
+laengeVerschieben()
 
 local letzteAnzeige = 0
 RunService.Heartbeat:Connect(function()

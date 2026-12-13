@@ -19,6 +19,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
 local Einstellungen = GameConfig.Rebirth
 
 local spieler = Players.LocalPlayer
@@ -69,6 +70,7 @@ fenster.BackgroundTransparency = 0.05
 fenster.Visible = false
 fenster.Parent = gui
 ecken(fenster, 12)
+TouchSteuerung.fensterAnpassen(fenster) -- passt auch auf kleine Handys
 
 local rand = Instance.new("UIStroke")
 rand.Color = LILA
@@ -415,6 +417,11 @@ anzeige.TextColor3 = Color3.new(1, 1, 1)
 anzeige.Visible = false
 anzeige.Parent = gui
 ecken(anzeige, 8)
+TouchSteuerung.hudAnpassen(anzeige)
+-- Auf dem Handy oben links unter der Werkzeug-Anzeige (unten links ist das Steuerkreuz)
+TouchSteuerung.position(anzeige, UDim2.new(0, 16, 1, -72), function()
+	return UDim2.fromOffset(12, if TouchSteuerung.istKlein() then 50 else 64)
+end, Vector2.new(0, 0))
 
 local abstand = Instance.new("UIPadding")
 abstand.PaddingLeft = UDim.new(0, 10)

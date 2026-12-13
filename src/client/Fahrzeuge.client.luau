@@ -18,6 +18,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
 local Fahren = GameConfig.Fahren
 
 local spieler = Players.LocalPlayer
@@ -304,8 +305,14 @@ rufenKnopf.BackgroundColor3 = Color3.fromRGB(70, 110, 180)
 rufenKnopf.Text = "Fahrzeug rufen (" .. Fahren.RufenTaste.Name .. ")"
 rufenKnopf.Visible = false
 
+local touchRufen -- runder Knopf auf dem Handy (unten angelegt)
+
 local function rufenKnopfAktualisieren()
-	rufenKnopf.Visible = hatFahrzeug()
+	-- Auf dem Handy sitzt unten rechts der Springen-Knopf: dort gibt es stattdessen den runden Knopf "Auto"
+	rufenKnopf.Visible = hatFahrzeug() and not TouchSteuerung.istTouch()
+	if touchRufen then
+		touchRufen:sichtbar(hatFahrzeug())
+	end
 	local id = daten.Ausgewaehlt
 	local fahrzeug = id and GameConfig.fahrzeug(id)
 	rufenKnopf.Text = (if fahrzeug then fahrzeug.Name else "Fahrzeug") .. " rufen (" .. Fahren.RufenTaste.Name .. ")"
@@ -320,11 +327,16 @@ local function rufen()
 end
 rufenKnopf.Activated:Connect(rufen)
 
-UserInputService.InputBegan:Connect(function(eingabe, vomSpielBenutzt)
-	if not vomSpielBenutzt and eingabe.KeyCode == Fahren.RufenTaste then
-		rufen()
-	end
-end)
+-- Taste V am PC, runder Knopf "Auto" auf Handy und Tablet
+touchRufen = TouchSteuerung.knopf("FahrzeugRufen", {
+	Text = "Auto",
+	Taste = Fahren.RufenTaste,
+	Farbe = Color3.fromRGB(70, 110, 180),
+	Reihenfolge = 30,
+	Druecken = rufen,
+	Sichtbar = false,
+})
+TouchSteuerung.Geaendert:Connect(rufenKnopfAktualisieren)
 
 local tacho = label(gui, 18, true)
 tacho.AnchorPoint = Vector2.new(0.5, 1)
@@ -336,6 +348,7 @@ tacho.BackgroundColor3 = DUNKEL
 tacho.BackgroundTransparency = 0.3
 tacho.Visible = false
 ecken(tacho, 10)
+TouchSteuerung.hudAnpassen(tacho)
 
 ----------------------------------------------------------------------
 -- Daten vom Server, Öffnen und Schließen
@@ -404,7 +417,8 @@ end)
 ----------------------------------------------------------------------
 -- Sitzt man in seinem eigenen Fahrzeug, rechnet dieser Computer die Physik (der Server hat sie uns gegeben).
 -- Jedes Bild stellen wir "Vorwaerts" (Tempo) und "Lenkung" (Drehen) neu ein.
--- W/S und A/D liest der Fahrersitz selbst aus (ThrottleFloat/SteerFloat), das klappt auch mit Controller und Handy.
+-- W/S und A/D liest der Fahrersitz selbst aus (ThrottleFloat/SteerFloat), das klappt auch mit Controller und Handy
+-- (auf dem Handy: mit dem Steuerkreuz links fahren und lenken, Springen-Knopf = aussteigen).
 
 local fahrtVerbindung = nil
 
@@ -474,7 +488,8 @@ local function fahrtStarten(sitz)
 
 		local ladung = daten.Ladung and daten.Ladung[fahrzeug.Id] or 0
 		local ladeText = if fahrzeug.Ladeplatz > 0 then "   Ladung " .. ladung .. "/" .. fahrzeug.Ladeplatz else ""
-		tacho.Text = "Tempo " .. math.floor(math.abs(echt) + 0.5) .. " / " .. hoechst .. ladeText .. "   (Leertaste = Aussteigen)"
+		local aussteigen = if TouchSteuerung.istTouch() then "(Springen = Aussteigen)" else "(Leertaste = Aussteigen)"
+		tacho.Text = "Tempo " .. math.floor(math.abs(echt) + 0.5) .. " / " .. hoechst .. ladeText .. "   " .. aussteigen
 	end)
 end
 

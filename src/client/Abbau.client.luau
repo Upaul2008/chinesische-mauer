@@ -8,13 +8,22 @@
 --      darunter jede Steinart einzeln, deine Funde und deine fertigen Ziegel.
 --   3. Kurze Hinweise vom Server (z. B. "Inventar voll!") erscheinen darunter.
 --
+-- Auf Handy und Tablet (siehe src/client/TouchSteuerung.luau):
+--   - Tippen auf Stein in der Grube = ein Schlag an dieser Stelle.
+--   - In der Mitte des Bildschirms ist ein Fadenkreuz. Der Knopf "Graben" schlägt dorthin;
+--     Bohrer und Grabmaschine graben weiter, solange man den Knopf hält.
+--   - Der Knopf "TNT" wirft Dynamit auf das Fadenkreuz.
+--
 -- Ob der Schlag wirklich zählt, entscheidet der Server (siehe src/server/Abbau.server.luau).
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local UserInputService = game:GetService("UserInputService")
+
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
 local Abbau = GameConfig.Abbau
 
 local spieler = Players.LocalPlayer
@@ -41,6 +50,7 @@ kasten.AutomaticSize = Enum.AutomaticSize.Y -- wächst mit, wenn mehr Zeilen daz
 kasten.BackgroundColor3 = Color3.fromRGB(40, 35, 30)
 kasten.BackgroundTransparency = 0.2
 kasten.Parent = anzeige
+TouchSteuerung.hudAnpassen(kasten) -- auf kleinen Handys etwas kleiner
 
 local ecken = Instance.new("UICorner")
 ecken.CornerRadius = UDim.new(0, 10)
@@ -262,14 +272,45 @@ vorschau.Parent = workspace
 local kugelPulsiert = false -- true für einen kurzen Moment nach jedem Schlag
 maus.TargetFilter = vorschau -- die Maus soll durch die Kugel hindurch auf den Stein zeigen
 
--- Zeigt die Maus gerade auf Stein in der Grube, nah genug am Spieler?
+-- Am PC zielt die Maus. Auf dem Handy zielt das Fadenkreuz in der Bildschirmmitte,
+-- oder für einen Moment die Stelle, auf die man getippt hat.
+local tippPunkt = nil -- Bildschirmpunkt eines Fingertipps (nur während dieses Schlags)
+
+local function fadenkreuzPunkt()
+	local groesse = workspace.CurrentCamera.ViewportSize
+	return Vector2.new(groesse.X / 2, groesse.Y / 2)
+end
+
+-- Liefert: getroffenes Teil, Treffer-Position, Strahl-Richtung, Strahl-Start
+local function zielen()
+	if not TouchSteuerung.istTouch() then
+		return maus.Target, maus.Hit.Position, maus.UnitRay.Direction, maus.UnitRay.Origin
+	end
+	-- Fingertipps zählen ab unter der Roblox-Leiste oben (ScreenPointToRay),
+	-- die Bildschirmmitte zählt ab ganz oben (ViewportPointToRay)
+	local kamera = workspace.CurrentCamera
+	local strahl = if tippPunkt
+		then kamera:ScreenPointToRay(tippPunkt.X, tippPunkt.Y)
+		else kamera:ViewportPointToRay(fadenkreuzPunkt().X, fadenkreuzPunkt().Y)
+	local filter = RaycastParams.new()
+	filter.FilterType = Enum.RaycastFilterType.Exclude
+	filter.FilterDescendantsInstances = { vorschau, spieler.Character }
+	local treffer = workspace:Raycast(strahl.Origin, strahl.Direction * 500, filter)
+	if not treffer then
+		return nil, strahl.Origin + strahl.Direction * 500, strahl.Direction, strahl.Origin
+	end
+	return treffer.Instance, treffer.Position, strahl.Direction, strahl.Origin
+end
+
+-- Zeigt die Maus (oder das Fadenkreuz) gerade auf Stein in der Grube, nah genug am Spieler?
 local function zielInReichweite()
-	if maus.Target ~= terrain then
+	local ziel, trefferPunkt, richtung = zielen()
+	if ziel ~= terrain then
 		return nil
 	end
 	-- Die Kugel sitzt etwas IM Stein, nicht genau auf der Oberfläche. Terrain besteht aus
 	-- Würfeln mit 4 Studs Kante: Eine Kugel nur auf der Oberfläche würde kaum etwas wegnehmen.
-	local punkt = maus.Hit.Position + maus.UnitRay.Direction * aktuellerRadius() * 0.6
+	local punkt = trefferPunkt + richtung * aktuellerRadius() * 0.6
 	if not inDerGrube(punkt) then
 		return nil
 	end
@@ -390,11 +431,12 @@ local function schlagen()
 	letzterKlick = jetzt
 
 	-- Welches Material liegt an der Klickstelle? (für die Farbe der Splitter)
-	local strahl = workspace:Raycast(maus.UnitRay.Origin, maus.UnitRay.Direction * 500)
+	local _, trefferPunkt, richtung, start = zielen()
+	local strahl = workspace:Raycast(start, richtung * 500)
 	local material = if strahl then strahl.Material else Enum.Material.Rock
 	local farbe = materialFarbe(material)
 
-	local oberflaeche = maus.Hit.Position -- Splitter und Staub kommen aus der Oberfläche
+	local oberflaeche = trefferPunkt -- Splitter und Staub kommen aus der Oberfläche
 	if spieler:GetAttribute("Halten") then
 		-- Bohrer und Grabmaschine schlagen sehr oft: weniger Splitter, kein Wackeln bei jedem Stoß
 		if math.random() < 0.35 then
@@ -415,7 +457,10 @@ end
 
 -- Gedrückt halten: Bohrer und Grabmaschine graben weiter, solange die Maustaste unten ist
 local gedrueckt = false
-maus.Button1Down:Connect(function()
+local function grabenStart()
+	if gedrueckt then
+		return
+	end
 	gedrueckt = true
 	schlagen()
 	if spieler:GetAttribute("Halten") then
@@ -426,27 +471,109 @@ maus.Button1Down:Connect(function()
 			end
 		end)
 	end
+end
+local function grabenEnde()
+	gedrueckt = false
+end
+
+-- Am PC: Maustaste. (Auf dem Handy feuert die Maus beim Tippen auch, das übernimmt dort aber unten das Tippen.)
+maus.Button1Down:Connect(function()
+	if not TouchSteuerung.istTouch() then
+		grabenStart()
+	end
 end)
 maus.Button1Up:Connect(function()
-	gedrueckt = false
+	if not TouchSteuerung.istTouch() then
+		grabenEnde()
+	end
+end)
+
+-- Handy: Tippen auf eine Stelle in der Welt = ein Schlag genau dort
+UserInputService.TouchTapInWorld:Connect(function(position, vonOberflaecheBenutzt)
+	if vonOberflaecheBenutzt or not TouchSteuerung.istTouch() then
+		return
+	end
+	tippPunkt = position
+	schlagen()
+	tippPunkt = nil
+end)
+
+-- Handy: Knopf "Graben" schlägt aufs Fadenkreuz (halten = weiter bohren)
+local grabenKnopf = TouchSteuerung.knopf("Graben", {
+	Text = "Graben",
+	Farbe = Color3.fromRGB(150, 110, 60),
+	Reihenfolge = 10,
+	Druecken = grabenStart,
+	Loslassen = grabenEnde,
+	Sichtbar = false,
+})
+
+-- Fadenkreuz in der Bildschirmmitte (nur auf dem Handy und nur in der Nähe der Grube)
+local fadenkreuz = Instance.new("Frame")
+fadenkreuz.Name = "Fadenkreuz"
+fadenkreuz.AnchorPoint = Vector2.new(0.5, 0.5)
+fadenkreuz.Size = UDim2.fromOffset(14, 14)
+fadenkreuz.BackgroundColor3 = Color3.new(1, 1, 1)
+fadenkreuz.BackgroundTransparency = 0.2
+fadenkreuz.Visible = false
+fadenkreuz.Parent = anzeige
+do
+	local rund = Instance.new("UICorner")
+	rund.CornerRadius = UDim.new(1, 0)
+	rund.Parent = fadenkreuz
+	local rand = Instance.new("UIStroke")
+	rand.Color = Color3.new(0, 0, 0)
+	rand.Thickness = 2
+	rand.Parent = fadenkreuz
+end
+-- Das Fadenkreuz sitzt genau dort, wo der Strahl hinzeigt (die Leiste oben verschiebt die Oberfläche etwas)
+local function fadenkreuzSetzen()
+	local inset = game:GetService("GuiService"):GetGuiInset()
+	local mitte = fadenkreuzPunkt()
+	fadenkreuz.Position = UDim2.fromOffset(mitte.X, mitte.Y - inset.Y)
+end
+
+local warInDerNaehe = nil
+local naeheGeaendert = nil -- wird unten beim Dynamit gesetzt
+game:GetService("RunService").Heartbeat:Connect(function()
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	local nah = false
+	if wurzel and TouchSteuerung.istTouch() then
+		local p = wurzel.Position
+		nah = math.abs(p.X - grubenMitte.X) <= GameConfig.Grube.Breite / 2 + 30
+			and math.abs(p.Z - grubenMitte.Z) <= GameConfig.Grube.Laenge / 2 + 30
+			and p.Y <= 40
+	end
+	if nah then
+		fadenkreuzSetzen()
+	end
+	if nah ~= warInDerNaehe then
+		warInDerNaehe = nah
+		fadenkreuz.Visible = nah
+		grabenKnopf:sichtbar(nah)
+		if not nah then
+			grabenEnde()
+		end
+		if naeheGeaendert then
+			naeheGeaendert()
+		end
+	end
 end)
 
 ----------------------------------------------------------------------
--- Dynamit werfen (Taste T): fliegt auf die Stelle in der Grube, auf die die Maus zeigt
+-- Dynamit werfen (Taste T oder Knopf "TNT"): fliegt auf die Stelle in der Grube,
+-- auf die die Maus zeigt (auf dem Handy: das Fadenkreuz)
 ----------------------------------------------------------------------
 
 local dynamitEvent = remotesOrdner:WaitForChild(GameConfig.Remotes.DynamitWerfen)
 local Dynamit = GameConfig.Dynamit
 
-game:GetService("UserInputService").InputBegan:Connect(function(eingabe, vomSpielBenutzt)
-	if vomSpielBenutzt or eingabe.KeyCode ~= Dynamit.Taste then
-		return
-	end
+local function dynamitWerfen()
 	if (spieler:GetAttribute("Dynamit") or 0) <= 0 then
 		zeigeMeldung("Du hast kein Dynamit. Kauf welches im Werkzeugladen!")
 		return
 	end
-	local punkt = maus.Hit.Position
+	local _, punkt = zielen()
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
 	local frei, gesperrt = inDerGrube(punkt)
 	if gesperrt then
@@ -454,7 +581,9 @@ game:GetService("UserInputService").InputBegan:Connect(function(eingabe, vomSpie
 		return
 	end
 	if not frei then
-		zeigeMeldung("Zeig mit der Maus in die Grube, um Dynamit zu werfen.")
+		zeigeMeldung(if TouchSteuerung.istTouch()
+			then "Richte das Fadenkreuz auf die Grube, um Dynamit zu werfen."
+			else "Zeig mit der Maus in die Grube, um Dynamit zu werfen.")
 		return
 	end
 	if wurzel and (wurzel.Position - punkt).Magnitude > Dynamit.Wurfweite then
@@ -464,4 +593,22 @@ game:GetService("UserInputService").InputBegan:Connect(function(eingabe, vomSpie
 	spieler:SetAttribute("DynamitWurf", punkt) -- die Wurf-Animation fliegt dorthin
 	spieler:SetAttribute("LetzterWurf", os.clock())
 	dynamitEvent:FireServer(punkt)
-end)
+end
+
+-- Taste T am PC und Knopf "TNT" auf dem Handy (nur sichtbar, wenn man Dynamit hat und an der Grube ist)
+local dynamitKnopf = TouchSteuerung.knopf("Dynamit", {
+	Text = "TNT",
+	Taste = Dynamit.Taste,
+	Farbe = Color3.fromRGB(190, 60, 45),
+	Reihenfolge = 11,
+	Druecken = dynamitWerfen,
+	Sichtbar = false,
+})
+local function dynamitKnopfAktualisieren()
+	local anzahl = spieler:GetAttribute("Dynamit") or 0
+	dynamitKnopf:text("TNT " .. anzahl)
+	dynamitKnopf:sichtbar(anzahl > 0 and warInDerNaehe == true)
+end
+spieler:GetAttributeChangedSignal("Dynamit"):Connect(dynamitKnopfAktualisieren)
+naeheGeaendert = dynamitKnopfAktualisieren
+dynamitKnopfAktualisieren()
