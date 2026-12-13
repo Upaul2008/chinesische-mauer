@@ -142,12 +142,25 @@ local function anzeigeAktualisieren()
 	fundZeile.Text = "Funde: " .. funde
 	fundZeile.Visible = funde > 0
 
+	-- Pro Steinart: alle Ziegel zusammen, dahinter die veredelten, z. B. "Granit-Ziegel: 8 (3 poliert)"
 	local ziegelSumme = 0
 	for _, art in GameConfig.Steinarten do
-		local anzahl = ziegelOrdner:FindFirstChild(art.Id)
-		local wert = if anzahl then anzahl.Value else 0
+		local function zahl(name)
+			local anzahl = ziegelOrdner:FindFirstChild(name)
+			return if anzahl then anzahl.Value else 0
+		end
+		local wert = zahl(art.Id)
+		local extras = {}
+		for _, veredelung in GameConfig.Verarbeitung.Veredelungen do
+			local veredelt = zahl(GameConfig.ziegelName(art.Id, veredelung.Id))
+			if veredelt > 0 then
+				wert += veredelt
+				table.insert(extras, veredelt .. " " .. string.lower(veredelung.Id))
+			end
+		end
 		ziegelSumme += wert
-		ziegelZeilen[art.Id].Text = art.Name .. "-Ziegel: " .. wert
+		local zusatz = if #extras > 0 then " (" .. table.concat(extras, ", ") .. ")" else ""
+		ziegelZeilen[art.Id].Text = art.Name .. "-Ziegel: " .. wert .. zusatz
 		ziegelZeilen[art.Id].Visible = wert > 0
 	end
 	ziegelSummenZeile.Text = "Ziegel: " .. ziegelSumme
@@ -157,6 +170,18 @@ end
 for _, art in GameConfig.Steinarten do
 	inventar:WaitForChild(art.Id).Changed:Connect(anzeigeAktualisieren)
 	ziegelOrdner:WaitForChild(art.Id).Changed:Connect(anzeigeAktualisieren)
+end
+-- Veredelte Ziegel (z. B. "Granit_Poliert") kommen erst beim ersten Mal in den Ordner
+ziegelOrdner.ChildAdded:Connect(function(anzahl)
+	if anzahl:IsA("IntValue") then
+		anzahl.Changed:Connect(anzeigeAktualisieren)
+	end
+	anzeigeAktualisieren()
+end)
+for _, anzahl in ziegelOrdner:GetChildren() do
+	if anzahl:IsA("IntValue") and not GameConfig.steinart(anzahl.Name) then
+		anzahl.Changed:Connect(anzeigeAktualisieren)
+	end
 end
 -- Funde: neue Sorten kommen erst beim ersten Fund dazu, darum auch darauf achten
 fundeOrdner.ChildAdded:Connect(function(anzahl)

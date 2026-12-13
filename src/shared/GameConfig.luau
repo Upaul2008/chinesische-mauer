@@ -190,16 +190,75 @@ GameConfig.Funde = {
 	{ Id = "Schatztruhe", Name = "Schatztruhe", Gewicht = 5, Wert = 200 },
 }
 
--- Verarbeitung an der Werkbank: Rohsteine werden zu Ziegeln (1 Stein = 1 Ziegel).
--- Man legt alle Steine auf einmal in die Werkbank. Sie arbeitet sie nacheinander ab,
--- auch während man schon wieder in der Grube gräbt. Jeder fertige Ziegel landet sofort
--- im Inventar (Inventar.Ziegel.Rohstein, Inventar.Ziegel.Granit, ...).
+----------------------------------------------------------------------
+-- Verarbeitung an der Werkbank: Rohsteine werden zu Ziegeln (1 Stein = 1 Ziegel)
+----------------------------------------------------------------------
+-- Man legt alle Steine auf einmal in die Werkbank (eine "Ladung"). Dann kommen drei Schritte,
+-- jeder mit einem kleinen Spiel:
+--   1. Schmelzen: schnell tippen (Leertaste oder Knopf), damit der Blasebalg das Feuer anheizt.
+--                 Nur wenn das Feuer heiß genug ist, schmilzt der Stein weiter.
+--   2. Formen:    gedrückt halten (Leertaste oder Knopf), die Presse drückt den Stein in Form.
+--   3. Abkühlen:  warten. Dabei darf man weggehen, z. B. schon wieder graben.
+-- Danach holt man die Ziegel ab, oder veredelt sie vorher (Polieren oder Verzaubern).
+-- Veredeln geht mit einem Knopfdruck, dauert aber länger und muss erst im Skilltree
+-- (Zweig "Handwerk") freigeschaltet werden. Veredelte Ziegel bringen mehr Gold an der Mauer.
+--
+-- Wie lange ein Schritt dauert (in Sekunden):
+--   Basis + ProStein * Anzahl Steine, aber höchstens Max.
+--   Upgrades und Fähigkeiten ("Werkbank ausbauen", "Geübte Hände") machen alle Schritte schneller.
+--
+-- Fertige Ziegel landen in Inventar.Ziegel.<Steinart> (z. B. Inventar.Ziegel.Granit),
+-- veredelte in Inventar.Ziegel.<Steinart>_<Veredelung> (z. B. Inventar.Ziegel.Granit_Poliert).
 -- Ziegel zählen NICHT zur Tragkraft, nur Rohsteine.
--- Jeder Spieler bekommt "ZeitProStein" als eigenes Attribut, damit Upgrades sie später senken können.
 GameConfig.Verarbeitung = {
-	ZeitProStein = 2, -- so viele Sekunden braucht die Werkbank für einen Stein
+	-- Grundwert für das Tempo der Werkbank. Fortschritt.luau setzt daraus das Attribut
+	-- "ZeitProStein" (Upgrades senken es). Halbe ZeitProStein = alle Schritte doppelt so schnell.
+	ZeitProStein = 2,
 	Reichweite = 10, -- so nah (in Studs) muss man an der Werkbank stehen, damit "Verarbeiten" erscheint
+
+	Schmelzen = {
+		Basis = 4,
+		ProStein = 0.2,
+		Max = 15,
+		HitzeProTipp = 0.1, -- so viel heißer wird das Feuer bei jedem Tipp (0.1 = 10 %)
+		Abkuehlen = 0.35, -- so viel kälter wird es jede Sekunde von selbst
+		MindestHitze = 0.6, -- ab dieser Hitze schmilzt der Stein (0.6 = 60 %)
+	},
+	Formen = { Basis = 3, ProStein = 0.1, Max = 10 },
+	Abkuehlen = { Basis = 5, ProStein = 0.2, Max = 20 },
+
+	-- Veredeln (wahlweise, nach dem Abkühlen).
+	--   Faktor      = so viel mal Gold bringt der Ziegel an der Mauer (1.5 = 50 % mehr)
+	--   Faehigkeit  = so heißt die Fähigkeit im Skilltree, die das freischaltet
+	Veredelungen = {
+		{ Id = "Poliert", Name = "Polieren", Faktor = 1.5, Basis = 3, ProStein = 0.15, Max = 12, Faehigkeit = "Polieren", Farbe = Color3.fromRGB(120, 190, 230) },
+		{ Id = "Verzaubert", Name = "Verzaubern", Faktor = 2.5, Basis = 6, ProStein = 0.3, Max = 25, Faehigkeit = "Verzaubern", Farbe = Color3.fromRGB(180, 110, 230) },
+	},
 }
+
+-- Veredelung über ihre Id finden, z. B. GameConfig.veredelung("Poliert").Faktor
+function GameConfig.veredelung(id)
+	for _, veredelung in GameConfig.Verarbeitung.Veredelungen do
+		if veredelung.Id == id then
+			return veredelung
+		end
+	end
+	return nil
+end
+
+-- Name der Zahl im Ordner Inventar.Ziegel, z. B. ("Granit", nil) -> "Granit",
+-- ("Granit", "Poliert") -> "Granit_Poliert"
+function GameConfig.ziegelName(steinartId, veredelungId)
+	if veredelungId then
+		return steinartId .. "_" .. veredelungId
+	end
+	return steinartId
+end
+
+-- Wie lange dauert ein Schritt für so viele Steine? (ohne Upgrades)
+function GameConfig.schrittDauer(schritt, anzahl)
+	return math.min(schritt.Max, schritt.Basis + schritt.ProStein * anzahl)
+end
 
 -- Mauerbau: Ziegel auf die Mauer setzen und dafür Gold bekommen.
 -- Gold pro Ziegel = "Wert" der Steinart (siehe GameConfig.Steinarten oben).
@@ -294,6 +353,9 @@ GameConfig.Skilltree = {
 		{ Id = "GeuebteHaende2", Platz = { 1, 1 }, Zweig = "Handwerk", Name = "Geübte Hände II", Kosten = 2, Braucht = { "GeuebteHaende1" }, Wirkung = { ZeitProStein = -0.2 } },
 		{ Id = "Glueckspilz", Platz = { 0, 2 }, Zweig = "Handwerk", Name = "Glückspilz", Kosten = 2, Braucht = { "Sparsam" }, Wirkung = { Funde = 0.5 } },
 		{ Id = "GeuebteHaende3", Platz = { 1, 2 }, Zweig = "Handwerk", Name = "Geübte Hände III", Kosten = 4, Braucht = { "GeuebteHaende2" }, Wirkung = { ZeitProStein = -0.25 } },
+		-- Veredeln an der Werkbank (siehe GameConfig.Verarbeitung.Veredelungen)
+		{ Id = "Polieren", Platz = { 0, 3 }, Zweig = "Handwerk", Name = "Polieren", Kosten = 2, Braucht = { "Glueckspilz" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel polieren: +50 % Gold" },
+		{ Id = "Verzaubern", Platz = { 1, 3 }, Zweig = "Handwerk", Name = "Verzaubern", Kosten = 4, Braucht = { "Polieren" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel verzaubern: +150 % Gold" },
 
 		{ Id = "Maurer1", Platz = { 0.5, 0 }, Zweig = "Mauer", Name = "Flinker Maurer I", Kosten = 1, Wirkung = { ZeitProZiegel = -0.3 } },
 		{ Id = "GoldeneKelle1", Platz = { 0, 1 }, Zweig = "Mauer", Name = "Goldene Kelle I", Kosten = 2, Braucht = { "Maurer1" }, Wirkung = { Gold = 0.2 } },
@@ -391,7 +453,7 @@ GameConfig.Remotes = {
 	SteinAbbauen = "SteinAbbauen", -- Client -> Server: "Ich habe auf diese Stelle in der Grube geklickt"
 	AbbauMeldung = "AbbauMeldung", -- Server -> Client: kurzer Hinweis, z. B. "Inventar voll!"
 	WerkbankOeffnen = "WerkbankOeffnen", -- Server -> Client: "Zeig das Werkbank-Fenster"
-	VerarbeitungStarten = "VerarbeitungStarten", -- Client -> Server: "Leg meine Steine in die Werkbank"
+	WerkbankAktion = "WerkbankAktion", -- Client -> Server: "Einlegen", "Schmelzen", "Formen", "Abholen", "Poliert", "Verzaubert"
 	ZiegelGesetzt = "ZiegelGesetzt", -- Server -> Client: "Ziegel liegt hier, du hast so viel Gold bekommen"
 	LadenOeffnen = "LadenOeffnen", -- Server -> Client: "Zeig das Fenster dieses Ladens" (Werkzeuge, Faehigkeiten)
 	FortschrittDaten = "FortschrittDaten", -- Server -> Client: deine Werkzeuge und dein Skilltree

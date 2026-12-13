@@ -348,21 +348,29 @@ reisePunkteAktualisieren()
 -- Einen Ziegel setzen
 ----------------------------------------------------------------------
 
--- Der wertvollste Ziegel, den der Spieler dabeihat (oder nil)
+-- Der wertvollste Ziegel, den der Spieler dabeihat (oder nil).
+-- Veredelte Ziegel von der Werkbank (z. B. "Granit_Poliert") zählen mit ihrem Faktor.
+-- Gibt zurück: Steinart, die Zahl im Inventar, Gold-Faktor der Veredelung (1 = normal)
 local function besterZiegel(spieler)
 	local inventar = spieler:FindFirstChild("Inventar")
 	local ziegel = inventar and inventar:FindFirstChild("Ziegel")
 	if not ziegel then
-		return nil, nil
+		return nil, nil, 1
 	end
-	local beste, besteAnzahl = nil, nil
-	for _, art in GameConfig.Steinarten do
-		local anzahl = ziegel:FindFirstChild(art.Id)
-		if anzahl and anzahl.Value > 0 and (not beste or art.Wert > beste.Wert) then
-			beste, besteAnzahl = art, anzahl
+	local beste, besteAnzahl, besterFaktor = nil, nil, 1
+	local function pruefen(art, name, faktor)
+		local anzahl = ziegel:FindFirstChild(name)
+		if anzahl and anzahl.Value > 0 and (not beste or art.Wert * faktor > beste.Wert * besterFaktor) then
+			beste, besteAnzahl, besterFaktor = art, anzahl, faktor
 		end
 	end
-	return beste, besteAnzahl
+	for _, art in GameConfig.Steinarten do
+		pruefen(art, art.Id, 1)
+		for _, veredelung in GameConfig.Verarbeitung.Veredelungen do
+			pruefen(art, GameConfig.ziegelName(art.Id, veredelung.Id), veredelung.Faktor)
+		end
+	end
+	return beste, besteAnzahl, besterFaktor
 end
 
 local function ziegelAnzahl(spieler)
@@ -393,7 +401,7 @@ local function einenZiegelSetzen(spieler)
 		return false
 	end
 
-	local art, anzahl = besterZiegel(spieler)
+	local art, anzahl, veredelungsFaktor = besterZiegel(spieler)
 	if not art then
 		meldung(spieler, "Du hast keine Ziegel. Bring Steine zur Werkbank!")
 		return false
@@ -406,7 +414,8 @@ local function einenZiegelSetzen(spieler)
 
 	-- Gold mit Bonus aus dem Skilltree ("Goldene Kelle"). Bruchteile werden gesammelt,
 	-- damit auch bei billigen Ziegeln der Bonus nach und nach dazukommt.
-	local betrag = art.Wert * (spieler:GetAttribute("GoldFaktor") or 1) + (goldRest[spieler] or 0)
+	-- Veredelte Ziegel (poliert, verzaubert) bringen mehr.
+	local betrag = art.Wert * veredelungsFaktor * (spieler:GetAttribute("GoldFaktor") or 1) + (goldRest[spieler] or 0)
 	local ganze = math.floor(betrag)
 	goldRest[spieler] = betrag - ganze
 
