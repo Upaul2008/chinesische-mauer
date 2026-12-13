@@ -15,7 +15,7 @@ local GameConfig = {}
 GameConfig.Zonen = {
 	Steinbruch = {
 		Name = "Steinbruch",
-		Position = Vector3.new(-110, 0, 0),
+		Position = Vector3.new(-200, 0, 0),
 		Groesse = Vector3.new(70, 0, 80),
 	},
 	Verarbeitung = {
@@ -25,13 +25,13 @@ GameConfig.Zonen = {
 	},
 	Mauer = {
 		Name = "Mauer-Baustelle",
-		Position = Vector3.new(120, 0, 0),
+		Position = Vector3.new(220, 0, 0),
 		Groesse = Vector3.new(30, 0, 130),
 	},
 }
 
 -- Hier erscheint der Spieler (am Rand des Steinbruchs).
-GameConfig.SpawnPosition = Vector3.new(-65, 0, 0)
+GameConfig.SpawnPosition = Vector3.new(-155, 0, 0)
 
 -- Steinbruch: so viele abbaubare Steine gibt es.
 GameConfig.AnzahlSteinvorkommen = 8
@@ -41,11 +41,14 @@ GameConfig.MauerPlattformHoehe = 6 -- so hoch ist die Plattform (in Studs)
 GameConfig.MauerPlattformBreite = 16 -- Breite der Plattform (X)
 GameConfig.MauerPlattformLaenge = 120 -- Länge der Plattform (Z)
 
--- Ein Ziegel: 2 breit, 2 hoch, 4 lang.
-GameConfig.ZiegelGroesse = Vector3.new(2, 2, 4)
+-- Ein Ziegel: 1 breit, 1 hoch, 2 lang.
+GameConfig.ZiegelGroesse = Vector3.new(1, 1, 2)
 
--- So viele leere Ziegel-Plätze gibt es in der ersten Reihe der Mauer.
-GameConfig.AnzahlMauerSlots = 24
+-- Die Mauer ist ein 3D-Raster aus leeren Ziegel-Plätzen ("Slots"):
+GameConfig.MauerBreiteInZiegeln = 4 -- so viele Ziegel nebeneinander (Dicke der Mauer)
+GameConfig.MauerHoeheInZiegeln = 8 -- so viele Lagen übereinander
+GameConfig.MauerLaengeInZiegeln = 30 -- so viele Ziegel hintereinander
+-- Jede zweite Lage ist um einen halben Ziegel versetzt, wie bei einer echten Mauer.
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.
 -- Beispiel: CollectionService:GetTagged(GameConfig.Tags.Steinvorkommen)

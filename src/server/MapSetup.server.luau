@@ -68,6 +68,66 @@ local function neuesSchild(text, position, eltern)
 	beschriftung.Parent = schild
 end
 
+-- Grautöne und Gesteinsarten, aus denen zufällig gewählt wird
+local steinFarben = {
+	Color3.fromRGB(150, 150, 150), -- hellgrau
+	Color3.fromRGB(120, 118, 112), -- mittelgrau
+	Color3.fromRGB(95, 92, 88), -- dunkelgrau
+	Color3.fromRGB(140, 128, 110), -- graubraun
+	Color3.fromRGB(165, 158, 145), -- sandgrau
+	Color3.fromRGB(110, 115, 125), -- blaugrau
+}
+local steinMaterialien = {
+	Enum.Material.Rock,
+	Enum.Material.Slate,
+	Enum.Material.Basalt,
+	Enum.Material.Limestone,
+	Enum.Material.Granite,
+}
+
+-- Wählt einen zufälligen Eintrag aus einer Liste
+local function zufallsAuswahl(liste)
+	return liste[zufall:NextInteger(1, #liste)]
+end
+
+-- Baut einen unregelmäßigen Stein aus 1 bis 3 schräg gedrehten Klötzen.
+-- So sieht jeder Stein anders aus (Größe, Form, Farbe, Material).
+local function zufallsStein(name, mitte, mindestGroesse, maxGroesse, eltern)
+	local stein = Instance.new("Model")
+	stein.Name = name
+	stein.Parent = eltern
+
+	local farbe = zufallsAuswahl(steinFarben)
+	local material = zufallsAuswahl(steinMaterialien)
+
+	for teilNummer = 1, zufall:NextInteger(1, 3) do
+		local groesse = Vector3.new(
+			zufall:NextNumber(mindestGroesse, maxGroesse),
+			zufall:NextNumber(mindestGroesse, maxGroesse),
+			zufall:NextNumber(mindestGroesse, maxGroesse)
+		)
+		-- Die weiteren Klötze sitzen etwas versetzt neben dem ersten
+		local versatz = Vector3.zero
+		if teilNummer > 1 then
+			versatz = Vector3.new(zufall:NextNumber(-1, 1), 0, zufall:NextNumber(-1, 1)) * (maxGroesse / 2)
+		end
+		local klotz = neuesTeil(
+			"Teil" .. teilNummer,
+			groesse,
+			mitte + versatz + Vector3.new(0, groesse.Y * 0.4, 0), -- etwas im Boden versenkt
+			farbe,
+			material,
+			stein
+		)
+		klotz.Orientation = Vector3.new(zufall:NextNumber(-25, 25), zufall:NextNumber(0, 180), zufall:NextNumber(-25, 25))
+		if teilNummer == 1 then
+			stein.PrimaryPart = klotz
+		end
+	end
+
+	return stein
+end
+
 ----------------------------------------------------------------------
 -- Vorbereitung: alte Karte und Standard-Teile von Studio entfernen
 ----------------------------------------------------------------------
@@ -100,8 +160,8 @@ local karte = neuerOrdner("Karte", workspace)
 -- Großer Grasboden unter der ganzen Karte. Oberkante liegt bei Y = 0.
 neuesTeil(
 	"Boden",
-	Vector3.new(360, 2, 200),
-	Vector3.new(0, -1, 0),
+	Vector3.new(540, 2, 200),
+	Vector3.new(10, -1, 0),
 	Color3.fromRGB(106, 140, 72),
 	Enum.Material.Grass,
 	karte
@@ -110,8 +170,8 @@ neuesTeil(
 -- Sandweg, der alle drei Bereiche verbindet (von West nach Ost).
 neuesTeil(
 	"Weg",
-	Vector3.new(230, 0.2, 8),
-	Vector3.new(5, 0.1, 0),
+	Vector3.new(420, 0.2, 8),
+	Vector3.new(10, 0.1, 0),
 	Color3.fromRGB(194, 170, 120),
 	Enum.Material.Sand,
 	karte
@@ -158,17 +218,7 @@ local halbeBreite = steinbruch.Groesse.X / 2
 local halbeLaenge = steinbruch.Groesse.Z / 2
 
 local function felsbrocken(x, z)
-	local hoehe = zufall:NextNumber(10, 18)
-	local brocken = neuesTeil(
-		"Felsbrocken",
-		Vector3.new(zufall:NextNumber(10, 14), hoehe, zufall:NextNumber(10, 14)),
-		steinbruch.Position + Vector3.new(x, hoehe / 2, z),
-		Color3.fromRGB(90, 88, 85),
-		Enum.Material.Rock,
-		randOrdner
-	)
-	-- leicht drehen, damit es natürlicher aussieht
-	brocken.Orientation = Vector3.new(0, zufall:NextNumber(0, 90), 0)
+	zufallsStein("Felsbrocken", steinbruch.Position + Vector3.new(x, 0, z), 8, 16, randOrdner)
 end
 
 for x = -halbeBreite, halbeBreite, 10 do
@@ -188,15 +238,14 @@ for nummer = 1, GameConfig.AnzahlSteinvorkommen do
 	local x = -18 + spalte * 12 + zufall:NextNumber(-2, 2)
 	local z = -12 + reihe * 24 + zufall:NextNumber(-3, 3)
 
-	local stein = neuesTeil(
+	-- Jeder Stein bekommt eine zufällige Form, Größe, Farbe und Gesteinsart
+	local stein = zufallsStein(
 		"Steinvorkommen" .. nummer,
-		Vector3.new(5, 4, 5),
-		steinbruch.Position + Vector3.new(x, 2.3, z),
-		Color3.fromRGB(150, 150, 150),
-		Enum.Material.Rock,
+		steinbruch.Position + Vector3.new(x, 0.3, z),
+		2.5,
+		5.5,
 		vorkommenOrdner
 	)
-	stein.Orientation = Vector3.new(zufall:NextNumber(-10, 10), zufall:NextNumber(0, 90), zufall:NextNumber(-10, 10))
 
 	-- Klick-Erkennung: Der Mauszeiger wird zur Hand, wenn man auf den Stein zeigt.
 	-- Was beim Klicken passiert, baut der nächste Schritt (Abbauen).
@@ -299,38 +348,63 @@ for stufe = 1, plattformHoehe do
 	)
 end
 
--- Leere Ziegel-Plätze ("Slots") in einer Reihe oben auf der Plattform.
+-- Leere Ziegel-Plätze ("Slots") als 3D-Raster oben auf der Plattform.
+-- Lage 1 liegt direkt auf der Plattform, darüber kommen die nächsten Lagen.
+-- Jede zweite Lage ist um einen halben Ziegel versetzt (wie bei einer echten Mauer)
+-- und hat deshalb einen Ziegel weniger.
 -- Jeder Platz ist fast unsichtbar und hat einen leuchtend gelben Rahmen.
 local slotOrdner = neuerOrdner("Slots", mauerOrdner)
 local ziegel = GameConfig.ZiegelGroesse
-local anzahl = GameConfig.AnzahlMauerSlots
-local reiheLaenge = anzahl * ziegel.Z
-local startZ = -reiheLaenge / 2 + ziegel.Z / 2
+local breite = GameConfig.MauerBreiteInZiegeln
+local hoehe = GameConfig.MauerHoeheInZiegeln
+local laenge = GameConfig.MauerLaengeInZiegeln
+local slotFarbe = Color3.fromRGB(255, 220, 60)
 
-for nummer = 1, anzahl do
-	local slot = neuesTeil(
-		"Slot" .. nummer,
-		ziegel,
-		mauer.Position + Vector3.new(0, plattformHoehe + ziegel.Y / 2, startZ + (nummer - 1) * ziegel.Z),
-		Color3.fromRGB(255, 220, 60),
-		Enum.Material.Neon,
-		slotOrdner
-	)
-	slot.Transparency = 0.85
-	slot.CanCollide = false -- man kann durchlaufen, solange noch kein Ziegel drin ist
-	slot:SetAttribute("SlotNummer", nummer)
-	slot:SetAttribute("Belegt", false)
+local slotNummer = 0
+for lage = 1, hoehe do
+	local lageOrdner = neuerOrdner("Lage" .. lage, slotOrdner)
+	local versetzt = (lage % 2 == 0) -- gerade Lagen sind versetzt
+	local anzahlInReihe = laenge
+	local startZ = -laenge * ziegel.Z / 2 + ziegel.Z / 2
+	if versetzt then
+		anzahlInReihe = laenge - 1
+		startZ += ziegel.Z / 2
+	end
 
-	-- Leuchtender Rahmen um den leeren Platz
-	local rahmen = Instance.new("SelectionBox")
-	rahmen.Adornee = slot
-	rahmen.Color3 = Color3.fromRGB(255, 220, 60)
-	rahmen.LineThickness = 0.08
-	rahmen.Parent = slot
+	for reihe = 1, breite do
+		for spalte = 1, anzahlInReihe do
+			slotNummer += 1
+			local position = mauer.Position
+				+ Vector3.new(
+					(reihe - (breite + 1) / 2) * ziegel.X, -- quer zur Mauer, mittig
+					plattformHoehe + (lage - 0.5) * ziegel.Y, -- Höhe der Lage
+					startZ + (spalte - 1) * ziegel.Z -- entlang der Mauer
+				)
 
-	CollectionService:AddTag(slot, GameConfig.Tags.MauerSlot)
+			local slot = neuesTeil("Slot" .. slotNummer, ziegel, position, slotFarbe, Enum.Material.Neon, lageOrdner)
+			slot.Transparency = 0.9
+			slot.CanCollide = false -- man kann durchlaufen, solange noch kein Ziegel drin ist
+			slot.CastShadow = false
+			slot:SetAttribute("SlotNummer", slotNummer)
+			slot:SetAttribute("Lage", lage)
+			slot:SetAttribute("Reihe", reihe)
+			slot:SetAttribute("Spalte", spalte)
+			slot:SetAttribute("Belegt", false)
+
+			-- Leuchtender Rahmen um den leeren Platz.
+			-- Die unterste Lage leuchtet am stärksten, höhere Lagen sind blasser.
+			local rahmen = Instance.new("SelectionBox")
+			rahmen.Adornee = slot
+			rahmen.Color3 = slotFarbe
+			rahmen.LineThickness = 0.04
+			rahmen.Transparency = if lage == 1 then 0 else 0.7
+			rahmen.Parent = slot
+
+			CollectionService:AddTag(slot, GameConfig.Tags.MauerSlot)
+		end
+	end
 end
 
-neuesSchild("Mauer-Baustelle", mauer.Position + Vector3.new(0, plattformHoehe + 12, 0), mauerOrdner)
+neuesSchild("Mauer-Baustelle", mauer.Position + Vector3.new(0, plattformHoehe + hoehe * ziegel.Y + 8, 0), mauerOrdner)
 
 print("[MapSetup] Karte gebaut: Steinbruch, Verarbeitung, Mauer-Baustelle")
