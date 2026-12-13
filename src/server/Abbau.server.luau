@@ -49,7 +49,7 @@ local abbauMeldungEvent = neuesRemoteEvent(GameConfig.Remotes.AbbauMeldung)
 -- Inventar und Spieler-Werte
 ----------------------------------------------------------------------
 
--- Wann hat welcher Spieler zuletzt geschlagen? (Schutz gegen Auto-Klicker)
+-- Wann hat welcher Spieler zuletzt geschlagen? (für die Abklingzeit)
 local letzterSchlag = {}
 
 local function spielerVorbereiten(spieler)
@@ -161,9 +161,9 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, stein)
 		return
 	end
 
-	-- 3. Nicht schneller als ein Mensch klicken kann (gegen Auto-Klicker)
+	-- 3. Ist die kurze Pause (Abklingzeit) vorbei?
 	local jetzt = os.clock()
-	if letzterSchlag[spieler] and jetzt - letzterSchlag[spieler] < Abbau.KlickSchutz then
+	if letzterSchlag[spieler] and jetzt - letzterSchlag[spieler] < Abbau.Abklingzeit then
 		return
 	end
 

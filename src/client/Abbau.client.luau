@@ -125,9 +125,9 @@ local function aufKlick(stein)
 	if stein:GetAttribute("Abgebaut") then
 		return
 	end
-	-- Gleicher Klick-Schutz wie auf dem Server (gegen Auto-Klicker)
+	-- Abklingzeit schon hier beachten, damit der Stein nur bei zählenden Schlägen blitzt
 	local jetzt = os.clock()
-	if jetzt - letzterKlick < Abbau.KlickSchutz then
+	if jetzt - letzterKlick < Abbau.Abklingzeit then
 		return
 	end
 	letzterKlick = jetzt
