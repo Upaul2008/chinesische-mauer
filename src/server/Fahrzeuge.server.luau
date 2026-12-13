@@ -10,6 +10,11 @@
 --   3. Jeder Spieler hat höchstens ein Fahrzeug auf der Karte (Ordner workspace.Fahrzeuge).
 --   4. Steigt der Besitzer ein, übernimmt sein Computer die Physik des Fahrzeugs.
 --      Gefahren wird dann vom Client (src/client/Fahrzeuge.client.luau), damit es ohne Verzögerung lenkt.
+--   5. Beladen und Abladen (Taste B hinten am Fahrzeug, Einstellungen in GameConfig.Beladen):
+--        - Irgendwo auf der Karte: "Beladen". Deine Rohsteine fliegen einer nach dem anderen
+--          auf die Ladefläche und bleiben dort sichtbar liegen.
+--        - Nah an der Werkstatt in der Stadt: "Abladen". Die Steine fliegen zurück zu dir ins Inventar.
+--          (Dabei darfst du mehr haben als deine Tragkraft, du bringst sie ja direkt in die Werkstatt.)
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -18,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local FahrzeugModelle = require(script.Parent.FahrzeugModelle)
 local FahrzeugBesitz = require(script.Parent.FahrzeugBesitz)
+local Fortschritt = require(script.Parent.Fortschritt)
 
 local Fahren = GameConfig.Fahren
 local REICHWEITE = 14 -- so nah (in Studs) muss man zum Kaufen an der Ladentür stehen
@@ -46,6 +52,8 @@ end
 local aktionEvent = neuesRemoteEvent(Fahren.RemoteAktion)
 local datenEvent = neuesRemoteEvent(Fahren.RemoteDaten)
 local meldungEvent = neuesRemoteEvent(GameConfig.Remotes.AbbauMeldung)
+local flugEvent = neuesRemoteEvent(Fahren.RemoteFlug)
+local Beladen = GameConfig.Beladen
 
 local function meldung(spieler, text)
 	if text then
@@ -243,6 +251,276 @@ local function einsteigenVorbereiten(spieler, modell)
 	end)
 end
 
+----------------------------------------------------------------------
+-- Ladefläche: Steine zeigen, beladen, abladen
+----------------------------------------------------------------------
+
+local laeuft = {} -- [spieler] = true, solange gerade beladen oder abgeladen wird
+
+local function ladeplatz(modell)
+	local info = GameConfig.fahrzeug(modell:GetAttribute("FahrzeugId") or "")
+	if not info or not modell:GetAttribute("LadeFlaeche") then
+		return 0
+	end
+	return info.Ladeplatz or 0
+end
+
+-- Wo liegt der Stein Nummer "nummer" auf der Ladefläche? (Reihe für Reihe von vorne, dann Lage für Lage)
+local function steinPlatz(modell, nummer)
+	local boden = modell:GetAttribute("LadeBoden")
+	local flaeche = modell:GetAttribute("LadeFlaeche")
+	local spalten = math.max(1, math.floor(flaeche.X / 1))
+	local reihen = math.max(1, math.floor(flaeche.Y / 1.1))
+	local k = nummer - 1
+	local lage = k // (spalten * reihen)
+	local rest = k % (spalten * reihen)
+	local spalte = rest % spalten
+	local reihe = rest // spalten
+	local versatz = Vector3.new(
+		(spalte + 0.5) * flaeche.X / spalten - flaeche.X / 2,
+		0.35 + lage * 0.75,
+		(reihe + 0.5) * flaeche.Y / reihen - flaeche.Y / 2
+	)
+	return modell.PrimaryPart.CFrame * CFrame.new(boden + versatz)
+end
+
+local function steinFarbe(artId)
+	for _, art in GameConfig.Steinarten do
+		if art.Id == artId then
+			return art.Farbe
+		end
+	end
+	return Color3.fromRGB(150, 145, 135)
+end
+
+local function steinHinlegen(modell, nummer, farbe)
+	local ordner = modell:FindFirstChild("Ladung")
+	if not ordner then
+		ordner = Instance.new("Folder")
+		ordner.Name = "Ladung"
+		ordner.Parent = modell
+	end
+	local stein = Instance.new("Part")
+	stein.Name = "Stein" .. nummer
+	stein.Size = Vector3.new(0.9, 0.7, 1)
+	stein.CFrame = steinPlatz(modell, nummer) * CFrame.Angles(0, (nummer % 5 - 2) * 0.12, 0)
+	stein.Color = farbe
+	stein.Material = Enum.Material.Slate
+	stein.CanCollide = false
+	stein.CanQuery = false
+	stein.CanTouch = false
+	stein.Massless = true
+	stein.Parent = ordner
+	local schweiss = Instance.new("WeldConstraint")
+	schweiss.Part0 = modell.PrimaryPart
+	schweiss.Part1 = stein
+	schweiss.Parent = stein
+end
+
+local function steinWegnehmen(modell, nummer)
+	local ordner = modell:FindFirstChild("Ladung")
+	local stein = ordner and ordner:FindFirstChild("Stein" .. nummer)
+	if stein then
+		stein:Destroy()
+	end
+end
+
+-- Alle Steine neu auf die Ladefläche legen (nach dem Rufen oder Laden des Spielstands)
+local function ladungZeigen(spieler, modell)
+	local alt = modell:FindFirstChild("Ladung")
+	if alt then
+		alt:Destroy()
+	end
+	if ladeplatz(modell) == 0 then
+		return
+	end
+	local nummer = 0
+	for _, art in GameConfig.Steinarten do
+		local anzahl = FahrzeugBesitz.ladung(spieler, modell:GetAttribute("FahrzeugId"))[art.Id] or 0
+		for _ = 1, anzahl do
+			nummer += 1
+			steinHinlegen(modell, nummer, art.Farbe)
+		end
+	end
+end
+
+local function nahAnWerkstatt(position)
+	local werkstatt = GameConfig.Zonen.Verarbeitung.Position
+	return (Vector3.new(position.X, 0, position.Z) - Vector3.new(werkstatt.X, 0, werkstatt.Z)).Magnitude <= Beladen.WerkstattRadius
+end
+
+local function stehtDabei(spieler, kante)
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	return wurzel and kante.Parent and (wurzel.Position - kante.Position).Magnitude <= Beladen.Reichweite + 6, wurzel
+end
+
+local function beladen(spieler, modell, kante)
+	local id = modell:GetAttribute("FahrzeugId")
+	local platz = ladeplatz(modell)
+	local ladung = FahrzeugBesitz.ladung(spieler, id)
+	local inventar = spieler:FindFirstChild("Inventar")
+	local geladen = 0
+	while modell.Parent and inventar do
+		local anzahl = FahrzeugBesitz.ladungAnzahl(spieler, id)
+		if anzahl >= platz then
+			break
+		end
+		local dabei, wurzel = stehtDabei(spieler, kante)
+		if not dabei then
+			meldung(spieler, "Zu weit weg vom Fahrzeug, Beladen gestoppt.")
+			break
+		end
+		-- Den wertvollsten Stein zuerst
+		local art = nil
+		for i = #GameConfig.Steinarten, 1, -1 do
+			local wert = inventar:FindFirstChild(GameConfig.Steinarten[i].Id)
+			if wert and wert:IsA("IntValue") and wert.Value > 0 then
+				art = GameConfig.Steinarten[i]
+				wert.Value -= 1
+				break
+			end
+		end
+		if not art then
+			break
+		end
+		ladung[art.Id] = (ladung[art.Id] or 0) + 1
+		geladen += 1
+		local nummer = anzahl + 1
+		local ziel = steinPlatz(modell, nummer)
+		flugEvent:FireAllClients(wurzel.Position + Vector3.new(0, 1, 0), modell.PrimaryPart, modell.PrimaryPart.CFrame:ToObjectSpace(ziel), art.Farbe, Beladen.FlugDauer)
+		task.delay(Beladen.FlugDauer, function()
+			-- Erst hinlegen, wenn der fliegende Stein angekommen ist
+			if modell.Parent and FahrzeugBesitz.ladungAnzahl(spieler, id) >= nummer then
+				steinHinlegen(modell, nummer, art.Farbe)
+			end
+		end)
+		task.wait(Beladen.ZeitProStein)
+	end
+	local jetzt = FahrzeugBesitz.ladungAnzahl(spieler, id)
+	if geladen > 0 then
+		meldung(spieler, geladen .. " Steine aufgeladen (" .. jetzt .. "/" .. platz .. "). Ab zur Werkstatt, dort mit B abladen!")
+	elseif jetzt >= platz then
+		meldung(spieler, "Die Ladefläche ist voll.")
+	else
+		meldung(spieler, "Du hast keine Rohsteine dabei.")
+	end
+end
+
+local function abladen(spieler, modell, kante)
+	local id = modell:GetAttribute("FahrzeugId")
+	local ladung = FahrzeugBesitz.ladung(spieler, id)
+	local inventar = spieler:FindFirstChild("Inventar")
+	local abgeladen = 0
+	while modell.Parent and inventar do
+		local anzahl = FahrzeugBesitz.ladungAnzahl(spieler, id)
+		if anzahl <= 0 then
+			break
+		end
+		local dabei, wurzel = stehtDabei(spieler, kante)
+		if not dabei then
+			meldung(spieler, "Zu weit weg vom Fahrzeug, Abladen gestoppt.")
+			break
+		end
+		local art = nil
+		for _, a in GameConfig.Steinarten do
+			if (ladung[a.Id] or 0) > 0 then
+				art = a
+				break
+			end
+		end
+		if not art then
+			break
+		end
+		ladung[art.Id] -= 1
+		if ladung[art.Id] <= 0 then
+			ladung[art.Id] = nil
+		end
+		local start = steinPlatz(modell, anzahl)
+		steinWegnehmen(modell, anzahl)
+		flugEvent:FireAllClients(start.Position, wurzel, CFrame.new(0, 0.5, 0), art.Farbe, Beladen.FlugDauer)
+		local wert = inventar:FindFirstChild(art.Id)
+		if not wert then
+			wert = Instance.new("IntValue")
+			wert.Name = art.Id
+			wert.Parent = inventar
+		end
+		wert.Value += 1
+		abgeladen += 1
+		task.wait(Beladen.ZeitProStein)
+	end
+	if abgeladen > 0 then
+		meldung(spieler, abgeladen .. " Steine abgeladen. Bring sie in der Werkstatt zum Ofen!")
+	end
+end
+
+local function ladeKnopfVorbereiten(spieler, modell)
+	local kante = modell:FindFirstChild("Ladekante")
+	if not kante or ladeplatz(modell) == 0 then
+		return
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "Laden"
+	prompt.ActionText = "Beladen"
+	prompt.KeyboardKeyCode = Beladen.Taste
+	prompt.MaxActivationDistance = Beladen.Reichweite
+	prompt.RequiresLineOfSight = false
+	prompt.UIOffset = Vector2.new(0, 60) -- nicht über "Einsteigen" legen
+	prompt.Parent = kante
+
+	prompt.Triggered:Connect(function(wer)
+		if wer ~= spieler or laeuft[spieler] then
+			return
+		end
+		laeuft[spieler] = true
+		prompt.Enabled = false
+		if nahAnWerkstatt(kante.Position) then
+			abladen(spieler, modell, kante)
+		else
+			beladen(spieler, modell, kante)
+		end
+		laeuft[spieler] = nil
+		datenSenden(spieler, false)
+	end)
+end
+
+-- Zweimal pro Sekunde: "Beladen" oder "Abladen"? Und wie voll ist die Ladefläche?
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for spieler, modell in unterwegs do
+			local kante = modell.Parent and modell:FindFirstChild("Ladekante")
+			local prompt = kante and kante:FindFirstChild("Laden")
+			if prompt then
+				local id = modell:GetAttribute("FahrzeugId")
+				local anzahl = FahrzeugBesitz.ladungAnzahl(spieler, id)
+				local platz = ladeplatz(modell)
+				local sitz = modell:FindFirstChild("Sitz")
+				local amAbladen = nahAnWerkstatt(kante.Position)
+				prompt.ActionText = if amAbladen then "Abladen" else "Beladen"
+				prompt.ObjectText = "Ladung " .. anzahl .. "/" .. platz
+				prompt.Enabled = not laeuft[spieler]
+					and not (sitz and sitz.Occupant)
+					and (if amAbladen then anzahl > 0 else anzahl < platz)
+			end
+		end
+	end
+end)
+
+FahrzeugBesitz.beiLaden = function(spieler)
+	local modell = unterwegs[spieler]
+	if modell and modell.Parent then
+		ladungZeigen(spieler, modell)
+	end
+end
+
+-- Rebirth: Die Steine auf den Ladeflächen sind weg (wie alle anderen Steine auch)
+Fortschritt.RebirthPassiert.Event:Connect(function(spieler)
+	local d = FahrzeugBesitz.holen(spieler)
+	d.Ladung = {}
+	FahrzeugBesitz.beiLaden(spieler)
+	datenSenden(spieler, false)
+end)
+
 local letztesRufen = {} -- [spieler] = Zeit
 
 local function rufen(spieler, fahrzeugId)
@@ -291,6 +569,8 @@ local function rufen(spieler, fahrzeugId)
 	modell.Parent = fahrzeugOrdner
 	unterwegs[spieler] = modell
 	einsteigenVorbereiten(spieler, modell)
+	ladeKnopfVorbereiten(spieler, modell)
+	ladungZeigen(spieler, modell)
 
 	FahrzeugBesitz.auswaehlen(spieler, fahrzeugId)
 	return true, GameConfig.fahrzeug(fahrzeugId).Name .. " ist da! Geh hin und drück E zum Einsteigen."
@@ -347,6 +627,7 @@ Players.PlayerRemoving:Connect(function(spieler)
 	wegschicken(spieler)
 	letzteAktion[spieler] = nil
 	letztesRufen[spieler] = nil
+	laeuft[spieler] = nil
 end)
 
 -- Ein Fahrzeug, das ins Wasser oder in die Tiefe gefallen ist, verschwindet nach einer Weile.

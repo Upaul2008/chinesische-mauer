@@ -10,6 +10,7 @@
 --                  "Lenkung"   (AngularVelocity): dreht es nach links oder rechts und hält es gerade
 --
 -- Vorne ist immer -Z (wie bei allen Roblox-Teilen). Die Räder stehen bei Y = 0 auf dem Boden.
+-- Fahrzeuge mit Ladefläche haben die Attribute LadeBoden und LadeFlaeche (siehe ladeflaeche unten).
 -- Die fertigen Vorlagen liegen in ReplicatedStorage.FahrzeugVorlagen, damit der Laden sie als Bild zeigen kann.
 
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
@@ -98,22 +99,18 @@ local function lichter(modell, breite, hoehe, vorneZ, hintenZ)
 	end
 end
 
--- Ein paar Steine als Ladung (nur Deko)
-local function ladung(modell, mitte, flaeche, anzahl)
-	local zufall = Random.new(42) -- immer gleich, damit jedes Fahrzeug gleich aussieht
-	for i = 1, anzahl do
-		local groesse = zufall:NextNumber(0.9, 1.6)
-		local stein = teil(
-			modell,
-			"Ladung",
-			Vector3.new(groesse, groesse * 0.8, groesse * 1.2),
-			CFrame.new(mitte + Vector3.new(zufall:NextNumber(-flaeche.X, flaeche.X) / 2, groesse * 0.4, zufall:NextNumber(-flaeche.Y, flaeche.Y) / 2))
-				* CFrame.Angles(0, zufall:NextNumber(0, math.pi), 0),
-			Color3.fromRGB(130, 128, 122):Lerp(Color3.fromRGB(190, 170, 130), (i % 3) / 3),
-			Enum.Material.Slate
-		)
-		stein.CanCollide = false
-	end
+-- Die Ladefläche: Hier landen beim Beladen die Steine (siehe FahrzeugLadung.luau).
+-- boden = Mitte der Fläche, auf der die Steine liegen, flaeche = Breite (X) und Länge (Z).
+-- Hinten an der Ladefläche kommt ein unsichtbarer "Ladekante"-Block, an dem "Beladen" erscheint.
+local function ladeflaeche(modell, boden, flaeche, hintenZ)
+	local fahrgestell = modell.PrimaryPart
+	-- Gespeichert relativ zum Fahrgestell, damit es überall auf der Karte stimmt
+	modell:SetAttribute("LadeBoden", boden - fahrgestell.Position)
+	modell:SetAttribute("LadeFlaeche", flaeche)
+	local kante = teil(modell, "Ladekante", Vector3.new(flaeche.X, 2, 1), CFrame.new(boden.X, boden.Y + 1, hintenZ + 0.8), Color3.new(1, 1, 1))
+	kante.Transparency = 1
+	kante.CanCollide = false
+	kante.CanQuery = false
 end
 
 ----------------------------------------------------------------------
@@ -142,7 +139,7 @@ function Arten.Karren(modell, farbe)
 		local stuetze = teil(modell, "Stuetze", Vector3.new(0.3, 1.6, 0.3), CFrame.new(x * 1.8, boden - 0.9, -laenge / 2 + 0.6), HOLZ, Enum.Material.Wood)
 		stuetze.CanCollide = false
 	end
-	ladung(modell, Vector3.new(0, boden + 0.2, 2), Vector2.new(3.5, 2), 5)
+	ladeflaeche(modell, Vector3.new(0, boden + 0.2, 0), Vector2.new(breite - 0.8, laenge - 0.8), laenge / 2)
 	sitz(modell, 0, boden + 0.8, -1)
 	return laenge
 end
@@ -173,7 +170,7 @@ function Arten.Transporter(modell, farbe)
 		teil(modell, "Bordwand", Vector3.new(0.3, 1.4, ladeLaenge), CFrame.new(x * (breite / 2 - 0.15), boden + 1.2, ladeMitte), farbe)
 	end
 	teil(modell, "Heckklappe", Vector3.new(breite, 1.4, 0.3), CFrame.new(0, boden + 1.2, hinten - 0.15), farbe)
-	ladung(modell, Vector3.new(0, boden + 0.5, ladeMitte), Vector2.new(4.5, ladeLaenge - 1.5), 8)
+	ladeflaeche(modell, Vector3.new(0, boden + 0.5, ladeMitte), Vector2.new(breite - 0.8, ladeLaenge - 0.8), hinten)
 	for _, z in { vorne + 2.5, hinten - 2.5 } do
 		for _, x in { -1, 1 } do
 			rad(modell, x * (breite / 2 - 0.3), 1.3, z, 1.3, 0.8)
@@ -214,7 +211,7 @@ function Arten.Lastwagen(modell, farbe)
 	end
 	teil(modell, "Stirnwand", Vector3.new(breite, 2, 0.3), CFrame.new(0, boden + 2, ladeVorne), farbe)
 	teil(modell, "Heckklappe", Vector3.new(breite, 2, 0.3), CFrame.new(0, boden + 2, hinten - 0.15), farbe)
-	ladung(modell, Vector3.new(0, boden + 1, ladeMitte), Vector2.new(6, ladeLaenge - 2), 16)
+	ladeflaeche(modell, Vector3.new(0, boden + 1, ladeMitte), Vector2.new(breite - 0.8, ladeLaenge - 0.8), hinten)
 	-- Räder: vorne einzeln, hinten doppelt
 	for _, z in { vorne + 3, hinten - 3, hinten - 6 } do
 		for _, x in { -1, 1 } do
@@ -328,6 +325,99 @@ function FahrzeugModelle.vorlagenAnlegen()
 	end
 	ordner.Parent = ReplicatedStorage
 	return ordner
+end
+
+----------------------------------------------------------------------
+-- Der Linienbus (gehört niemandem, fährt nach Fahrplan, siehe Bus.server.luau)
+----------------------------------------------------------------------
+
+-- Gibt ein Modell zurück: vorne ist -Z, Räder bei Y = 0. Alle Teile sind CanCollide = false,
+-- damit der Bus niemanden wegschiebt. Die Sitze sind normale Seats (kein Lenkrad).
+function FahrzeugModelle.busBauen()
+	local einstellungen = GameConfig.Bus
+	local farbe = einstellungen.Farbe
+	local modell = Instance.new("Model")
+	modell.Name = "Linienbus"
+
+	local fahrgestell = Instance.new("Part")
+	fahrgestell.Name = "Fahrgestell"
+	fahrgestell.Size = Vector3.new(4, 1, 6)
+	fahrgestell.CFrame = CFrame.new(0, 1, 0)
+	fahrgestell.Transparency = 1
+	fahrgestell.CanCollide = false
+	fahrgestell.CanQuery = false
+	fahrgestell.CanTouch = false
+	fahrgestell.Parent = modell
+	modell.PrimaryPart = fahrgestell
+
+	local breite, laenge, boden, hoehe = 8, 26, 2, 7.5
+	local vorne, hinten = -laenge / 2, laenge / 2
+	local dachY = boden + hoehe
+
+	teil(modell, "Boden", Vector3.new(breite, 0.6, laenge), CFrame.new(0, boden, 0), DUNKELGRAU)
+	teil(modell, "Dach", Vector3.new(breite, 0.5, laenge), CFrame.new(0, dachY, 0), farbe)
+	-- Seitenwände: unten Blech, oben ein Fensterband
+	for _, x in { -1, 1 } do
+		teil(modell, "Wand", Vector3.new(0.3, 2.8, laenge), CFrame.new(x * (breite / 2 - 0.15), boden + 1.7, 0), farbe)
+		local fenster = teil(modell, "Fenster", Vector3.new(0.2, hoehe - 3.4, laenge - 1), CFrame.new(x * (breite / 2 - 0.15), boden + 3.1 + (hoehe - 3.4) / 2, 0), GLAS, Enum.Material.Glass)
+		fenster.Transparency = 0.5
+		teil(modell, "Streifen", Vector3.new(0.35, 0.5, laenge), CFrame.new(x * (breite / 2 - 0.15), boden + 2.8, 0), Color3.new(1, 1, 1))
+	end
+	teil(modell, "Front", Vector3.new(breite, 3, 0.3), CFrame.new(0, boden + 1.8, vorne + 0.15), farbe)
+	local scheibe = teil(modell, "Frontscheibe", Vector3.new(breite - 0.4, hoehe - 3.3, 0.2), CFrame.new(0, boden + 3.3 + (hoehe - 3.3) / 2 - 0.2, vorne + 0.15), GLAS, Enum.Material.Glass)
+	scheibe.Transparency = 0.5
+	teil(modell, "Heck", Vector3.new(breite, hoehe, 0.3), CFrame.new(0, boden + hoehe / 2, hinten - 0.15), farbe)
+
+	-- Anzeige über der Frontscheibe: "Linie 1"
+	local anzeige = teil(modell, "Anzeige", Vector3.new(breite - 1, 1, 0.2), CFrame.new(0, dachY - 0.7, vorne - 0.05), Color3.fromRGB(20, 20, 20))
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.CanvasSize = Vector2.new(350, 50)
+	gui.Parent = anzeige
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.Arcade
+	text.TextScaled = true
+	text.TextColor3 = Color3.fromRGB(255, 180, 40)
+	text.Text = einstellungen.Anzeige
+	text.Parent = gui
+
+	-- Sitzbänke: zwei Reihen hintereinander, Blick nach vorne
+	local nummer = 0
+	for z = vorne + 6, hinten - 3, 4 do
+		for _, x in { -1, 1 } do
+			nummer += 1
+			local sitz = Instance.new("Seat")
+			sitz.Name = "Sitz" .. nummer
+			sitz.Size = Vector3.new(2, 1, 2)
+			sitz.CFrame = CFrame.new(x * 2, boden + 0.8, z)
+			sitz.Color = Color3.fromRGB(60, 90, 160)
+			sitz.Material = Enum.Material.Fabric
+			sitz.Massless = true
+			sitz.CanTouch = false -- nur über "Einsteigen", nicht aus Versehen beim Vorbeilaufen
+			sitz.Parent = modell
+			local schweiss = Instance.new("WeldConstraint")
+			schweiss.Part0 = fahrgestell
+			schweiss.Part1 = sitz
+			schweiss.Parent = sitz
+			teil(modell, "Lehne", Vector3.new(2, 2, 0.3), CFrame.new(x * 2, boden + 2, z + 1), Color3.fromRGB(60, 90, 160))
+		end
+	end
+
+	for _, z in { vorne + 4, hinten - 5 } do
+		for _, x in { -1, 1 } do
+			rad(modell, x * (breite / 2 - 0.4), 1.6, z, 1.6, 1)
+		end
+	end
+	lichter(modell, breite, boden + 1, vorne, hinten)
+
+	for _, t in modell:GetDescendants() do
+		if t:IsA("BasePart") then
+			t.CanCollide = false
+		end
+	end
+	return modell
 end
 
 return FahrzeugModelle

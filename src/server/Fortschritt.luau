@@ -224,8 +224,6 @@ function Fortschritt.aktualisieren(spieler)
 	spieler:SetAttribute("Dynamit", d.Werkzeuge.Dynamit)
 
 	local tragkraft = GameConfig.Abbau.Tragkraft + plus("Tragkraft")
-	-- Ladefläche des besten Fahrzeugs (setzt FahrzeugBesitz.luau)
-	tragkraft += spieler:GetAttribute("FahrzeugTragkraft") or 0
 	if RunService:IsStudio() and GameConfig.Test.UnendlichTragen then
 		tragkraft = 999999 -- Testmodus in Studio: unendlich großer Rucksack
 	end
