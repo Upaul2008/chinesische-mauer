@@ -19,6 +19,7 @@ local BauHelfer = require(script.Parent.BauHelfer)
 local Stadt = require(script.Parent.Stadt)
 local Grube = require(script.Parent.Grube)
 local Werkstatt = require(script.Parent.Werkstatt)
+local Ausschmueckung = require(script.Parent.Ausschmueckung)
 
 -- Werkzeuge zum Bauen (siehe BauHelfer.luau)
 local zufall = BauHelfer.zufall
@@ -200,7 +201,7 @@ for _, seite in { -1, 1 } do
 	end
 end
 
--- Die Hauptstraße aus Asphalt, mit weißem Mittelstreifen.
+-- Die Hauptstraße: gepflasterte Steinstraße (siehe BauHelfer.strasse).
 -- Breit genug, damit später Autos darauf fahren können.
 local strasseOrdner = neuerOrdner("Strasse", karte)
 
@@ -310,6 +311,10 @@ Werkstatt.bauen(verarbeitungOrdner)
 Stadt.bauen(karte)
 local stadt = Zonen.Stadt
 
+-- Deko für die ganze Karte: Stadtplatz, Stadttore, Fluss, Lager, Bauernhof, Garten,
+-- Tempel, Berge und mehr Natur (siehe Ausschmueckung.luau)
+Ausschmueckung.bauen(karte)
+
 ----------------------------------------------------------------------
 -- ZONE 3: Mauer-Baustelle
 -- Die Mauer selbst (endlos, mit Wachtürmen, Wiese und Straße nach Osten)
@@ -334,6 +339,11 @@ local sperrBereiche = {
 	{ mauerStrecke.StartX - mauerStrecke.TurmBreite - 10, ostRand + 10, mauerStrecke.MitteZ - 15, 14 }, -- Mauer mit Straße daneben
 	{ GameConfig.Rebirth.AltarPosition.X - 12, GameConfig.Rebirth.AltarPosition.X + 12, GameConfig.Rebirth.AltarPosition.Z - 12, GameConfig.Rebirth.AltarPosition.Z + 12 }, -- Rebirth-Altar
 }
+
+-- Plätze, die die Ausschmückung belegt (Bauernhof, Garten, Tempel, Lager ...)
+for _, bereich in Ausschmueckung.sperrBereiche() do
+	table.insert(sperrBereiche, bereich)
+end
 
 local function istFrei(x, z)
 	for _, bereich in sperrBereiche do
