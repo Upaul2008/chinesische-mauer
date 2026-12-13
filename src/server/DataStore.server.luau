@@ -8,6 +8,7 @@
 --   Werkzeuge     freigeschaltete Hacken, wie lange sie noch halten, welche in der Hand ist
 --   Skilltree     Skillpunkte und gelernte Fähigkeiten (extra, damit ein Rebirth sie behalten kann)
 --   Upgrades      Stufen aus dem Upgrades-Laden
+--   Rebirths      wie oft der Spieler schon neu angefangen hat
 --   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
 --   Mauer         welche Plätze belegt sind und mit welcher Steinart
 --
@@ -119,6 +120,7 @@ local function spielstandSammeln(spieler)
 		Werkzeuge = Fortschritt.werkzeugeSpeichern(spieler),
 		Skilltree = Fortschritt.skilltreeSpeichern(spieler),
 		Upgrades = Fortschritt.upgradesSpeichern(spieler),
+		Rebirths = Fortschritt.rebirthsSpeichern(spieler),
 		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
 		Mauer = {},
 	}
@@ -279,6 +281,7 @@ local function laden(spieler)
 	-- Werkzeuge, Skilltree und Upgrades (rechnet danach Kraft, Tragkraft usw. neu aus).
 	-- Alte Spielstände ohne diese Einträge fangen mit Holzhacke und leerem Skilltree an.
 	Fortschritt.laden(spieler, stand.Werkzeuge, stand.Skilltree, stand.Upgrades)
+	Fortschritt.rebirthsLaden(spieler, stand.Rebirths)
 
 	-- Fahrzeuge (alte Spielstände ohne diesen Eintrag haben noch keine)
 	FahrzeugBesitz.laden(spieler, stand.Fahrzeuge)
@@ -318,6 +321,13 @@ game:BindToClose(function()
 	task.wait() -- den Speicherungen einen Moment geben, um loszulaufen
 	while laufendeSpeicherungen > 0 and os.clock() - start < 25 do
 		task.wait(0.1)
+	end
+end)
+
+-- Nach einem Rebirth sofort speichern, damit der Neuanfang nicht verloren geht
+Fortschritt.RebirthPassiert.Event:Connect(function(spieler)
+	if geladen[spieler] and not fertig[spieler] then
+		task.spawn(speichern, spieler, spielstandSammeln(spieler))
 	end
 end)
 

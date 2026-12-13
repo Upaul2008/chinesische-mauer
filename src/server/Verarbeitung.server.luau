@@ -222,8 +222,12 @@ local function naechsterStein(spieler)
 	return nil
 end
 
+local durchlauf = {} -- [spieler] = Nummer; ändert sich beim Rebirth, dann hört die alte Werkbank auf
+
 local function arbeiten(spieler)
 	laeuft[spieler] = true
+	durchlauf[spieler] = (durchlauf[spieler] or 0) + 1
+	local meinDurchlauf = durchlauf[spieler]
 	while spieler.Parent do
 		local art = naechsterStein(spieler)
 		if not art then
@@ -238,6 +242,9 @@ local function arbeiten(spieler)
 		steinAnzeigen(art)
 
 		task.wait(zeit)
+		if durchlauf[spieler] ~= meinDurchlauf then
+			return -- Rebirth: Die Werkbank wurde schon geleert
+		end
 		if not spieler.Parent or not warteschlange[spieler] then
 			break -- Spieler hat das Spiel verlassen
 		end
@@ -302,6 +309,23 @@ verarbeitungStartenEvent.OnServerEvent:Connect(function(spieler)
 	if not laeuft[spieler] then
 		task.spawn(arbeiten, spieler)
 	end
+end)
+
+-- Rebirth: Die Werkbank wird geleert (die Steine darin sind weg)
+local Fortschritt = require(script.Parent.Fortschritt)
+Fortschritt.RebirthPassiert.Event:Connect(function(spieler)
+	durchlauf[spieler] = (durchlauf[spieler] or 0) + 1
+	warteschlange[spieler] = nil
+	laeuft[spieler] = nil
+	werkbankInhaltMerken(spieler)
+	steinAnzeigen(nil)
+	spieler:SetAttribute("WerkbankRest", 0)
+	spieler:SetAttribute("WerkbankArt", nil)
+	spieler:SetAttribute("WerkbankSteinEnde", nil)
+end)
+
+Players.PlayerRemoving:Connect(function(spieler)
+	durchlauf[spieler] = nil
 end)
 
 print("[Server] Verarbeitung bereit")

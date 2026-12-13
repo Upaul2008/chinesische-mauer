@@ -337,6 +337,17 @@ function GameConfig.skillpunktPreis(gekauft)
 	return math.floor(baum.PunktPreis * baum.PunktPreisFaktor ^ gekauft + 0.5)
 end
 
+-- Rebirth: Wenn die Mauer fertig ist, kann man am Rebirth-Altar neben der Mauer neu anfangen.
+-- Zurückgesetzt werden: Gold, Steine, Ziegel, Funde, Werkbank, Hacken, Upgrades und die Mauer.
+-- Es bleiben: Skilltree (mit allen Skillpunkten), Fahrzeuge und die Zahl der Rebirths.
+-- Dafür sind deine Steine danach "verzaubert": Jeder Ziegel bringt mehr Gold.
+GameConfig.Rebirth = {
+	GoldBonusProRebirth = 0.5, -- +50 % Gold pro Ziegel für jeden Rebirth (2 Rebirths = x2)
+	SkillpunkteProRebirth = 2, -- so viele Skillpunkte gibt es geschenkt
+	BrauchtVolleMauer = true, -- false = Rebirth geht immer (nur zum Testen)
+	AltarPosition = Vector3.new(428, 0, -50), -- hier steht der Altar (neben der Mauer)
+}
+
 -- Spielstand speichern (DataStore): Gold, Inventar, Funde, Mauer und Spieler-Werte.
 -- Gespeichert wird beim Verlassen, beim Herunterfahren des Servers und zwischendurch automatisch.
 -- In Roblox Studio klappt das nur, wenn das Spiel veröffentlicht ist und unter
@@ -352,6 +363,7 @@ GameConfig.DataStore = {
 GameConfig.Test = {
 	UnendlichTragen = true, -- true = unendlich großer Rucksack, false = normale Tragkraft
 	GoldTaste = true, -- true = mit der Taste H bekommst du 1000 Gold (zum Testen der Läden)
+	RebirthOhneMauer = true, -- true = Rebirth geht in Studio auch, wenn die Mauer noch nicht fertig ist
 }
 
 -- Namen der RemoteEvents (Nachrichten zwischen Client und Server).
@@ -366,6 +378,8 @@ GameConfig.Remotes = {
 	FortschrittDaten = "FortschrittDaten", -- Server -> Client: deine Werkzeuge und dein Skilltree
 	LadenAktion = "LadenAktion", -- Client -> Server: "Ich will das kaufen / ausrüsten / lernen / verkaufen"
 	TestGold = "TestGold", -- Client -> Server: nur in Studio, 1000 Gold zum Testen
+	RebirthFenster = "RebirthFenster", -- Server -> Client: "Zeig das Rebirth-Fenster" (mit: ist die Mauer voll?)
+	RebirthBestaetigen = "RebirthBestaetigen", -- Client -> Server: "Ja, ich will neu anfangen"
 }
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.

@@ -102,4 +102,38 @@ function MauerSlots.ziegelZeigen(slot, art, animiert)
 	end
 end
 
+-- Einen Ziegel wieder entfernen: Der Platz sieht danach aus wie frisch von MapSetup gebaut
+-- (gelb, fast durchsichtig, mit Rahmen). Gebraucht beim Rebirth.
+function MauerSlots.leeren(slot)
+	slot:SetAttribute("Belegt", false)
+	slot:SetAttribute("Steinart", nil)
+	slot.Color = Color3.fromRGB(255, 220, 60)
+	slot.Material = Enum.Material.Neon
+	slot.Transparency = 0.9
+	slot.CanCollide = false
+	slot.CastShadow = false
+	if not slot:FindFirstChildWhichIsA("SelectionBox") then
+		local rahmen = Instance.new("SelectionBox")
+		rahmen.Adornee = slot
+		rahmen.Color3 = Color3.fromRGB(255, 220, 60)
+		rahmen.LineThickness = 0.04
+		rahmen.Transparency = if slot:GetAttribute("Lage") == 1 then 0 else 0.7
+		rahmen.Parent = slot
+	end
+end
+
+-- Ist die Mauer komplett voll?
+function MauerSlots.voll()
+	local slots = MauerSlots.sortiert()
+	if #slots == 0 then
+		return false
+	end
+	for _, slot in slots do
+		if not slot:GetAttribute("Belegt") then
+			return false
+		end
+	end
+	return true
+end
+
 return MauerSlots

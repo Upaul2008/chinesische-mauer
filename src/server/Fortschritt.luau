@@ -67,6 +67,7 @@ local function neueDaten()
 			Gelernt = {}, -- [FaehigkeitId] = true
 		},
 		Upgrades = {}, -- [UpgradeId] = Stufe
+		Rebirths = 0, -- so oft hat der Spieler schon neu angefangen (bleibt immer)
 	}
 end
 
@@ -268,7 +269,11 @@ function Fortschritt.aktualisieren(spieler)
 
 	spieler:SetAttribute("ZeitProStein", math.max(0.1, GameConfig.Verarbeitung.ZeitProStein * faktor("ZeitProStein")))
 	spieler:SetAttribute("ZeitProZiegel", math.max(0.02, GameConfig.Mauer.ZeitProZiegel * faktor("ZeitProZiegel")))
-	spieler:SetAttribute("GoldFaktor", faktor("Gold"))
+	-- Verzauberte Steine: jeder Rebirth gibt mehr Gold pro Ziegel
+	local rebirthBonus = 1 + d.Rebirths * GameConfig.Rebirth.GoldBonusProRebirth
+	spieler:SetAttribute("GoldFaktor", faktor("Gold") * rebirthBonus)
+	spieler:SetAttribute("Rebirths", d.Rebirths)
+	spieler:SetAttribute("Verzauberung", rebirthBonus)
 	spieler:SetAttribute("FundFaktor", faktor("Funde"))
 	spieler:SetAttribute("Abnutzung", math.max(0.1, faktor("Abnutzung")))
 	spieler:SetAttribute("Laufen", GameConfig.Laufen + plus("Laufen"))
@@ -443,6 +448,35 @@ function Fortschritt.upgradeKaufen(spieler, upgradeId)
 	stufen[upgrade.Id] = stufe + 1
 	Fortschritt.aktualisieren(spieler)
 	return true, upgrade.Name .. " ist jetzt auf Stufe " .. stufe + 1 .. "!"
+end
+
+----------------------------------------------------------------------
+-- Rebirth: Werkzeuge und Upgrades zurücksetzen, Skilltree behalten
+-- (Gold, Inventar und Mauer setzt Rebirth.server.luau zurück)
+----------------------------------------------------------------------
+
+-- Feuert nach jedem Rebirth mit dem Spieler. Werkbank, Abbau und DataStore hören darauf.
+Fortschritt.RebirthPassiert = Instance.new("BindableEvent")
+
+function Fortschritt.rebirth(spieler)
+	local d = Fortschritt.holen(spieler)
+	d.Rebirths += 1
+	d.Werkzeuge = neueDaten().Werkzeuge
+	d.Upgrades = {}
+	d.Skilltree.Punkte += GameConfig.Rebirth.SkillpunkteProRebirth
+	Fortschritt.aktualisieren(spieler)
+	Fortschritt.RebirthPassiert:Fire(spieler)
+end
+
+function Fortschritt.rebirthsSpeichern(spieler)
+	return Fortschritt.holen(spieler).Rebirths
+end
+
+function Fortschritt.rebirthsLaden(spieler, anzahl)
+	if type(anzahl) == "number" and anzahl >= 0 then
+		Fortschritt.holen(spieler).Rebirths = math.floor(anzahl)
+		Fortschritt.aktualisieren(spieler)
+	end
 end
 
 ----------------------------------------------------------------------
