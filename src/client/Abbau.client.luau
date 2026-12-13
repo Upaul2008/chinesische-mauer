@@ -111,7 +111,8 @@ local function anzeigeAktualisieren()
 		artZeilen[art.Id].Text = art.Name .. ": " .. wert
 		artZeilen[art.Id].Visible = wert > 0 or art.Id == "Rohstein"
 	end
-	summenZeile.Text = "Steine: " .. summe .. " / " .. tragkraft
+	local tragkraftText = if tragkraft >= 999999 then "∞" else tostring(tragkraft)
+	summenZeile.Text = "Steine: " .. summe .. " / " .. tragkraftText
 	-- Wenn das Inventar voll ist, wird die Zahl rot
 	summenZeile.TextColor3 = if summe >= tragkraft then Color3.fromRGB(255, 120, 100) else Color3.fromRGB(235, 230, 220)
 

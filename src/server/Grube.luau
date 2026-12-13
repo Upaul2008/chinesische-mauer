@@ -14,10 +14,12 @@ local Grube = {}
 
 local WAND_DICKE = 0.5 -- so dick ist die Felswand rund um die Grube
 
--- Wie groß ist das Loch? (ohne Wand)
+-- Wie groß ist das Loch? (ohne Wand) Die runde Grube sitzt in einem quadratischen Loch,
+-- die Ecken außerhalb des Kreises werden mit festem Fels aufgefüllt.
 function Grube.lochGroesse()
 	local g = GameConfig.Grube
-	return Vector3.new(g.BloeckeX * g.BlockGroesse, #g.Lagen * g.BlockGroesse, g.BloeckeZ * g.BlockGroesse)
+	local durchmesser = g.Radius * 2 * g.BlockGroesse
+	return Vector3.new(durchmesser, #g.Lagen * g.BlockGroesse, durchmesser)
 end
 
 -- Wie groß muss das Loch im Boden sein? (mit Wand rundherum)
@@ -81,12 +83,41 @@ function Grube.bauen(eltern)
 		ordner
 	)
 
+	local b = g.BlockGroesse
+
+	-- Liegt der Platz (ix, iz) innerhalb des Kreises?
+	local function imKreis(ix, iz)
+		local dx = ix - 0.5 - g.Radius
+		local dz = iz - 0.5 - g.Radius
+		return dx * dx + dz * dz <= g.Radius * g.Radius
+	end
+
+	-- Fester Fels in den Ecken außerhalb des Kreises (kann man nicht abbauen).
+	-- Er reicht bis zur Höhe des Felsbodens, so sieht die Grube von oben rund aus.
+	local felsOrdner = BauHelfer.neuerOrdner("Fels", ordner)
+	for ix = 1, g.Radius * 2 do
+		for iz = 1, g.Radius * 2 do
+			if not imKreis(ix, iz) then
+				BauHelfer.neuesTeil(
+					"Fels",
+					Vector3.new(b, tiefe + 0.3, b),
+					mitte + Vector3.new(-loch.X / 2 + (ix - 0.5) * b, 0.3 - (tiefe + 0.3) / 2, -loch.Z / 2 + (iz - 0.5) * b),
+					Color3.fromRGB(110, 108, 104),
+					Enum.Material.Slate,
+					felsOrdner
+				)
+			end
+		end
+	end
+
 	-- Die Steinblöcke, Lage für Lage
 	local blockOrdner = BauHelfer.neuerOrdner("Bloecke", ordner)
-	local b = g.BlockGroesse
 	for ebene, lage in g.Lagen do
-		for ix = 1, g.BloeckeX do
-			for iz = 1, g.BloeckeZ do
+		for ix = 1, g.Radius * 2 do
+			for iz = 1, g.Radius * 2 do
+				if not imKreis(ix, iz) then
+					continue -- außerhalb des Kreises: dort steht fester Fels (siehe unten)
+				end
 				local position = mitte
 					+ Vector3.new(
 						-loch.X / 2 + (ix - 0.5) * b,

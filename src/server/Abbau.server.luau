@@ -19,6 +19,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -82,6 +83,10 @@ local function spielerVorbereiten(spieler)
 
 	-- Diese Werte gehören dem Spieler, damit Upgrades und Werkzeuge sie später ändern können.
 	spieler:SetAttribute("Tragkraft", Abbau.Tragkraft)
+	-- Zum Testen in Studio: unendlich großer Rucksack (siehe GameConfig.Test)
+	if RunService:IsStudio() and GameConfig.Test.UnendlichTragen then
+		spieler:SetAttribute("Tragkraft", 999999) -- so viel, dass es praktisch unendlich ist
+	end
 	spieler:SetAttribute("Kraft", Abbau.Kraft)
 end
 

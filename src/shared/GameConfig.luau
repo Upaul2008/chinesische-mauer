@@ -112,12 +112,11 @@ function GameConfig.steinart(id)
 	return nil
 end
 
--- Die Grube im Steinbruch: ein Loch im Boden, voll mit Steinblöcken.
+-- Die Grube im Steinbruch: ein rundes Loch im Boden, voll mit Steinblöcken.
 -- Jeder Schlag macht einen Block niedriger, bis er weg ist. So gräbt man sich nach unten.
 GameConfig.Grube = {
 	BlockGroesse = 3, -- jeder Block ist ein Würfel mit dieser Kantenlänge (Studs)
-	BloeckeX = 8, -- so viele Blöcke nebeneinander (Ost-West)
-	BloeckeZ = 8, -- so viele Blöcke nebeneinander (Nord-Süd)
+	Radius = 8, -- die Grube ist rund: so viele Blöcke von der Mitte bis zum Rand
 	NachwachsZeit = 45, -- Sekunden, bis ein abgebauter Block wieder auftaucht
 	FundVerschwindetNach = 120, -- Sekunden, bis ein liegengelassener Fund wieder weg ist
 
@@ -140,6 +139,11 @@ GameConfig.Funde = {
 	{ Id = "Muenze", Name = "Alte Münze", Gewicht = 30, Wert = 15 },
 	{ Id = "Vase", Name = "Tonvase", Gewicht = 15, Wert = 40 },
 	{ Id = "Schatztruhe", Name = "Schatztruhe", Gewicht = 5, Wert = 200 },
+}
+
+-- Nur zum Testen in Roblox Studio (im veröffentlichten Spiel gilt das nie):
+GameConfig.Test = {
+	UnendlichTragen = true, -- true = unendlich großer Rucksack, false = normale Tragkraft
 }
 
 -- Namen der RemoteEvents (Nachrichten zwischen Client und Server).
