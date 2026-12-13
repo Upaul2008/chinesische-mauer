@@ -1,0 +1,493 @@
+-- Fortschritt: Welche Werkzeuge und Fähigkeiten hat ein Spieler, und was folgt daraus?
+--
+-- Dieses Modul merkt sich pro Spieler:
+--   Werkzeuge: welche Hacken freigeschaltet sind, wie viele Schläge jede noch hält,
+--              und welche Hacke man gerade in der Hand hat.
+--   Skilltree: wie viele Skillpunkte man hat, wie viele man schon gekauft hat,
+--              und welche Fähigkeiten gelernt sind.
+--
+-- Daraus berechnet es die Spieler-Werte, die die anderen Skripte lesen (als Attribute):
+--   Kraft, Abklingzeit, Tragkraft     -> Abbau.server.luau
+--   ZeitProStein                      -> Verarbeitung.server.luau
+--   ZeitProZiegel, GoldFaktor         -> Mauer.server.luau
+--   FundFaktor                        -> Abbau.server.luau (Chance auf Funde)
+--   Laufen                            -> Lauftempo der Spielfigur
+--
+-- Benutzt von: Laeden.server.luau (kaufen, lernen), Abbau.server.luau (Hacke nutzt sich ab)
+-- und DataStore.server.luau (speichern und laden).
+--
+-- Die Skilltree-Daten werden getrennt von den Werkzeugen gespeichert, damit ein späterer
+-- Rebirth Gold, Werkzeuge und Mauer zurücksetzen kann, der Skilltree aber bleibt.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+
+local Fortschritt = {}
+
+local daten = {} -- [spieler] = { Werkzeuge = {...}, Skilltree = {...} }
+
+----------------------------------------------------------------------
+-- RemoteEvent, mit dem der Client seine Daten bekommt (für die Laden-Fenster)
+----------------------------------------------------------------------
+
+local remotesOrdner = ReplicatedStorage:FindFirstChild("Remotes")
+if not remotesOrdner then
+	remotesOrdner = Instance.new("Folder")
+	remotesOrdner.Name = "Remotes"
+	remotesOrdner.Parent = ReplicatedStorage
+end
+
+local datenEvent = remotesOrdner:FindFirstChild(GameConfig.Remotes.FortschrittDaten)
+if not datenEvent then
+	datenEvent = Instance.new("RemoteEvent")
+	datenEvent.Name = GameConfig.Remotes.FortschrittDaten
+	datenEvent.Parent = remotesOrdner
+end
+
+----------------------------------------------------------------------
+-- Leere Daten für einen neuen Spieler
+----------------------------------------------------------------------
+
+local ERSTES_WERKZEUG = GameConfig.Werkzeuge[1].Id -- die Holzhacke
+
+local function neueDaten()
+	return {
+		Werkzeuge = {
+			Freigeschaltet = { [ERSTES_WERKZEUG] = true },
+			Haltbarkeit = {}, -- [WerkzeugId] = so viele Schläge hält die aktuelle Hacke noch
+			Ausgeruestet = ERSTES_WERKZEUG,
+		},
+		Skilltree = {
+			Punkte = 0, -- noch nicht ausgegebene Skillpunkte
+			Gekauft = 0, -- so viele Punkte wurden insgesamt gekauft (macht den nächsten teurer)
+			Gelernt = {}, -- [FaehigkeitId] = true
+		},
+	}
+end
+
+function Fortschritt.holen(spieler)
+	if not daten[spieler] then
+		daten[spieler] = neueDaten()
+	end
+	return daten[spieler]
+end
+
+----------------------------------------------------------------------
+-- Fragen, die andere Skripte stellen
+----------------------------------------------------------------------
+
+function Fortschritt.hatGelernt(spieler, faehigkeitId)
+	return Fortschritt.holen(spieler).Skilltree.Gelernt[faehigkeitId] == true
+end
+
+-- Zählt die Wirkung aller gelernten Fähigkeiten zusammen, z. B. { Kraft = 0.5, Tragkraft = 30 }
+function Fortschritt.wirkung(spieler)
+	local summe = {}
+	local gelernt = Fortschritt.holen(spieler).Skilltree.Gelernt
+	for _, faehigkeit in GameConfig.Skilltree.Faehigkeiten do
+		if gelernt[faehigkeit.Id] then
+			for name, wert in faehigkeit.Wirkung or {} do
+				summe[name] = (summe[name] or 0) + wert
+			end
+		end
+	end
+	return summe
+end
+
+-- Hat die Hacke noch Schläge übrig? (Die Holzhacke hält immer.)
+function Fortschritt.werkzeugHeil(spieler, werkzeugId)
+	local werkzeug = GameConfig.werkzeug(werkzeugId)
+	local w = Fortschritt.holen(spieler).Werkzeuge
+	if not werkzeug or not w.Freigeschaltet[werkzeugId] then
+		return false
+	end
+	return werkzeug.Haltbarkeit == 0 or (w.Haltbarkeit[werkzeugId] or 0) > 0
+end
+
+-- Was kostet eine neue Hacke dieser Sorte für diesen Spieler? (Fähigkeit "Feilschen" macht's billiger)
+function Fortschritt.nachkaufPreis(spieler, werkzeug)
+	local rabatt = Fortschritt.wirkung(spieler).Nachkauf or 0
+	return math.max(1, math.floor(werkzeug.NachkaufPreis * (1 + rabatt) + 0.5))
+end
+
+----------------------------------------------------------------------
+-- Die Hacke in der Hand (nur zum Anschauen, das Graben läuft über die Maus)
+----------------------------------------------------------------------
+
+-- Baut eine einfache Spitzhacke als Roblox-"Tool". Liegt ein Tool direkt in der Spielfigur,
+-- hält die Figur es in der rechten Hand.
+local function hackeBauen(werkzeug)
+	local tool = Instance.new("Tool")
+	tool.Name = werkzeug.Name
+	tool.CanBeDropped = false -- mit Rücktaste nicht fallen lassen
+	tool.RequiresHandle = true
+	tool.ManualActivationOnly = true
+	tool:SetAttribute("Spitzhacke", werkzeug.Id)
+	-- Die Hand hält den Stiel kurz vor dem unteren Ende, der Kopf zeigt nach oben
+	tool.Grip = CFrame.new(0, 0, 1.2)
+
+	local stiel = Instance.new("Part")
+	stiel.Name = "Handle"
+	stiel.Size = Vector3.new(0.3, 0.3, 3.4)
+	stiel.Color = Color3.fromRGB(110, 75, 45)
+	stiel.Material = Enum.Material.Wood
+	stiel.CanCollide = false
+	stiel.Massless = true
+	stiel.Parent = tool
+
+	-- Der Kopf der Hacke: quer am oberen Ende, in der Farbe des Werkzeugs
+	local kopf = Instance.new("Part")
+	kopf.Name = "Kopf"
+	kopf.Size = Vector3.new(0.35, 2.6, 0.45)
+	kopf.Color = werkzeug.Farbe
+	kopf.Material = if werkzeug.Id == "Holzhacke" then Enum.Material.Wood else Enum.Material.Metal
+	kopf.CanCollide = false
+	kopf.Massless = true
+	kopf.CFrame = stiel.CFrame * CFrame.new(0, 0, -1.5)
+	kopf.Parent = tool
+
+	-- Spitzen an beiden Enden des Kopfes
+	for _, seite in { 1, -1 } do
+		local spitze = Instance.new("WedgePart")
+		spitze.Name = "Spitze"
+		spitze.Size = Vector3.new(0.3, 0.5, 0.4)
+		spitze.Color = werkzeug.Farbe
+		spitze.Material = kopf.Material
+		spitze.CanCollide = false
+		spitze.Massless = true
+		spitze.CFrame = kopf.CFrame * CFrame.new(0, seite * 1.55, 0) * CFrame.Angles(if seite == 1 then 0 else math.pi, 0, 0)
+		spitze.Parent = tool
+		local halt = Instance.new("WeldConstraint")
+		halt.Part0 = kopf
+		halt.Part1 = spitze
+		halt.Parent = spitze
+	end
+
+	local halt = Instance.new("WeldConstraint")
+	halt.Part0 = stiel
+	halt.Part1 = kopf
+	halt.Parent = kopf
+
+	return tool
+end
+
+local function hackeInDieHand(spieler)
+	local figur = spieler.Character
+	if not figur then
+		return
+	end
+	local id = Fortschritt.holen(spieler).Werkzeuge.Ausgeruestet
+	local alte = nil
+	for _, kind in figur:GetChildren() do
+		if kind:IsA("Tool") and kind:GetAttribute("Spitzhacke") then
+			alte = kind
+		end
+	end
+	if alte and alte:GetAttribute("Spitzhacke") == id then
+		return -- hat schon die richtige
+	end
+	if alte then
+		alte:Destroy()
+	end
+	local werkzeug = GameConfig.werkzeug(id)
+	if werkzeug then
+		hackeBauen(werkzeug).Parent = figur
+	end
+end
+
+----------------------------------------------------------------------
+-- Werte berechnen und an den Client schicken
+----------------------------------------------------------------------
+
+-- Was der Client für die Laden-Fenster braucht
+local function datenSenden(spieler)
+	local d = Fortschritt.holen(spieler)
+	local preise = {}
+	for _, werkzeug in GameConfig.Werkzeuge do
+		preise[werkzeug.Id] = Fortschritt.nachkaufPreis(spieler, werkzeug)
+	end
+	datenEvent:FireClient(spieler, {
+		Werkzeuge = d.Werkzeuge,
+		Skilltree = d.Skilltree,
+		NachkaufPreise = preise,
+	})
+end
+
+-- Rechnet alle Spieler-Werte neu aus (nach jedem Kauf, Lernen, Laden oder Kaputtgehen)
+function Fortschritt.aktualisieren(spieler)
+	if not spieler.Parent then
+		return
+	end
+	local d = Fortschritt.holen(spieler)
+	local wirkung = Fortschritt.wirkung(spieler)
+	local werkzeug = GameConfig.werkzeug(d.Werkzeuge.Ausgeruestet) or GameConfig.Werkzeuge[1]
+
+	spieler:SetAttribute("Werkzeug", werkzeug.Id)
+	spieler:SetAttribute("WerkzeugHaltbarkeit", if werkzeug.Haltbarkeit > 0 then d.Werkzeuge.Haltbarkeit[werkzeug.Id] or 0 else nil)
+	spieler:SetAttribute("Kraft", werkzeug.Kraft * (1 + (wirkung.Kraft or 0)))
+	spieler:SetAttribute("Abklingzeit", math.max(0.2, werkzeug.Abklingzeit * (1 + (wirkung.Abklingzeit or 0))))
+
+	local tragkraft = GameConfig.Abbau.Tragkraft + (wirkung.Tragkraft or 0)
+	if RunService:IsStudio() and GameConfig.Test.UnendlichTragen then
+		tragkraft = 999999 -- Testmodus in Studio: unendlich großer Rucksack
+	end
+	spieler:SetAttribute("Tragkraft", tragkraft)
+
+	spieler:SetAttribute("ZeitProStein", math.max(0.1, GameConfig.Verarbeitung.ZeitProStein * (1 + (wirkung.ZeitProStein or 0))))
+	spieler:SetAttribute("ZeitProZiegel", math.max(0.02, GameConfig.Mauer.ZeitProZiegel * (1 + (wirkung.ZeitProZiegel or 0))))
+	spieler:SetAttribute("GoldFaktor", 1 + (wirkung.Gold or 0))
+	spieler:SetAttribute("FundFaktor", 1 + (wirkung.Funde or 0))
+	spieler:SetAttribute("Abnutzung", math.max(0.1, 1 + (wirkung.Abnutzung or 0)))
+	spieler:SetAttribute("Laufen", GameConfig.Laufen + (wirkung.Laufen or 0))
+	spieler:SetAttribute("Skillpunkte", d.Skilltree.Punkte)
+
+	local humanoid = spieler.Character and spieler.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid.WalkSpeed < 50 then -- nicht stören, wenn der Testmodus gerade schnell läuft
+		humanoid.WalkSpeed = spieler:GetAttribute("Laufen")
+	end
+
+	hackeInDieHand(spieler)
+	datenSenden(spieler)
+end
+
+----------------------------------------------------------------------
+-- Werkzeuge kaufen, ausrüsten, abnutzen
+----------------------------------------------------------------------
+
+-- Gibt zurück: ok (true/false), Text für den Hinweis
+function Fortschritt.werkzeugKaufen(spieler, werkzeugId)
+	local werkzeug = GameConfig.werkzeug(werkzeugId)
+	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
+	if not werkzeug or not gold or werkzeug.Haltbarkeit == 0 and werkzeug.Preis == 0 then
+		return false, nil
+	end
+	local w = Fortschritt.holen(spieler).Werkzeuge
+
+	if werkzeug.BrauchtFaehigkeit and not Fortschritt.hatGelernt(spieler, werkzeug.BrauchtFaehigkeit) then
+		local faehigkeit = GameConfig.faehigkeit(werkzeug.BrauchtFaehigkeit)
+		return false, "Dafür brauchst du erst die Fähigkeit \"" .. (if faehigkeit then faehigkeit.Name else werkzeug.BrauchtFaehigkeit) .. "\"."
+	end
+
+	local schonFrei = w.Freigeschaltet[werkzeugId] == true
+	local preis = if schonFrei then Fortschritt.nachkaufPreis(spieler, werkzeug) else werkzeug.Preis
+	if schonFrei and (w.Haltbarkeit[werkzeugId] or 0) >= werkzeug.Haltbarkeit then
+		return false, "Deine " .. werkzeug.Name .. " ist noch ganz neu."
+	end
+	if gold.Value < preis then
+		return false, "Zu wenig Gold! Du brauchst " .. preis .. " Gold."
+	end
+
+	gold.Value -= preis
+	w.Freigeschaltet[werkzeugId] = true
+	w.Haltbarkeit[werkzeugId] = werkzeug.Haltbarkeit
+	w.Ausgeruestet = werkzeugId -- neue Hacke gleich in die Hand
+	Fortschritt.aktualisieren(spieler)
+	if schonFrei then
+		return true, "Neue " .. werkzeug.Name .. " gekauft!"
+	end
+	return true, werkzeug.Name .. " freigeschaltet! Du hast sie jetzt in der Hand."
+end
+
+function Fortschritt.werkzeugAusruesten(spieler, werkzeugId)
+	local werkzeug = GameConfig.werkzeug(werkzeugId)
+	if not werkzeug or not Fortschritt.werkzeugHeil(spieler, werkzeugId) then
+		return false, "Diese Hacke hast du nicht (oder sie ist kaputt)."
+	end
+	Fortschritt.holen(spieler).Werkzeuge.Ausgeruestet = werkzeugId
+	Fortschritt.aktualisieren(spieler)
+	return true, werkzeug.Name .. " ist jetzt in deiner Hand."
+end
+
+-- Die beste Hacke, die der Spieler hat und die noch heil ist
+local function besteHeileHacke(spieler)
+	local beste = GameConfig.Werkzeuge[1].Id
+	for _, werkzeug in GameConfig.Werkzeuge do
+		if Fortschritt.werkzeugHeil(spieler, werkzeug.Id) then
+			beste = werkzeug.Id -- die Liste ist von schwach nach stark sortiert
+		end
+	end
+	return beste
+end
+
+-- Nach jedem Schlag: Die Hacke nutzt sich ab. Gibt einen Hinweis-Text zurück, wenn sie kaputtgeht.
+function Fortschritt.abnutzen(spieler)
+	local w = Fortschritt.holen(spieler).Werkzeuge
+	local werkzeug = GameConfig.werkzeug(w.Ausgeruestet)
+	if not werkzeug or werkzeug.Haltbarkeit == 0 then
+		return nil -- die Holzhacke hält ewig
+	end
+	local rest = (w.Haltbarkeit[werkzeug.Id] or 0) - (spieler:GetAttribute("Abnutzung") or 1)
+	w.Haltbarkeit[werkzeug.Id] = math.max(0, rest)
+
+	if rest > 0 then
+		-- Nur die Anzeige anpassen (alles neu zu berechnen wäre bei jedem Schlag zu viel)
+		spieler:SetAttribute("WerkzeugHaltbarkeit", w.Haltbarkeit[werkzeug.Id])
+		return nil
+	end
+
+	w.Ausgeruestet = besteHeileHacke(spieler)
+	Fortschritt.aktualisieren(spieler)
+	local ersatz = GameConfig.werkzeug(w.Ausgeruestet)
+	return "Deine " .. werkzeug.Name .. " ist kaputt! Du nimmst jetzt die " .. ersatz.Name
+		.. ". Eine neue gibt's im Werkzeugladen."
+end
+
+----------------------------------------------------------------------
+-- Skilltree: Punkte kaufen, Fähigkeiten lernen
+----------------------------------------------------------------------
+
+function Fortschritt.skillpunktKaufen(spieler)
+	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
+	if not gold then
+		return false, nil
+	end
+	local baum = Fortschritt.holen(spieler).Skilltree
+	local preis = GameConfig.skillpunktPreis(baum.Gekauft)
+	if gold.Value < preis then
+		return false, "Zu wenig Gold! Ein Skillpunkt kostet gerade " .. preis .. " Gold."
+	end
+	gold.Value -= preis
+	baum.Gekauft += 1
+	baum.Punkte += 1
+	Fortschritt.aktualisieren(spieler)
+	return true, "Skillpunkt gekauft! Du hast jetzt " .. baum.Punkte .. "."
+end
+
+-- Kann der Spieler diese Fähigkeit gerade lernen? Gibt true oder false und einen Grund zurück.
+function Fortschritt.kannLernen(spieler, faehigkeit)
+	local baum = Fortschritt.holen(spieler).Skilltree
+	if baum.Gelernt[faehigkeit.Id] then
+		return false, "Das kannst du schon."
+	end
+	for _, vorher in faehigkeit.Braucht or {} do
+		if not baum.Gelernt[vorher] then
+			local andere = GameConfig.faehigkeit(vorher)
+			return false, "Lern zuerst \"" .. (if andere then andere.Name else vorher) .. "\"."
+		end
+	end
+	if baum.Punkte < faehigkeit.Kosten then
+		return false, "Dafür brauchst du " .. faehigkeit.Kosten .. " Skillpunkte. Kauf welche mit Gold!"
+	end
+	return true, nil
+end
+
+function Fortschritt.faehigkeitLernen(spieler, faehigkeitId)
+	local faehigkeit = GameConfig.faehigkeit(faehigkeitId)
+	if not faehigkeit then
+		return false, nil
+	end
+	local ok, grund = Fortschritt.kannLernen(spieler, faehigkeit)
+	if not ok then
+		return false, grund
+	end
+	local baum = Fortschritt.holen(spieler).Skilltree
+	baum.Punkte -= faehigkeit.Kosten
+	baum.Gelernt[faehigkeit.Id] = true
+	Fortschritt.aktualisieren(spieler)
+	return true, faehigkeit.Name .. " gelernt!"
+end
+
+----------------------------------------------------------------------
+-- Speichern und Laden (benutzt von DataStore.server.luau)
+----------------------------------------------------------------------
+
+-- Werkzeug-Daten zum Speichern (setzt ein Rebirth später zurück)
+function Fortschritt.werkzeugeSpeichern(spieler)
+	local w = Fortschritt.holen(spieler).Werkzeuge
+	local frei = {}
+	for id in w.Freigeschaltet do
+		table.insert(frei, id)
+	end
+	local haltbarkeit = {}
+	for id, rest in w.Haltbarkeit do
+		haltbarkeit[id] = math.floor(rest * 10 + 0.5) / 10
+	end
+	return { Freigeschaltet = frei, Haltbarkeit = haltbarkeit, Ausgeruestet = w.Ausgeruestet }
+end
+
+-- Skilltree-Daten zum Speichern (bleiben bei einem Rebirth erhalten)
+function Fortschritt.skilltreeSpeichern(spieler)
+	local baum = Fortschritt.holen(spieler).Skilltree
+	local gelernt = {}
+	for id in baum.Gelernt do
+		table.insert(gelernt, id)
+	end
+	return { Punkte = baum.Punkte, Gekauft = baum.Gekauft, Gelernt = gelernt }
+end
+
+-- Gespeicherte Daten übernehmen. Unbekannte Werkzeuge oder Fähigkeiten (z. B. umbenannt) werden übersprungen.
+function Fortschritt.laden(spieler, werkzeuge, skilltree)
+	local d = Fortschritt.holen(spieler)
+
+	if type(werkzeuge) == "table" then
+		for _, id in if type(werkzeuge.Freigeschaltet) == "table" then werkzeuge.Freigeschaltet else {} do
+			if GameConfig.werkzeug(id) then
+				d.Werkzeuge.Freigeschaltet[id] = true
+			end
+		end
+		for id, rest in if type(werkzeuge.Haltbarkeit) == "table" then werkzeuge.Haltbarkeit else {} do
+			if GameConfig.werkzeug(id) and type(rest) == "number" then
+				d.Werkzeuge.Haltbarkeit[id] = rest
+			end
+		end
+		if Fortschritt.werkzeugHeil(spieler, werkzeuge.Ausgeruestet) then
+			d.Werkzeuge.Ausgeruestet = werkzeuge.Ausgeruestet
+		end
+	end
+
+	if type(skilltree) == "table" then
+		if type(skilltree.Punkte) == "number" then
+			d.Skilltree.Punkte = skilltree.Punkte
+		end
+		if type(skilltree.Gekauft) == "number" then
+			d.Skilltree.Gekauft = skilltree.Gekauft
+		end
+		for _, id in if type(skilltree.Gelernt) == "table" then skilltree.Gelernt else {} do
+			if GameConfig.faehigkeit(id) then
+				d.Skilltree.Gelernt[id] = true
+			end
+		end
+	end
+
+	Fortschritt.aktualisieren(spieler)
+end
+
+----------------------------------------------------------------------
+-- Spieler kommt und geht
+----------------------------------------------------------------------
+
+local function spielerKommt(spieler)
+	Fortschritt.holen(spieler)
+	Fortschritt.aktualisieren(spieler)
+	spieler.CharacterAdded:Connect(function(figur)
+		figur:WaitForChild("Humanoid", 10)
+		Fortschritt.aktualisieren(spieler) -- Lauftempo und Hacke nach jedem Wiederauftauchen
+	end)
+	if spieler.Character then
+		Fortschritt.aktualisieren(spieler)
+	end
+end
+
+-- Wird von Laeden.server.luau einmal aufgerufen
+function Fortschritt.starten()
+	Players.PlayerAdded:Connect(spielerKommt)
+	for _, spieler in Players:GetPlayers() do
+		spielerKommt(spieler)
+	end
+	Players.PlayerRemoving:Connect(function(spieler)
+		-- Erst nach dem Speichern vergessen (DataStore liest beim Verlassen noch einmal)
+		task.delay(5, function()
+			daten[spieler] = nil
+		end)
+	end)
+end
+
+-- Der Client fragt nach seinen Daten, wenn sein Skript startet (falls er die erste Nachricht verpasst hat)
+function Fortschritt.senden(spieler)
+	datenSenden(spieler)
+end
+
+return Fortschritt

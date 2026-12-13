@@ -21,10 +21,10 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Fortschritt = require(script.Parent.Fortschritt)
 local FundModelle = require(script.Parent.FundModelle)
 local GrubeBau = require(script.Parent.Grube)
 
@@ -95,13 +95,8 @@ local function spielerVorbereiten(spieler)
 
 	inventar.Parent = spieler
 
-	-- Diese Werte gehören dem Spieler, damit Upgrades und Werkzeuge sie später ändern können.
-	spieler:SetAttribute("Tragkraft", Abbau.Tragkraft)
-	-- Zum Testen in Studio: unendlich großer Rucksack (siehe GameConfig.Test)
-	if RunService:IsStudio() and GameConfig.Test.UnendlichTragen then
-		spieler:SetAttribute("Tragkraft", 999999) -- so viel, dass es praktisch unendlich ist
-	end
-	spieler:SetAttribute("Kraft", Abbau.Kraft)
+	-- Die Werte Tragkraft, Kraft und Abklingzeit setzt src/server/Fortschritt.luau:
+	-- Sie hängen von der Hacke in der Hand und vom Skilltree ab.
 end
 
 Players.PlayerAdded:Connect(spielerVorbereiten)
@@ -257,8 +252,10 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	end
 
 	-- 3. Ist die kurze Pause (Abklingzeit) vorbei?
+	-- (etwas Spielraum, weil Nachrichten übers Internet nicht immer gleich schnell ankommen)
 	local jetzt = os.clock()
-	if letzterSchlag[spieler] and jetzt - letzterSchlag[spieler] < Abbau.Abklingzeit then
+	local abklingzeit = spieler:GetAttribute("Abklingzeit") or Abbau.Abklingzeit
+	if letzterSchlag[spieler] and jetzt - letzterSchlag[spieler] < abklingzeit * 0.85 then
 		return
 	end
 
@@ -321,9 +318,18 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 		task.spawn(nachwachsen, bereich)
 	end
 
+	-- Die Hacke nutzt sich bei jedem Schlag in den Stein ab
+	if next(volumen) then
+		local kaputt = Fortschritt.abnutzen(spieler)
+		if kaputt then
+			meldung(spieler, kaputt)
+		end
+	end
+
 	-- Vielleicht kommt ein Fund zum Vorschein: pro Stein eine Chance, tiefer = öfter
 	local lage = Grube.Lagen[GrubeBau.lageBei(punkt.Y)]
-	if bekommen > 0 and math.random() < lage.FundChance * bekommen then
+	local fundFaktor = spieler:GetAttribute("FundFaktor") or 1 -- Fähigkeit "Glückspilz"
+	if bekommen > 0 and math.random() < lage.FundChance * fundFaktor * bekommen then
 		fundErscheinen(spieler, punkt - Vector3.new(0, radius * 0.5, 0))
 	end
 end)

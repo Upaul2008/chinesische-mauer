@@ -249,6 +249,8 @@ local function abstandZumZiel(spieler)
 	return (wurzel.Position - ziel.Position).Magnitude
 end
 
+local goldRest = {} -- [spieler] = angefangenes Gold (Bruchteile vom Gold-Bonus)
+
 -- Setzt einen Ziegel. Gibt true zurück, wenn es geklappt hat.
 local function einenZiegelSetzen(spieler)
 	local slot = naechsterFreierSlot()
@@ -268,14 +270,20 @@ local function einenZiegelSetzen(spieler)
 		return false
 	end
 
+	-- Gold mit Bonus aus dem Skilltree ("Goldene Kelle"). Bruchteile werden gesammelt,
+	-- damit auch bei billigen Ziegeln der Bonus nach und nach dazukommt.
+	local betrag = art.Wert * (spieler:GetAttribute("GoldFaktor") or 1) + (goldRest[spieler] or 0)
+	local ganze = math.floor(betrag)
+	goldRest[spieler] = betrag - ganze
+
 	-- Erst abziehen und belegen, dann zeigen (so kann nichts doppelt passieren)
 	anzahl.Value -= 1
 	slot:SetAttribute("Belegt", true)
 	slot:SetAttribute("Steinart", art.Id)
-	gold.Value += art.Wert
+	gold.Value += ganze
 
 	MauerSlots.ziegelZeigen(slot, art, true)
-	ziegelGesetztEvent:FireClient(spieler, slot.Position, art.Wert, art.Id)
+	ziegelGesetztEvent:FireClient(spieler, slot.Position, ganze, art.Id)
 	zielAktualisieren()
 	return true
 end
@@ -298,7 +306,7 @@ alleSetzenPrompt.Triggered:Connect(function(spieler)
 	local goldVorher = spieler.leaderstats.Gold.Value
 	while spieler.Parent and einenZiegelSetzen(spieler) do
 		gesetzt += 1
-		task.wait(MauerConfig.ZeitProZiegel)
+		task.wait(spieler:GetAttribute("ZeitProZiegel") or MauerConfig.ZeitProZiegel)
 		-- Wer weggeht, hört auf zu bauen
 		if abstandZumZiel(spieler) > MauerConfig.Reichweite + 15 then
 			break
@@ -319,6 +327,7 @@ end)
 
 Players.PlayerRemoving:Connect(function(spieler)
 	setztGerade[spieler] = nil
+	goldRest[spieler] = nil
 end)
 
 print("[Server] Mauer bereit")

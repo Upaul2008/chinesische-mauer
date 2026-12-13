@@ -5,7 +5,8 @@
 --   Rohsteine     player.Inventar.<Steinart>   (dazu die Steine, die noch in der Werkbank liegen)
 --   Ziegel        player.Inventar.Ziegel.<Steinart>
 --   Funde         player.Inventar.Funde.<FundId>
---   Werte         die Attribute Tragkraft und Kraft (für spätere Upgrades)
+--   Werkzeuge     freigeschaltete Hacken, wie lange sie noch halten, welche in der Hand ist
+--   Skilltree     Skillpunkte und gelernte Fähigkeiten (extra, damit ein Rebirth sie behalten kann)
 --   Mauer         welche Plätze belegt sind und mit welcher Steinart
 --
 -- Wann gespeichert wird:
@@ -31,6 +32,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Fortschritt = require(script.Parent.Fortschritt)
 local MauerSlots = require(script.Parent.MauerSlots)
 local Einstellungen = GameConfig.DataStore
 
@@ -82,9 +84,6 @@ local geladen = {} -- [spieler] = true, wenn der Spielstand geladen wurde (oder 
 local fertig = {} -- [spieler] = true, wenn beim Verlassen schon gespeichert wurde
 local laufendeSpeicherungen = 0 -- wie viele Speicherungen gerade unterwegs sind
 
--- Studio-Testmodus: unendlich großer Rucksack. Den wollen wir nicht speichern.
-local testRucksack = RunService:IsStudio() and GameConfig.Test.UnendlichTragen
-
 ----------------------------------------------------------------------
 -- Spielstand aus den Werten im Spiel zusammenstellen
 -- (läuft ohne Warten, damit beim Verlassen nichts dazwischenkommt)
@@ -113,12 +112,11 @@ local function spielstandSammeln(spieler)
 		Rohsteine = zahlenAusOrdner(inventar),
 		Ziegel = zahlenAusOrdner(inventar and inventar:FindFirstChild("Ziegel")),
 		Funde = zahlenAusOrdner(inventar and inventar:FindFirstChild("Funde")),
-		Kraft = spieler:GetAttribute("Kraft"),
+		-- Kraft und Tragkraft werden nicht mehr gespeichert: Sie ergeben sich aus Werkzeug und Skilltree.
+		Werkzeuge = Fortschritt.werkzeugeSpeichern(spieler),
+		Skilltree = Fortschritt.skilltreeSpeichern(spieler),
 		Mauer = {},
 	}
-	if not testRucksack then
-		stand.Tragkraft = spieler:GetAttribute("Tragkraft")
-	end
 
 	-- Steine, die noch in der Werkbank liegen, kommen als Rohsteine zurück ins Inventar
 	for _, art in GameConfig.Steinarten do
@@ -273,13 +271,9 @@ local function laden(spieler)
 	zahlenEintragen(inventar:FindFirstChild("Ziegel"), stand.Ziegel)
 	zahlenEintragen(inventar:FindFirstChild("Funde"), stand.Funde)
 
-	-- Spieler-Werte: nur übernehmen, wenn sie größer sind als der Startwert
-	if type(stand.Kraft) == "number" then
-		spieler:SetAttribute("Kraft", math.max(stand.Kraft, spieler:GetAttribute("Kraft") or 0))
-	end
-	if type(stand.Tragkraft) == "number" and not testRucksack then
-		spieler:SetAttribute("Tragkraft", math.max(stand.Tragkraft, spieler:GetAttribute("Tragkraft") or 0))
-	end
+	-- Werkzeuge und Skilltree (rechnet danach Kraft, Tragkraft usw. neu aus).
+	-- Alte Spielstände ohne diese Einträge fangen mit Holzhacke und leerem Skilltree an.
+	Fortschritt.laden(spieler, stand.Werkzeuge, stand.Skilltree)
 
 	-- Mauer
 	mauerAufbauen(stand.Mauer)

@@ -197,6 +197,113 @@ GameConfig.Mauer = {
 	SpielerlisteZeigen = false, -- false = die Roblox-Spielerliste oben rechts ausblenden (sonst verdeckt sie das Inventar)
 }
 
+-- Werkzeuge: Spitzhacken aus dem Werkzeugladen in der Stadt.
+-- Wie in Mining-Simulatoren: Jede Hacke ist eine Stufe besser als die davor.
+--   Preis         = einmal zahlen, dann ist die Hacke freigeschaltet
+--   NachkaufPreis = eine neue Hacke derselben Sorte, wenn die alte kaputt ist (viel billiger)
+--   Haltbarkeit   = so viele Schläge hält eine Hacke (0 = hält ewig, nur die Holzhacke)
+--   Kraft         = Größe der Kuhle (wie GameConfig.Abbau.Kraft)
+--   Abklingzeit   = Sekunden Pause zwischen zwei Schlägen
+--   BrauchtFaehigkeit = erst kaufbar, wenn diese Fähigkeit im Skilltree gelernt ist
+-- Ist eine Hacke kaputt, nimmt man automatisch die beste andere, die man noch hat.
+-- Die Holzhacke geht nie kaputt, damit man nie ohne Werkzeug dasteht.
+GameConfig.Werkzeuge = {
+	{ Id = "Holzhacke", Name = "Holzhacke", Preis = 0, NachkaufPreis = 0, Haltbarkeit = 0, Kraft = 1, Abklingzeit = 0.7, Farbe = Color3.fromRGB(150, 110, 70) },
+	{ Id = "Steinhacke", Name = "Steinhacke", Preis = 40, NachkaufPreis = 8, Haltbarkeit = 150, Kraft = 2, Abklingzeit = 0.65, Farbe = Color3.fromRGB(140, 140, 135) },
+	{ Id = "Eisenhacke", Name = "Eisenhacke", Preis = 200, NachkaufPreis = 30, Haltbarkeit = 250, Kraft = 3, Abklingzeit = 0.6, Farbe = Color3.fromRGB(190, 195, 200) },
+	{ Id = "Stahlhacke", Name = "Stahlhacke", Preis = 900, NachkaufPreis = 120, Haltbarkeit = 350, Kraft = 5, Abklingzeit = 0.55, Farbe = Color3.fromRGB(90, 120, 160) },
+	{ Id = "Jadehacke", Name = "Jadehacke", Preis = 4000, NachkaufPreis = 450, Haltbarkeit = 500, Kraft = 8, Abklingzeit = 0.5, Farbe = Color3.fromRGB(80, 170, 110), BrauchtFaehigkeit = "Meisterschmied" },
+	{ Id = "Drachenhacke", Name = "Drachenhacke", Preis = 15000, NachkaufPreis = 1500, Haltbarkeit = 700, Kraft = 12, Abklingzeit = 0.45, Farbe = Color3.fromRGB(200, 60, 40), BrauchtFaehigkeit = "Drachenschmiede" },
+}
+
+-- Werkzeug über seine Id finden, z. B. GameConfig.werkzeug("Eisenhacke").Kraft
+function GameConfig.werkzeug(id)
+	for _, werkzeug in GameConfig.Werkzeuge do
+		if werkzeug.Id == id then
+			return werkzeug
+		end
+	end
+	return nil
+end
+
+-- Grundwerte, die nicht vom Werkzeug kommen (Fähigkeiten verändern sie)
+GameConfig.Laufen = 16 -- normales Lauftempo in Roblox
+
+-- Skilltree im Laden "Fähigkeiten".
+-- Skillpunkte kauft man mit Gold. Jeder Punkt kostet mehr als der davor:
+--   Preis = PunktPreis * PunktPreisFaktor ^ (schon gekaufte Punkte)
+-- Mit Punkten lernt man Fähigkeiten. Eine Fähigkeit kann man erst lernen, wenn alle
+-- Fähigkeiten unter "Braucht" schon gelernt sind (so entsteht der Baum).
+-- Der Skilltree bleibt später auch bei einem Rebirth erhalten.
+--
+-- Wirkung: was die Fähigkeit verändert (mehrere Fähigkeiten zählen zusammen):
+--   Kraft = +0.2 heißt 20 % mehr Kraft         Abklingzeit = -0.1 heißt 10 % kürzere Pause
+--   Tragkraft = +10 Steine                      Laufen = +3 Lauftempo
+--   ZeitProStein = -0.2 heißt Werkbank 20 % schneller
+--   ZeitProZiegel = -0.3 heißt Ziegel 30 % schneller setzen ("Alle setzen")
+--   Gold = +0.2 heißt 20 % mehr Gold pro Ziegel  Funde = +0.5 heißt 50 % öfter Funde
+--   Abnutzung = -0.3 heißt Hacken halten 30 % länger
+--   Nachkauf = -0.3 heißt neue Hacken 30 % billiger
+-- Fähigkeiten ohne Wirkung schalten etwas frei (siehe BrauchtFaehigkeit bei den Werkzeugen).
+GameConfig.Skilltree = {
+	PunktPreis = 50,
+	PunktPreisFaktor = 1.5,
+
+	-- Die Spalten im Fenster, von links nach rechts
+	Zweige = {
+		{ Id = "Abbau", Name = "Abbau", Farbe = Color3.fromRGB(190, 90, 60) },
+		{ Id = "Tragen", Name = "Tragen & Laufen", Farbe = Color3.fromRGB(70, 130, 190) },
+		{ Id = "Handwerk", Name = "Handwerk", Farbe = Color3.fromRGB(90, 160, 90) },
+		{ Id = "Mauer", Name = "Mauer & Gold", Farbe = Color3.fromRGB(220, 170, 50) },
+	},
+
+	-- Platz = wo die Fähigkeit in ihrer Spalte steht: { links/rechts, Reihe }
+	--   links/rechts: 0 = links, 1 = rechts, 0.5 = Mitte.  Reihe: 0 = ganz oben, 1 darunter, ...
+	-- Linien im Fenster verbinden jede Fähigkeit mit denen, die sie braucht.
+	Faehigkeiten = {
+		{ Id = "StarkeArme1", Platz = { 0.5, 0 }, Zweig = "Abbau", Name = "Starke Arme I", Kosten = 1, Wirkung = { Kraft = 0.2 } },
+		{ Id = "SchnellerSchlag1", Platz = { 0, 1 }, Zweig = "Abbau", Name = "Schneller Schlag I", Kosten = 1, Braucht = { "StarkeArme1" }, Wirkung = { Abklingzeit = -0.1 } },
+		{ Id = "StarkeArme2", Platz = { 1, 1 }, Zweig = "Abbau", Name = "Starke Arme II", Kosten = 2, Braucht = { "StarkeArme1" }, Wirkung = { Kraft = 0.3 } },
+		{ Id = "Meisterschmied", Platz = { 1, 2 }, Zweig = "Abbau", Name = "Meisterschmied", Kosten = 3, Braucht = { "StarkeArme2" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Jadehacke." },
+		{ Id = "SchnellerSchlag2", Platz = { 0, 2 }, Zweig = "Abbau", Name = "Schneller Schlag II", Kosten = 3, Braucht = { "SchnellerSchlag1", "StarkeArme2" }, Wirkung = { Abklingzeit = -0.15 } },
+		{ Id = "Drachenschmiede", Platz = { 1, 3 }, Zweig = "Abbau", Name = "Drachenschmiede", Kosten = 5, Braucht = { "Meisterschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Drachenhacke." },
+
+		{ Id = "Rucksack1", Platz = { 0.5, 0 }, Zweig = "Tragen", Name = "Großer Rucksack I", Kosten = 1, Wirkung = { Tragkraft = 10 } },
+		{ Id = "FlinkeFuesse1", Platz = { 0, 1 }, Zweig = "Tragen", Name = "Flinke Füße I", Kosten = 1, Braucht = { "Rucksack1" }, Wirkung = { Laufen = 3 } },
+		{ Id = "Rucksack2", Platz = { 1, 1 }, Zweig = "Tragen", Name = "Großer Rucksack II", Kosten = 2, Braucht = { "Rucksack1" }, Wirkung = { Tragkraft = 20 } },
+		{ Id = "FlinkeFuesse2", Platz = { 0, 2 }, Zweig = "Tragen", Name = "Flinke Füße II", Kosten = 2, Braucht = { "FlinkeFuesse1" }, Wirkung = { Laufen = 4 } },
+		{ Id = "Rucksack3", Platz = { 1, 2 }, Zweig = "Tragen", Name = "Großer Rucksack III", Kosten = 4, Braucht = { "Rucksack2" }, Wirkung = { Tragkraft = 40 } },
+
+		{ Id = "GeuebteHaende1", Platz = { 0.5, 0 }, Zweig = "Handwerk", Name = "Geübte Hände I", Kosten = 1, Wirkung = { ZeitProStein = -0.2 } },
+		{ Id = "Sparsam", Platz = { 0, 1 }, Zweig = "Handwerk", Name = "Sorgfältig", Kosten = 2, Braucht = { "GeuebteHaende1" }, Wirkung = { Abnutzung = -0.3 } },
+		{ Id = "GeuebteHaende2", Platz = { 1, 1 }, Zweig = "Handwerk", Name = "Geübte Hände II", Kosten = 2, Braucht = { "GeuebteHaende1" }, Wirkung = { ZeitProStein = -0.2 } },
+		{ Id = "Glueckspilz", Platz = { 0, 2 }, Zweig = "Handwerk", Name = "Glückspilz", Kosten = 2, Braucht = { "Sparsam" }, Wirkung = { Funde = 0.5 } },
+		{ Id = "GeuebteHaende3", Platz = { 1, 2 }, Zweig = "Handwerk", Name = "Geübte Hände III", Kosten = 4, Braucht = { "GeuebteHaende2" }, Wirkung = { ZeitProStein = -0.25 } },
+
+		{ Id = "Maurer1", Platz = { 0.5, 0 }, Zweig = "Mauer", Name = "Flinker Maurer I", Kosten = 1, Wirkung = { ZeitProZiegel = -0.3 } },
+		{ Id = "GoldeneKelle1", Platz = { 0, 1 }, Zweig = "Mauer", Name = "Goldene Kelle I", Kosten = 2, Braucht = { "Maurer1" }, Wirkung = { Gold = 0.2 } },
+		{ Id = "Haendler", Platz = { 1, 2 }, Zweig = "Mauer", Name = "Feilschen", Kosten = 3, Braucht = { "Maurer2" }, Wirkung = { Nachkauf = -0.3 } },
+		{ Id = "Maurer2", Platz = { 1, 1 }, Zweig = "Mauer", Name = "Flinker Maurer II", Kosten = 2, Braucht = { "Maurer1" }, Wirkung = { ZeitProZiegel = -0.3 } },
+		{ Id = "GoldeneKelle2", Platz = { 0, 2 }, Zweig = "Mauer", Name = "Goldene Kelle II", Kosten = 5, Braucht = { "GoldeneKelle1" }, Wirkung = { Gold = 0.3 } },
+	},
+}
+
+-- Fähigkeit über ihre Id finden
+function GameConfig.faehigkeit(id)
+	for _, faehigkeit in GameConfig.Skilltree.Faehigkeiten do
+		if faehigkeit.Id == id then
+			return faehigkeit
+		end
+	end
+	return nil
+end
+
+-- Was kostet der nächste Skillpunkt, wenn man schon "gekauft" Punkte gekauft hat?
+function GameConfig.skillpunktPreis(gekauft)
+	local baum = GameConfig.Skilltree
+	return math.floor(baum.PunktPreis * baum.PunktPreisFaktor ^ gekauft + 0.5)
+end
+
 -- Spielstand speichern (DataStore): Gold, Inventar, Funde, Mauer und Spieler-Werte.
 -- Gespeichert wird beim Verlassen, beim Herunterfahren des Servers und zwischendurch automatisch.
 -- In Roblox Studio klappt das nur, wenn das Spiel veröffentlicht ist und unter
@@ -211,6 +318,7 @@ GameConfig.DataStore = {
 -- Nur zum Testen in Roblox Studio (im veröffentlichten Spiel gilt das nie):
 GameConfig.Test = {
 	UnendlichTragen = true, -- true = unendlich großer Rucksack, false = normale Tragkraft
+	GoldTaste = true, -- true = mit der Taste H bekommst du 1000 Gold (zum Testen der Läden)
 }
 
 -- Namen der RemoteEvents (Nachrichten zwischen Client und Server).
@@ -221,6 +329,10 @@ GameConfig.Remotes = {
 	WerkbankOeffnen = "WerkbankOeffnen", -- Server -> Client: "Zeig das Werkbank-Fenster"
 	VerarbeitungStarten = "VerarbeitungStarten", -- Client -> Server: "Leg meine Steine in die Werkbank"
 	ZiegelGesetzt = "ZiegelGesetzt", -- Server -> Client: "Ziegel liegt hier, du hast so viel Gold bekommen"
+	LadenOeffnen = "LadenOeffnen", -- Server -> Client: "Zeig das Fenster dieses Ladens" (Werkzeuge, Faehigkeiten)
+	FortschrittDaten = "FortschrittDaten", -- Server -> Client: deine Werkzeuge und dein Skilltree
+	LadenAktion = "LadenAktion", -- Client -> Server: "Ich will das kaufen / ausrüsten / lernen"
+	TestGold = "TestGold", -- Client -> Server: nur in Studio, 1000 Gold zum Testen
 }
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.

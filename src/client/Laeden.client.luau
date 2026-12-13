@@ -1,0 +1,792 @@
+-- Läden (Client): die Fenster für Werkzeugladen und Skilltree, und die Hacken-Anzeige.
+--
+-- Was dieses Skript macht:
+--   1. Drückst du vor dem Werkzeugladen E ("Einkaufen"), geht das Werkzeug-Fenster auf.
+--      Dort schaltest du Hacken frei, kaufst neue, wenn eine kaputt ist, und nimmst eine in die Hand.
+--   2. Vor dem Laden "Fähigkeiten" geht der Skilltree auf. Oben kaufst du Skillpunkte mit Gold,
+--      darunter klickst du eine Fähigkeit an und lernst sie mit "Lernen".
+--   3. Unten links steht immer, welche Hacke du in der Hand hast und wie lange sie noch hält.
+--   4. Nur in Studio: Taste H gibt 1000 Gold zum Testen.
+--
+-- Was wirklich passiert (Gold abziehen usw.), entscheidet der Server
+-- (siehe src/server/Laeden.server.luau und src/server/Fortschritt.luau).
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+
+local spieler = Players.LocalPlayer
+
+local remotesOrdner = ReplicatedStorage:WaitForChild("Remotes")
+local ladenOeffnenEvent = remotesOrdner:WaitForChild(GameConfig.Remotes.LadenOeffnen)
+local datenEvent = remotesOrdner:WaitForChild(GameConfig.Remotes.FortschrittDaten)
+local ladenAktionEvent = remotesOrdner:WaitForChild(GameConfig.Remotes.LadenAktion)
+local testGoldEvent = remotesOrdner:WaitForChild(GameConfig.Remotes.TestGold)
+
+-- Farben wie im Werkbank-Fenster
+local DUNKEL = Color3.fromRGB(40, 35, 30)
+local MITTEL = Color3.fromRGB(60, 54, 47)
+local HELL = Color3.fromRGB(235, 230, 220)
+local GRAU = Color3.fromRGB(170, 160, 150)
+local GRUEN = Color3.fromRGB(90, 160, 90)
+local GOLD = Color3.fromRGB(255, 200, 60)
+local AUS = Color3.fromRGB(90, 85, 80)
+local ROT = Color3.fromRGB(255, 120, 100)
+
+-- Die Hacke ist ein Roblox-"Tool" in der Hand. Die Werkzeugleiste unten brauchen wir nicht:
+-- Ohne sie kann man die Hacke auch nicht aus Versehen weglegen.
+task.spawn(function()
+	for _ = 1, 10 do
+		local ok = pcall(function()
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+		end)
+		if ok then
+			break
+		end
+		task.wait(0.5)
+	end
+end)
+
+-- Was der Server über unsere Werkzeuge und den Skilltree geschickt hat
+local daten = nil
+
+local function goldWert()
+	local leaderstats = spieler:FindFirstChild("leaderstats")
+	local gold = leaderstats and leaderstats:FindFirstChild("Gold")
+	return if gold then gold.Value else 0
+end
+
+----------------------------------------------------------------------
+-- Kleine Bau-Werkzeuge für die Oberfläche
+----------------------------------------------------------------------
+
+local function ecken(objekt, radius)
+	local ecke = Instance.new("UICorner")
+	ecke.CornerRadius = UDim.new(0, radius)
+	ecke.Parent = objekt
+end
+
+local function rand(objekt, farbe, dicke)
+	local strich = Instance.new("UIStroke")
+	strich.Color = farbe
+	strich.Thickness = dicke
+	strich.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	strich.Parent = objekt
+	return strich
+end
+
+local function label(eltern, textGroesse, fett)
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Font = if fett then Enum.Font.GothamBold else Enum.Font.GothamMedium
+	l.TextSize = textGroesse
+	l.TextColor3 = HELL
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.Text = ""
+	l.Parent = eltern
+	return l
+end
+
+local function knopf(eltern, textGroesse)
+	local k = Instance.new("TextButton")
+	k.Font = Enum.Font.GothamBold
+	k.TextSize = textGroesse
+	k.TextColor3 = Color3.new(1, 1, 1)
+	k.BackgroundColor3 = GRUEN
+	k.AutoButtonColor = true
+	k.Parent = eltern
+	ecken(k, 8)
+	return k
+end
+
+-- Knopf an- oder ausgrauen
+local function knopfAktiv(k, aktiv, farbe)
+	k.Active = aktiv
+	k.AutoButtonColor = aktiv
+	k.BackgroundColor3 = if aktiv then farbe else AUS
+	k.TextColor3 = if aktiv then Color3.new(1, 1, 1) else Color3.fromRGB(200, 195, 190)
+end
+
+-- Ein Fenster in der Bildschirmmitte mit Titel und X-Knopf
+local function neuesFenster(name, breite, hoehe, titelText)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = name
+	gui.ResetOnSpawn = false
+	gui.Parent = spieler:WaitForChild("PlayerGui")
+
+	local fenster = Instance.new("Frame")
+	fenster.Name = "Fenster"
+	fenster.AnchorPoint = Vector2.new(0.5, 0.5)
+	fenster.Position = UDim2.fromScale(0.5, 0.5)
+	fenster.Size = UDim2.fromOffset(breite, hoehe)
+	fenster.BackgroundColor3 = DUNKEL
+	fenster.BackgroundTransparency = 0.05
+	fenster.Visible = false
+	fenster.Parent = gui
+	ecken(fenster, 12)
+
+	-- Passt das Fenster nicht auf den Bildschirm, wird es kleiner
+	local skalierung = Instance.new("UIScale")
+	skalierung.Parent = fenster
+	local function anpassen()
+		local bildschirm = workspace.CurrentCamera.ViewportSize
+		skalierung.Scale = math.min(1, (bildschirm.X - 20) / breite, (bildschirm.Y - 60) / hoehe)
+	end
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(anpassen)
+	anpassen()
+
+	local titel = label(fenster, 24, true)
+	titel.Position = UDim2.fromOffset(16, 10)
+	titel.Size = UDim2.new(1, -70, 0, 32)
+	titel.Text = titelText
+
+	local schliessen = knopf(fenster, 18)
+	schliessen.Name = "Schliessen"
+	schliessen.AnchorPoint = Vector2.new(1, 0)
+	schliessen.Position = UDim2.new(1, -12, 0, 12)
+	schliessen.Size = UDim2.fromOffset(30, 30)
+	schliessen.BackgroundColor3 = Color3.fromRGB(80, 70, 60)
+	schliessen.Text = "X"
+	-- Modal = true: Solange das Fenster offen ist, ist die Maus frei (auch in der Ich-Ansicht
+	-- oder mit Shift-Lock). Sonst klebt der Cursor in der Mitte und man kann nichts anklicken.
+	schliessen.Modal = true
+
+	schliessen.Activated:Connect(function()
+		fenster.Visible = false
+	end)
+
+	return fenster
+end
+
+----------------------------------------------------------------------
+-- Werkzeugladen-Fenster
+----------------------------------------------------------------------
+
+local werkzeugFenster = neuesFenster("WerkzeugladenFenster", 540, 470, "Werkzeugladen")
+
+local werkzeugInfo = label(werkzeugFenster, 15, false)
+werkzeugInfo.Position = UDim2.fromOffset(16, 44)
+werkzeugInfo.Size = UDim2.new(1, -32, 0, 36)
+werkzeugInfo.TextColor3 = GRAU
+werkzeugInfo.TextWrapped = true
+werkzeugInfo.TextYAlignment = Enum.TextYAlignment.Top
+werkzeugInfo.Text = "Bessere Hacken graben größere Kuhlen. Einmal freischalten, und wenn sie kaputt ist, kaufst du billig eine neue."
+
+local werkzeugListe = Instance.new("ScrollingFrame")
+werkzeugListe.Position = UDim2.fromOffset(12, 86)
+werkzeugListe.Size = UDim2.new(1, -24, 1, -98)
+werkzeugListe.BackgroundTransparency = 1
+werkzeugListe.BorderSizePixel = 0
+werkzeugListe.ScrollBarThickness = 6
+werkzeugListe.AutomaticCanvasSize = Enum.AutomaticSize.Y
+werkzeugListe.CanvasSize = UDim2.new()
+werkzeugListe.Parent = werkzeugFenster
+
+local werkzeugLayout = Instance.new("UIListLayout")
+werkzeugLayout.SortOrder = Enum.SortOrder.LayoutOrder
+werkzeugLayout.Padding = UDim.new(0, 6)
+werkzeugLayout.Parent = werkzeugListe
+
+local function zahl(wert)
+	-- 0.65 -> "0,65" (deutsches Komma)
+	local text = string.format("%.2f", wert):gsub("0+$", ""):gsub("%.$", "")
+	return (text:gsub("%.", ","))
+end
+
+local werkzeugZeilen = {} -- [Id] = { Teile der Zeile }
+
+for nummer, werkzeug in GameConfig.Werkzeuge do
+	local zeile = Instance.new("Frame")
+	zeile.Name = werkzeug.Id
+	zeile.Size = UDim2.new(1, -8, 0, 76)
+	zeile.BackgroundColor3 = MITTEL
+	zeile.LayoutOrder = nummer
+	zeile.Parent = werkzeugListe
+	ecken(zeile, 8)
+
+	-- Farbiges Kästchen mit der Stufe
+	local bild = Instance.new("TextLabel")
+	bild.Position = UDim2.fromOffset(10, 14)
+	bild.Size = UDim2.fromOffset(48, 48)
+	bild.BackgroundColor3 = werkzeug.Farbe
+	bild.Font = Enum.Font.GothamBold
+	bild.TextSize = 22
+	bild.TextColor3 = Color3.new(1, 1, 1)
+	bild.TextStrokeTransparency = 0.4
+	bild.Text = tostring(nummer)
+	bild.Parent = zeile
+	ecken(bild, 8)
+
+	local name = label(zeile, 18, true)
+	name.Position = UDim2.fromOffset(70, 6)
+	name.Size = UDim2.new(1, -230, 0, 22)
+	name.Text = werkzeug.Name
+
+	local werte = label(zeile, 13, false)
+	werte.Position = UDim2.fromOffset(70, 29)
+	werte.Size = UDim2.new(1, -230, 0, 18)
+	werte.TextColor3 = GRAU
+	werte.Text = "Kraft " .. werkzeug.Kraft .. "  ·  Pause " .. zahl(werkzeug.Abklingzeit) .. " s  ·  "
+		.. (if werkzeug.Haltbarkeit == 0 then "hält ewig" else "hält " .. werkzeug.Haltbarkeit .. " Schläge")
+
+	local zustand = label(zeile, 13, false)
+	zustand.Position = UDim2.fromOffset(70, 50)
+	zustand.Size = UDim2.new(1, -230, 0, 18)
+
+	-- Haltbarkeits-Balken (nur bei freigeschalteten Hacken, die kaputtgehen können)
+	local balken = Instance.new("Frame")
+	balken.Position = UDim2.fromOffset(70, 54)
+	balken.Size = UDim2.new(1, -330, 0, 10)
+	balken.BackgroundColor3 = Color3.fromRGB(20, 18, 15)
+	balken.Parent = zeile
+	ecken(balken, 5)
+	local fuellung = Instance.new("Frame")
+	fuellung.Size = UDim2.fromScale(1, 1)
+	fuellung.BackgroundColor3 = GRUEN
+	fuellung.Parent = balken
+	ecken(fuellung, 5)
+
+	local kaufen = knopf(zeile, 14)
+	kaufen.Name = "Kaufen"
+	kaufen.AnchorPoint = Vector2.new(1, 0)
+	kaufen.Position = UDim2.new(1, -10, 0, 6)
+	kaufen.Size = UDim2.fromOffset(140, 30)
+
+	local ausruesten = knopf(zeile, 14)
+	ausruesten.Name = "Ausruesten"
+	ausruesten.AnchorPoint = Vector2.new(1, 0)
+	ausruesten.Position = UDim2.new(1, -10, 0, 40)
+	ausruesten.Size = UDim2.fromOffset(140, 30)
+	ausruesten.BackgroundColor3 = Color3.fromRGB(70, 110, 180)
+
+	kaufen.Activated:Connect(function()
+		if kaufen.Active then
+			ladenAktionEvent:FireServer("WerkzeugKaufen", werkzeug.Id)
+		end
+	end)
+	ausruesten.Activated:Connect(function()
+		if ausruesten.Active then
+			ladenAktionEvent:FireServer("Ausruesten", werkzeug.Id)
+		end
+	end)
+
+	werkzeugZeilen[werkzeug.Id] = {
+		Zeile = zeile,
+		Zustand = zustand,
+		Balken = balken,
+		Fuellung = fuellung,
+		Kaufen = kaufen,
+		Ausruesten = ausruesten,
+	}
+end
+
+local function faehigkeitName(id)
+	local faehigkeit = GameConfig.faehigkeit(id)
+	return if faehigkeit then faehigkeit.Name else id
+end
+
+local function werkzeugFensterAktualisieren()
+	if not daten then
+		return
+	end
+	local w = daten.Werkzeuge
+	local gold = goldWert()
+	local gelernt = daten.Skilltree.Gelernt
+
+	for _, werkzeug in GameConfig.Werkzeuge do
+		local z = werkzeugZeilen[werkzeug.Id]
+		local frei = w.Freigeschaltet[werkzeug.Id] == true
+		local rest = w.Haltbarkeit[werkzeug.Id] or 0
+		local ewig = werkzeug.Haltbarkeit == 0
+		local heil = frei and (ewig or rest > 0)
+		local inDerHand = w.Ausgeruestet == werkzeug.Id
+		local gesperrt = werkzeug.BrauchtFaehigkeit ~= nil and not gelernt[werkzeug.BrauchtFaehigkeit]
+		local nachkauf = (daten.NachkaufPreise and daten.NachkaufPreise[werkzeug.Id]) or werkzeug.NachkaufPreis
+
+		z.Zeile.BackgroundColor3 = if inDerHand then Color3.fromRGB(70, 82, 60) else MITTEL
+		z.Balken.Visible = frei and not ewig
+		z.Zustand.Visible = not z.Balken.Visible
+
+		if z.Balken.Visible then
+			local anteil = math.clamp(rest / werkzeug.Haltbarkeit, 0, 1)
+			z.Fuellung.Size = UDim2.fromScale(anteil, 1)
+			z.Fuellung.BackgroundColor3 = if anteil > 0.5 then GRUEN elseif anteil > 0.2 then GOLD else ROT
+			z.Fuellung.Visible = anteil > 0
+		end
+
+		-- Oberer Knopf: freischalten oder neu kaufen
+		if ewig then
+			z.Kaufen.Visible = false
+			z.Zustand.Text = "Deine erste Hacke. Geht nie kaputt."
+			z.Zustand.TextColor3 = GRAU
+		elseif not frei and gesperrt then
+			z.Kaufen.Visible = true
+			z.Kaufen.Text = "Gesperrt"
+			knopfAktiv(z.Kaufen, false, GOLD)
+			z.Zustand.Text = "Braucht die Fähigkeit \"" .. faehigkeitName(werkzeug.BrauchtFaehigkeit) .. "\""
+			z.Zustand.TextColor3 = Color3.fromRGB(200, 150, 220)
+		elseif not frei then
+			z.Kaufen.Visible = true
+			z.Kaufen.Text = "Freischalten: " .. werkzeug.Preis .. " Gold"
+			knopfAktiv(z.Kaufen, gold >= werkzeug.Preis, Color3.fromRGB(200, 150, 40))
+			z.Zustand.Text = "Noch nicht freigeschaltet"
+			z.Zustand.TextColor3 = GRAU
+		else
+			z.Kaufen.Visible = rest < werkzeug.Haltbarkeit
+			z.Kaufen.Text = (if rest <= 0 then "Neu kaufen: " else "Neue: ") .. nachkauf .. " Gold"
+			knopfAktiv(z.Kaufen, gold >= nachkauf, Color3.fromRGB(200, 150, 40))
+		end
+
+		-- Unterer Knopf: in die Hand nehmen
+		z.Ausruesten.Visible = frei
+		if inDerHand then
+			z.Ausruesten.Text = "In der Hand"
+			knopfAktiv(z.Ausruesten, false, GRUEN)
+		elseif heil then
+			z.Ausruesten.Text = "In die Hand"
+			knopfAktiv(z.Ausruesten, true, Color3.fromRGB(70, 110, 180))
+		else
+			z.Ausruesten.Text = "Kaputt"
+			knopfAktiv(z.Ausruesten, false, GRUEN)
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Skilltree-Fenster
+----------------------------------------------------------------------
+
+local baum = GameConfig.Skilltree
+local SPALTE_BREITE = 190
+local KNOTEN_BREITE = 80
+local KNOTEN_HOEHE = 54
+local REIHE_ABSTAND = 78
+
+local maxReihe = 0
+for _, faehigkeit in baum.Faehigkeiten do
+	maxReihe = math.max(maxReihe, faehigkeit.Platz[2])
+end
+local baumHoehe = (maxReihe + 1) * REIHE_ABSTAND
+local fensterBreite = #baum.Zweige * SPALTE_BREITE + 32
+
+local skillFenster = neuesFenster("SkilltreeFenster", fensterBreite, 150 + 34 + baumHoehe + 120, "Fähigkeiten")
+
+-- Zeile oben: Skillpunkte und "Punkt kaufen"
+local punkteText = label(skillFenster, 20, true)
+punkteText.Position = UDim2.fromOffset(16, 50)
+punkteText.Size = UDim2.fromOffset(260, 30)
+punkteText.TextColor3 = Color3.fromRGB(200, 160, 240)
+
+local punktKaufen = knopf(skillFenster, 16)
+punktKaufen.Name = "PunktKaufen"
+punktKaufen.Position = UDim2.fromOffset(280, 48)
+punktKaufen.Size = UDim2.fromOffset(300, 36)
+punktKaufen.Activated:Connect(function()
+	if punktKaufen.Active then
+		ladenAktionEvent:FireServer("PunktKaufen")
+	end
+end)
+
+local skillInfo = label(skillFenster, 14, false)
+skillInfo.Position = UDim2.fromOffset(16, 90)
+skillInfo.Size = UDim2.new(1, -32, 0, 40)
+skillInfo.TextColor3 = GRAU
+skillInfo.TextWrapped = true
+skillInfo.TextYAlignment = Enum.TextYAlignment.Top
+skillInfo.Text = "Skillpunkte kaufst du mit Gold. Klick eine Fähigkeit an und lerne sie. Was du hier lernst, bleibt für immer."
+
+-- Die Fläche mit den Spalten
+local flaeche = Instance.new("Frame")
+flaeche.Position = UDim2.fromOffset(16, 140)
+flaeche.Size = UDim2.fromOffset(#baum.Zweige * SPALTE_BREITE, 34 + baumHoehe)
+flaeche.BackgroundTransparency = 1
+flaeche.Parent = skillFenster
+
+local spalteNummer = {}
+for nummer, zweig in baum.Zweige do
+	spalteNummer[zweig.Id] = nummer
+	local kopf = label(flaeche, 16, true)
+	kopf.Position = UDim2.fromOffset((nummer - 1) * SPALTE_BREITE, 0)
+	kopf.Size = UDim2.fromOffset(SPALTE_BREITE - 8, 24)
+	kopf.TextXAlignment = Enum.TextXAlignment.Center
+	kopf.TextColor3 = zweig.Farbe:Lerp(Color3.new(1, 1, 1), 0.3)
+	kopf.Text = zweig.Name
+
+	-- leichter Hintergrund pro Spalte
+	local hinten = Instance.new("Frame")
+	hinten.Position = UDim2.fromOffset((nummer - 1) * SPALTE_BREITE, 28)
+	hinten.Size = UDim2.fromOffset(SPALTE_BREITE - 8, baumHoehe)
+	hinten.BackgroundColor3 = zweig.Farbe
+	hinten.BackgroundTransparency = 0.9
+	hinten.ZIndex = 0
+	hinten.Parent = flaeche
+	ecken(hinten, 10)
+end
+
+-- Mitte eines Knotens auf der Fläche
+local function knotenMitte(faehigkeit)
+	local spalte = spalteNummer[faehigkeit.Zweig] or 1
+	local innenBreite = SPALTE_BREITE - 8
+	local x = (spalte - 1) * SPALTE_BREITE + KNOTEN_BREITE / 2 + 6 + faehigkeit.Platz[1] * (innenBreite - KNOTEN_BREITE - 12)
+	local y = 28 + faehigkeit.Platz[2] * REIHE_ABSTAND + REIHE_ABSTAND / 2
+	return Vector2.new(x, y)
+end
+
+-- Linien von jeder Fähigkeit zu denen, die sie braucht
+local linien = {} -- { Linie, VonId, NachId }
+for _, faehigkeit in baum.Faehigkeiten do
+	for _, vorherId in faehigkeit.Braucht or {} do
+		local vorher = GameConfig.faehigkeit(vorherId)
+		if vorher then
+			local a, b = knotenMitte(vorher), knotenMitte(faehigkeit)
+			local linie = Instance.new("Frame")
+			linie.AnchorPoint = Vector2.new(0.5, 0.5)
+			linie.Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2)
+			linie.Size = UDim2.fromOffset((b - a).Magnitude, 4)
+			linie.Rotation = math.deg(math.atan2(b.Y - a.Y, b.X - a.X))
+			linie.BorderSizePixel = 0
+			linie.ZIndex = 1
+			linie.Parent = flaeche
+			table.insert(linien, { Linie = linie, Vorher = vorherId, Nachher = faehigkeit.Id })
+		end
+	end
+end
+
+local ausgewaehlt = nil -- Id der angeklickten Fähigkeit
+local knoten = {} -- [Id] = { Knopf, Rand }
+local detailsAktualisieren -- weiter unten
+
+for _, faehigkeit in baum.Faehigkeiten do
+	local mitte = knotenMitte(faehigkeit)
+	local k = knopf(flaeche, 12)
+	k.Name = faehigkeit.Id
+	k.AnchorPoint = Vector2.new(0.5, 0.5)
+	k.Position = UDim2.fromOffset(mitte.X, mitte.Y)
+	k.Size = UDim2.fromOffset(KNOTEN_BREITE, KNOTEN_HOEHE)
+	k.TextWrapped = true
+	k.ZIndex = 2
+	k.Text = faehigkeit.Name .. "\n" .. faehigkeit.Kosten .. " SP"
+	local strich = rand(k, HELL, 0)
+	k.Activated:Connect(function()
+		ausgewaehlt = faehigkeit.Id
+		detailsAktualisieren()
+	end)
+	knoten[faehigkeit.Id] = { Knopf = k, Rand = strich }
+end
+
+-- Unten: Beschreibung der angeklickten Fähigkeit und "Lernen"
+local details = Instance.new("Frame")
+details.Position = UDim2.new(0, 16, 1, -112)
+details.Size = UDim2.new(1, -32, 0, 96)
+details.BackgroundColor3 = MITTEL
+details.Parent = skillFenster
+ecken(details, 8)
+
+local detailName = label(details, 18, true)
+detailName.Position = UDim2.fromOffset(12, 8)
+detailName.Size = UDim2.new(1, -200, 0, 24)
+
+local detailText = label(details, 14, false)
+detailText.Position = UDim2.fromOffset(12, 34)
+detailText.Size = UDim2.new(1, -200, 0, 56)
+detailText.TextWrapped = true
+detailText.TextYAlignment = Enum.TextYAlignment.Top
+detailText.TextColor3 = GRAU
+
+local lernen = knopf(details, 16)
+lernen.Name = "Lernen"
+lernen.AnchorPoint = Vector2.new(1, 0.5)
+lernen.Position = UDim2.new(1, -12, 0.5, 0)
+lernen.Size = UDim2.fromOffset(170, 44)
+lernen.Activated:Connect(function()
+	if lernen.Active and ausgewaehlt then
+		ladenAktionEvent:FireServer("Lernen", ausgewaehlt)
+	end
+end)
+
+-- Wirkung als Text, z. B. "+20 % Kraft (größere Kuhlen)"
+local function prozent(wert)
+	return math.floor(math.abs(wert) * 100 + 0.5) .. " %"
+end
+
+local function wirkungText(faehigkeit)
+	local teile = {}
+	local w = faehigkeit.Wirkung or {}
+	if w.Kraft then
+		table.insert(teile, "+" .. prozent(w.Kraft) .. " Kraft: größere Kuhlen, mehr Steine pro Schlag")
+	end
+	if w.Abklingzeit then
+		table.insert(teile, prozent(w.Abklingzeit) .. " kürzere Pause zwischen zwei Schlägen")
+	end
+	if w.Tragkraft then
+		table.insert(teile, "Du kannst " .. w.Tragkraft .. " Steine mehr tragen")
+	end
+	if w.Laufen then
+		table.insert(teile, "+" .. w.Laufen .. " Lauftempo")
+	end
+	if w.ZeitProStein then
+		table.insert(teile, "Die Werkbank arbeitet " .. prozent(w.ZeitProStein) .. " schneller")
+	end
+	if w.ZeitProZiegel then
+		table.insert(teile, "\"Alle setzen\" an der Mauer geht " .. prozent(w.ZeitProZiegel) .. " schneller")
+	end
+	if w.Gold then
+		table.insert(teile, "+" .. prozent(w.Gold) .. " Gold für jeden Ziegel in der Mauer")
+	end
+	if w.Funde then
+		table.insert(teile, prozent(w.Funde) .. " öfter Funde in der Grube")
+	end
+	if w.Abnutzung then
+		table.insert(teile, "Deine Hacken nutzen sich " .. prozent(w.Abnutzung) .. " langsamer ab")
+	end
+	if w.Nachkauf then
+		table.insert(teile, "Neue Hacken (Nachkauf) kosten " .. prozent(w.Nachkauf) .. " weniger")
+	end
+	if faehigkeit.Text then
+		table.insert(teile, faehigkeit.Text)
+	end
+	return table.concat(teile, ". ") .. "."
+end
+
+-- Wie steht es um diese Fähigkeit? "gelernt", "lernbar" (alles davor gelernt) oder "gesperrt"
+local function zustandVon(faehigkeit)
+	local gelernt = daten.Skilltree.Gelernt
+	if gelernt[faehigkeit.Id] then
+		return "gelernt"
+	end
+	for _, vorher in faehigkeit.Braucht or {} do
+		if not gelernt[vorher] then
+			return "gesperrt"
+		end
+	end
+	return "lernbar"
+end
+
+function detailsAktualisieren()
+	if not daten then
+		return
+	end
+	local faehigkeit = ausgewaehlt and GameConfig.faehigkeit(ausgewaehlt)
+	if not faehigkeit then
+		detailName.Text = "Klick eine Fähigkeit an"
+		detailText.Text = "Hell umrandet = kannst du jetzt lernen. Grau = lern erst die Fähigkeit darüber. Farbig = schon gelernt."
+		lernen.Visible = false
+		return
+	end
+	local zustand = zustandVon(faehigkeit)
+	detailName.Text = faehigkeit.Name .. "  (" .. faehigkeit.Kosten .. " SP)"
+	local text = wirkungText(faehigkeit)
+	if zustand == "gesperrt" then
+		local fehlt = {}
+		for _, vorher in faehigkeit.Braucht or {} do
+			if not daten.Skilltree.Gelernt[vorher] then
+				table.insert(fehlt, faehigkeitName(vorher))
+			end
+		end
+		text ..= "\nLern zuerst: " .. table.concat(fehlt, ", ")
+	end
+	detailText.Text = text
+
+	lernen.Visible = true
+	if zustand == "gelernt" then
+		lernen.Text = "Schon gelernt"
+		knopfAktiv(lernen, false, GRUEN)
+	elseif zustand == "gesperrt" then
+		lernen.Text = "Noch gesperrt"
+		knopfAktiv(lernen, false, GRUEN)
+	elseif daten.Skilltree.Punkte < faehigkeit.Kosten then
+		lernen.Text = "Zu wenig Punkte"
+		knopfAktiv(lernen, false, GRUEN)
+	else
+		lernen.Text = "Lernen (" .. faehigkeit.Kosten .. " SP)"
+		knopfAktiv(lernen, true, GRUEN)
+	end
+end
+
+local function skillFensterAktualisieren()
+	if not daten then
+		return
+	end
+	local b = daten.Skilltree
+	punkteText.Text = "Skillpunkte: " .. b.Punkte
+	local preis = GameConfig.skillpunktPreis(b.Gekauft)
+	punktKaufen.Text = "Skillpunkt kaufen: " .. preis .. " Gold"
+	knopfAktiv(punktKaufen, goldWert() >= preis, Color3.fromRGB(150, 90, 170))
+
+	local zweigFarbe = {}
+	for _, zweig in baum.Zweige do
+		zweigFarbe[zweig.Id] = zweig.Farbe
+	end
+
+	for _, faehigkeit in baum.Faehigkeiten do
+		local k = knoten[faehigkeit.Id]
+		local zustand = zustandVon(faehigkeit)
+		local farbe = zweigFarbe[faehigkeit.Zweig] or GRUEN
+		if zustand == "gelernt" then
+			k.Knopf.BackgroundColor3 = farbe
+			k.Knopf.TextColor3 = Color3.new(1, 1, 1)
+			k.Rand.Thickness = 0
+		elseif zustand == "lernbar" then
+			k.Knopf.BackgroundColor3 = MITTEL
+			k.Knopf.TextColor3 = HELL
+			k.Rand.Color = farbe:Lerp(Color3.new(1, 1, 1), 0.4)
+			k.Rand.Thickness = 2
+		else
+			k.Knopf.BackgroundColor3 = Color3.fromRGB(45, 42, 38)
+			k.Knopf.TextColor3 = Color3.fromRGB(120, 115, 110)
+			k.Rand.Thickness = 0
+		end
+		if faehigkeit.Id == ausgewaehlt then
+			k.Rand.Color = Color3.new(1, 1, 1)
+			k.Rand.Thickness = 3
+		end
+	end
+
+	for _, l in linien do
+		local an = b.Gelernt[l.Vorher] == true
+		l.Linie.BackgroundColor3 = if an then Color3.fromRGB(220, 210, 190) else Color3.fromRGB(80, 75, 70)
+	end
+
+	detailsAktualisieren()
+end
+
+----------------------------------------------------------------------
+-- Hacken-Anzeige unten links
+----------------------------------------------------------------------
+
+local hud = Instance.new("ScreenGui")
+hud.Name = "WerkzeugAnzeige"
+hud.ResetOnSpawn = false
+hud.Parent = spieler:WaitForChild("PlayerGui")
+
+local hudKasten = Instance.new("Frame")
+hudKasten.AnchorPoint = Vector2.new(0, 1)
+hudKasten.Position = UDim2.new(0, 16, 1, -16)
+hudKasten.Size = UDim2.fromOffset(200, 50)
+hudKasten.BackgroundColor3 = DUNKEL
+hudKasten.BackgroundTransparency = 0.2
+hudKasten.Parent = hud
+ecken(hudKasten, 10)
+
+local hudName = label(hudKasten, 16, true)
+hudName.Position = UDim2.fromOffset(12, 5)
+hudName.Size = UDim2.new(1, -24, 0, 20)
+
+local hudBalken = Instance.new("Frame")
+hudBalken.Position = UDim2.fromOffset(12, 30)
+hudBalken.Size = UDim2.new(1, -24, 0, 12)
+hudBalken.BackgroundColor3 = Color3.fromRGB(20, 18, 15)
+hudBalken.Parent = hudKasten
+ecken(hudBalken, 6)
+
+local hudFuellung = Instance.new("Frame")
+hudFuellung.Size = UDim2.fromScale(1, 1)
+hudFuellung.BackgroundColor3 = GRUEN
+hudFuellung.Parent = hudBalken
+ecken(hudFuellung, 6)
+
+local hudZahl = label(hudBalken, 11, true)
+hudZahl.Size = UDim2.fromScale(1, 1)
+hudZahl.TextXAlignment = Enum.TextXAlignment.Center
+hudZahl.TextStrokeTransparency = 0.3
+hudZahl.ZIndex = 2
+
+local function hudAktualisieren()
+	local werkzeug = GameConfig.werkzeug(spieler:GetAttribute("Werkzeug") or "") or GameConfig.Werkzeuge[1]
+	hudName.Text = werkzeug.Name
+	hudName.TextColor3 = werkzeug.Farbe:Lerp(Color3.new(1, 1, 1), 0.4)
+	if werkzeug.Haltbarkeit == 0 then
+		hudFuellung.Size = UDim2.fromScale(1, 1)
+		hudFuellung.BackgroundColor3 = Color3.fromRGB(110, 100, 90)
+		hudZahl.Text = "hält ewig"
+		return
+	end
+	local rest = spieler:GetAttribute("WerkzeugHaltbarkeit") or 0
+	local anteil = math.clamp(rest / werkzeug.Haltbarkeit, 0, 1)
+	hudFuellung.Size = UDim2.fromScale(anteil, 1)
+	hudFuellung.Visible = anteil > 0
+	hudFuellung.BackgroundColor3 = if anteil > 0.5 then GRUEN elseif anteil > 0.2 then GOLD else ROT
+	hudZahl.Text = math.ceil(rest) .. " / " .. werkzeug.Haltbarkeit
+end
+
+spieler:GetAttributeChangedSignal("Werkzeug"):Connect(hudAktualisieren)
+spieler:GetAttributeChangedSignal("WerkzeugHaltbarkeit"):Connect(hudAktualisieren)
+hudAktualisieren()
+
+----------------------------------------------------------------------
+-- Daten vom Server, Öffnen und Schließen
+----------------------------------------------------------------------
+
+local function allesAktualisieren()
+	werkzeugFensterAktualisieren()
+	skillFensterAktualisieren()
+end
+
+datenEvent.OnClientEvent:Connect(function(neu)
+	daten = neu
+	allesAktualisieren()
+end)
+ladenAktionEvent:FireServer("Daten") -- beim Start einmal nach unseren Daten fragen
+
+-- Gold ändert sich: Knöpfe neu ein- oder ausgrauen
+task.spawn(function()
+	local leaderstats = spieler:WaitForChild("leaderstats")
+	local gold = leaderstats:WaitForChild("Gold")
+	gold.Changed:Connect(allesAktualisieren)
+end)
+
+local offenerLaden = nil -- Tür (Part) des Ladens, dessen Fenster offen ist
+
+local function ladenTuer(ladenId)
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	local beste, bester = nil, math.huge
+	for _, eingang in CollectionService:GetTagged(GameConfig.Tags.Laden) do
+		if eingang:GetAttribute("LadenId") == ladenId then
+			local abstand = if wurzel then (eingang.Position - wurzel.Position).Magnitude else 0
+			if abstand < bester then
+				beste, bester = eingang, abstand
+			end
+		end
+	end
+	return beste
+end
+
+ladenOeffnenEvent.OnClientEvent:Connect(function(ladenId)
+	werkzeugFenster.Visible = ladenId == "Werkzeuge"
+	skillFenster.Visible = ladenId == "Faehigkeiten"
+	offenerLaden = ladenTuer(ladenId)
+	UserInputService.MouseIconEnabled = true
+	allesAktualisieren()
+end)
+
+RunService.RenderStepped:Connect(function()
+	local offen = werkzeugFenster.Visible or skillFenster.Visible
+	if not offen then
+		return
+	end
+	-- Fenster offen: Maus freigeben, damit man die Knöpfe anklicken kann
+	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	-- Wer vom Laden weggeht, dem geht das Fenster von selbst zu
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	if offenerLaden and wurzel and (offenerLaden.Position - wurzel.Position).Magnitude > 20 then
+		werkzeugFenster.Visible = false
+		skillFenster.Visible = false
+	end
+end)
+
+----------------------------------------------------------------------
+-- Nur in Studio: H = 1000 Gold zum Testen
+----------------------------------------------------------------------
+
+if RunService:IsStudio() and GameConfig.Test.GoldTaste then
+	UserInputService.InputBegan:Connect(function(eingabe, vomSpielBenutzt)
+		if not vomSpielBenutzt and eingabe.KeyCode == Enum.KeyCode.H then
+			testGoldEvent:FireServer()
+		end
+	end)
+end

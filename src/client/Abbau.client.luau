@@ -332,6 +332,34 @@ local function kugelPulsieren()
 	end)
 end
 
+-- Die Hacke in der Hand schlägt kurz nach unten und geht wieder zurück
+local schwingt = false
+local function hackeSchwingen()
+	local figur = spieler.Character
+	if schwingt or not figur then
+		return
+	end
+	local hacke = nil
+	for _, kind in figur:GetChildren() do
+		if kind:IsA("Tool") and kind:GetAttribute("Spitzhacke") then
+			hacke = kind
+		end
+	end
+	if not hacke then
+		return
+	end
+	schwingt = true
+	local normal = hacke.Grip
+	task.spawn(function()
+		for _, winkel in { 35, 70, 90, 60, 30, 0 } do
+			hacke.Grip = normal * CFrame.Angles(math.rad(-winkel), 0, 0)
+			task.wait(0.03)
+		end
+		hacke.Grip = normal
+		schwingt = false
+	end)
+end
+
 maus.Button1Down:Connect(function()
 	local punkt = zielInReichweite()
 	if not punkt then
@@ -339,7 +367,7 @@ maus.Button1Down:Connect(function()
 	end
 	-- Abklingzeit schon hier beachten, damit nur zählende Schläge Splitter machen
 	local jetzt = os.clock()
-	if jetzt - letzterKlick < Abbau.Abklingzeit then
+	if jetzt - letzterKlick < (spieler:GetAttribute("Abklingzeit") or Abbau.Abklingzeit) then
 		return
 	end
 	letzterKlick = jetzt
@@ -354,5 +382,6 @@ maus.Button1Down:Connect(function()
 	staubwolke(oberflaeche, farbe)
 	kameraWackeln()
 	kugelPulsieren()
+	hackeSchwingen()
 	steinAbbauenEvent:FireServer(punkt)
 end)

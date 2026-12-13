@@ -171,7 +171,7 @@ local warteschlange = {} -- [spieler] = { Rohstein = 5, Granit = 2, ... }
 local laeuft = {} -- [spieler] = true, solange die Werkbank arbeitet
 
 local function spielerVorbereiten(spieler)
-	spieler:SetAttribute("ZeitProStein", Verarbeitung.ZeitProStein)
+	-- ZeitProStein setzt src/server/Fortschritt.luau (Fähigkeit "Geübte Hände" macht sie kürzer)
 	spieler:SetAttribute("WerkbankRest", 0)
 	spieler:SetAttribute("WerkbankArt", nil)
 	spieler:SetAttribute("WerkbankSteinEnde", nil)
