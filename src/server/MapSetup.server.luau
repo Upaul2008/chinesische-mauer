@@ -4,7 +4,7 @@
 -- Die Karte hat drei Bereiche:
 --   1. Steinbruch      -> hier baut der Spieler Stein ab
 --   2. Verarbeitung    -> hier wird Stein an der Werkbank zu Ziegeln
---   3. Mauer-Baustelle -> hier setzt der Spieler die Ziegel auf die Mauer
+--   3. Mauer-Baustelle -> hier setzt der Spieler die Ziegel auf die (endlose) Mauer
 --
 -- Wichtig: Dieses Skript läuft nur, wenn du in Studio auf "Spielen" drückst.
 -- Nach dem Stoppen ist die Karte wieder weg. Das ist so gewollt.
@@ -341,101 +341,11 @@ local stadt = Zonen.Stadt
 
 ----------------------------------------------------------------------
 -- ZONE 3: Mauer-Baustelle
--- Eine lange erhöhte Steinplattform mit Treppe.
--- Oben sind leere Ziegel-Plätze gelb umrandet: Dort kommen die Ziegel hin.
+-- Die Mauer selbst (endlos, mit Wachtürmen, Wiese und Straße nach Osten)
+-- baut src/server/MauerSlots.luau.
 ----------------------------------------------------------------------
 
-local mauer = Zonen.Mauer
-local mauerOrdner = neuerOrdner("Mauer", karte)
-
-local plattformHoehe = GameConfig.MauerPlattformHoehe
-local plattformBreite = GameConfig.MauerPlattformBreite
-local plattformLaenge = GameConfig.MauerPlattformLaenge
-
--- Die Plattform (Fundament der Mauer)
-neuesTeil(
-	"Plattform",
-	Vector3.new(plattformBreite, plattformHoehe, plattformLaenge),
-	mauer.Position + Vector3.new(0, plattformHoehe / 2, 0),
-	Color3.fromRGB(170, 160, 140),
-	Enum.Material.Cobblestone,
-	mauerOrdner
-)
-
--- Treppe an der Westseite: Stufen von je 1 Stud Höhe, damit man hochlaufen kann.
-local treppe = neuerOrdner("Treppe", mauerOrdner)
-local stufenTiefe = 2
-for stufe = 1, plattformHoehe do
-	-- Stufe 1 ist ganz unten und am weitesten weg, die letzte Stufe direkt an der Plattform.
-	local abstand = plattformBreite / 2 + (plattformHoehe - stufe + 0.5) * stufenTiefe
-	neuesTeil(
-		"Stufe" .. stufe,
-		Vector3.new(stufenTiefe, stufe, 10),
-		mauer.Position + Vector3.new(-abstand, stufe / 2, 0),
-		Color3.fromRGB(150, 140, 120),
-		Enum.Material.Cobblestone,
-		treppe
-	)
-end
-
--- Leere Ziegel-Plätze ("Slots") als 3D-Raster oben auf der Plattform.
--- Lage 1 liegt direkt auf der Plattform, darüber kommen die nächsten Lagen.
--- Jede zweite Lage ist um einen halben Ziegel versetzt (wie bei einer echten Mauer)
--- und hat deshalb einen Ziegel weniger.
--- Jeder Platz ist fast unsichtbar und hat einen leuchtend gelben Rahmen.
-local slotOrdner = neuerOrdner("Slots", mauerOrdner)
-local ziegel = GameConfig.ZiegelGroesse
-local breite = GameConfig.MauerBreiteInZiegeln
-local hoehe = GameConfig.MauerHoeheInZiegeln
-local laenge = GameConfig.MauerLaengeInZiegeln
-local slotFarbe = Color3.fromRGB(255, 220, 60)
-
-local slotNummer = 0
-for lage = 1, hoehe do
-	local lageOrdner = neuerOrdner("Lage" .. lage, slotOrdner)
-	local versetzt = (lage % 2 == 0) -- gerade Lagen sind versetzt
-	local anzahlInReihe = laenge
-	local startZ = -laenge * ziegel.Z / 2 + ziegel.Z / 2
-	if versetzt then
-		anzahlInReihe = laenge - 1
-		startZ += ziegel.Z / 2
-	end
-
-	for reihe = 1, breite do
-		for spalte = 1, anzahlInReihe do
-			slotNummer += 1
-			local position = mauer.Position
-				+ Vector3.new(
-					(reihe - (breite + 1) / 2) * ziegel.X, -- quer zur Mauer, mittig
-					plattformHoehe + (lage - 0.5) * ziegel.Y, -- Höhe der Lage
-					startZ + (spalte - 1) * ziegel.Z -- entlang der Mauer
-				)
-
-			local slot = neuesTeil("Slot" .. slotNummer, ziegel, position, slotFarbe, Enum.Material.Neon, lageOrdner)
-			slot.Transparency = 0.9
-			slot.CanCollide = false -- man kann durchlaufen, solange noch kein Ziegel drin ist
-			slot.CastShadow = false
-			slot:SetAttribute("SlotNummer", slotNummer)
-			slot:SetAttribute("Lage", lage)
-			slot:SetAttribute("Reihe", reihe)
-			slot:SetAttribute("Spalte", spalte)
-			slot:SetAttribute("Belegt", false)
-
-			-- Leuchtender Rahmen um den leeren Platz.
-			-- Die unterste Lage leuchtet am stärksten, höhere Lagen sind blasser.
-			local rahmen = Instance.new("SelectionBox")
-			rahmen.Adornee = slot
-			rahmen.Color3 = slotFarbe
-			rahmen.LineThickness = 0.04
-			rahmen.Transparency = if lage == 1 then 0 else 0.7
-			rahmen.Parent = slot
-
-			CollectionService:AddTag(slot, GameConfig.Tags.MauerSlot)
-		end
-	end
-end
-
-neuesSchild("Mauer-Baustelle", mauer.Position + Vector3.new(0, plattformHoehe + hoehe * ziegel.Y + 8, 0), mauerOrdner)
+local mauerStrecke = GameConfig.MauerStrecke
 
 ----------------------------------------------------------------------
 -- Natur: Bäume, Büsche und Blumen zufällig auf der Wiese verteilt.
@@ -450,7 +360,8 @@ local sperrBereiche = {
 	{ flussX - flussBreite / 2 - 4, flussX + flussBreite / 2 + 4, -kartenTiefe, kartenTiefe }, -- Fluss
 	{ steinbruch.Position.X - halbeBreite - 10, steinbruch.Position.X + halbeBreite + 10, -halbeLaenge - 10, halbeLaenge + 10 }, -- Steinbruch
 	{ stadt.Position.X - stadt.Groesse.X / 2 - 10, stadt.Position.X + stadt.Groesse.X / 2 + 10, -stadt.Groesse.Z / 2 - 10, stadt.Groesse.Z / 2 + 10 }, -- Stadt
-	{ mauer.Position.X - 40, mauer.Position.X + 20, -plattformLaenge / 2 - 10, plattformLaenge / 2 + 10 }, -- Mauer
+	{ mauerStrecke.StartX - mauerStrecke.TurmBreite - 10, ostRand + 10, mauerStrecke.MitteZ - 15, 14 }, -- Mauer mit Straße daneben
+	{ GameConfig.Rebirth.AltarPosition.X - 12, GameConfig.Rebirth.AltarPosition.X + 12, GameConfig.Rebirth.AltarPosition.Z - 12, GameConfig.Rebirth.AltarPosition.Z + 12 }, -- Rebirth-Altar
 }
 
 local function istFrei(x, z)

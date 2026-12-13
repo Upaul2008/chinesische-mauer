@@ -10,7 +10,9 @@
 --   Upgrades      Stufen aus dem Upgrades-Laden
 --   Rebirths      wie oft der Spieler schon neu angefangen hat
 --   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
---   Mauer         welche Plätze belegt sind und mit welcher Steinart
+--   Mauer         wie viele Abschnitte fertig sind, ihre Steinart und die Ziegel im aktuellen
+--                 Abschnitt (siehe MauerSlots.speichern). Alte Spielstände mit der Liste
+--                 einzelner Plätze werden beim Laden automatisch umgewandelt.
 --
 -- Wann gespeichert wird:
 --   - wenn der Spieler das Spiel verlässt
@@ -122,7 +124,7 @@ local function spielstandSammeln(spieler)
 		Upgrades = Fortschritt.upgradesSpeichern(spieler),
 		Rebirths = Fortschritt.rebirthsSpeichern(spieler),
 		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
-		Mauer = {},
+		Mauer = MauerSlots.speichern(),
 	}
 
 	-- Steine, die noch in der Werkbank liegen, kommen als Rohsteine zurück ins Inventar
@@ -130,13 +132,6 @@ local function spielstandSammeln(spieler)
 		local inWerkbank = spieler:GetAttribute("Werkbank_" .. art.Id) or 0
 		if inWerkbank > 0 then
 			stand.Rohsteine[art.Id] = (stand.Rohsteine[art.Id] or 0) + inWerkbank
-		end
-	end
-
-	-- Mauer: { {Nummer des Platzes, Steinart}, ... } in der Reihenfolge aus MauerSlots
-	for nummer, slot in MauerSlots.sortiert() do
-		if slot:GetAttribute("Belegt") then
-			table.insert(stand.Mauer, { nummer, slot:GetAttribute("Steinart") or "Rohstein" })
 		end
 	end
 
@@ -157,7 +152,7 @@ local function speichern(spieler, stand)
 	end)
 	laufendeSpeicherungen -= 1
 	if ok then
-		print("[DataStore] Gespeichert: " .. spieler.Name .. " (" .. stand.Gold .. " Gold, " .. #stand.Mauer .. " Ziegel in der Mauer)")
+		print("[DataStore] Gespeichert: " .. spieler.Name .. " (" .. stand.Gold .. " Gold, Mauer: " .. stand.Mauer.Abschnitte .. " Abschnitte)")
 	else
 		warn("[DataStore] Speichern fehlgeschlagen für " .. spieler.Name .. ": " .. tostring(fehler))
 	end
@@ -197,35 +192,14 @@ local function zahlenEintragen(ordner, zahlen)
 	end
 end
 
-local function mauerAufbauen(eintraege)
-	if type(eintraege) ~= "table" or #eintraege == 0 then
-		return
+local function mauerAufbauen(daten)
+	if not MauerSlots.istLeer() then
+		return -- Mauer ist schon (teilweise) gebaut: nicht überschreiben
 	end
-	if not MauerSlots.warten(30) then
-		warn("[DataStore] Mauer-Plätze nicht gefunden, Mauer wird nicht geladen")
-		return
+	local ziegel = MauerSlots.laden(daten)
+	if ziegel > 0 then
+		print("[DataStore] Mauer geladen: " .. MauerSlots.fertigeAbschnitte() .. " Abschnitte, " .. ziegel .. " Ziegel")
 	end
-
-	local slots = MauerSlots.sortiert()
-	for _, slot in slots do
-		if slot:GetAttribute("Belegt") then
-			return -- Mauer ist schon (teilweise) gebaut: nicht überschreiben
-		end
-	end
-
-	local aufgebaut = 0
-	for _, eintrag in eintraege do
-		local slot = slots[eintrag[1]]
-		local art = MauerSlots.steinart(eintrag[2])
-		if slot and art then
-			slot:SetAttribute("Belegt", true)
-			slot:SetAttribute("Steinart", art.Id)
-			MauerSlots.ziegelZeigen(slot, art, false)
-			aufgebaut += 1
-		end
-	end
-	MauerSlots.Geladen:Fire()
-	print("[DataStore] Mauer geladen: " .. aufgebaut .. " Ziegel")
 end
 
 local function laden(spieler)

@@ -64,19 +64,29 @@ GameConfig.Laeden = {
 	{ Id = "Antiquitaeten", Name = "Antiquitäten", X = -63.5, Seite = -1, Farbe = Color3.fromRGB(150, 120, 70) },
 }
 
--- Mauer: die erhöhte Plattform, auf der gebaut wird.
-GameConfig.MauerPlattformHoehe = 6 -- so hoch ist die Plattform (in Studs)
-GameConfig.MauerPlattformBreite = 16 -- Breite der Plattform (X)
-GameConfig.MauerPlattformLaenge = 120 -- Länge der Plattform (Z)
-
 -- Ein Ziegel: 1 breit, 1 hoch, 2 lang.
 GameConfig.ZiegelGroesse = Vector3.new(1, 1, 2)
 
--- Die Mauer ist ein 3D-Raster aus leeren Ziegel-Plätzen ("Slots"):
-GameConfig.MauerBreiteInZiegeln = 4 -- so viele Ziegel nebeneinander (Dicke der Mauer)
-GameConfig.MauerHoeheInZiegeln = 8 -- so viele Lagen übereinander
-GameConfig.MauerLaengeInZiegeln = 30 -- so viele Ziegel hintereinander
--- Jede zweite Lage ist um einen halben Ziegel versetzt, wie bei einer echten Mauer.
+-- Die (fast) endlose Mauer. Sie beginnt östlich der Stadt und läuft nach Osten in die Landschaft.
+-- Sie wächst in Abschnitten: Ist ein Abschnitt voll, wird sofort der nächste angebaut.
+-- Nach jedem dritten Abschnitt steht ein Wachturm. Neben der Mauer läuft die Straße weiter,
+-- damit man mit dem Auto zum Bauende fahren kann.
+-- Damit das Spiel nicht langsam wird, werden fertige Abschnitte weiter hinten
+-- zu einem einzigen Block zusammengefasst (sieht von weitem gleich aus).
+GameConfig.MauerStrecke = {
+	StartX = 460, -- hier beginnt die Mauer (westliches Ende, direkt hinter dem Start-Turm)
+	MitteZ = -14, -- Mittellinie der Mauer (nördlich der Straße, die bei Z = 0 liegt)
+	LaengeInZiegeln = 15, -- so viele Ziegel hintereinander hat ein Abschnitt (15 Ziegel = 30 Studs)
+	HoeheInZiegeln = 8, -- so viele Lagen übereinander
+	DickeInZiegeln = 4, -- so viele Ziegel nebeneinander (Dicke der Mauer)
+	FundamentHoehe = 1, -- flacher Steinsockel unter der Mauer
+	TurmAlle = 3, -- nach so vielen Abschnitten kommt ein Wachturm
+	TurmBreite = 10, -- so lang ist ein Wachturm entlang der Mauer (Studs)
+	TurmHoehe = 14, -- so hoch ist ein Wachturm
+	DetailAbschnitte = 2, -- so viele fertige Abschnitte hinter dem Bauende behalten ihre einzelnen Ziegel
+	LandschaftVoraus = 400, -- so weit (Studs) vor dem Bauende sind Wiese und Straße schon da
+	MeterProStud = 1, -- für die Anzeige: 1 Stud = 1 Meter
+}
 
 -- Natur: so viele Pflanzen werden zufällig auf der Wiese verteilt.
 GameConfig.AnzahlBaeume = 160
@@ -194,9 +204,9 @@ GameConfig.Verarbeitung = {
 -- Mauerbau: Ziegel auf die Mauer setzen und dafür Gold bekommen.
 -- Gold pro Ziegel = "Wert" der Steinart (siehe GameConfig.Steinarten oben).
 -- Gesetzt wird immer der wertvollste Ziegel, den man dabeihat.
--- Die Mauer füllt sich Lage für Lage von unten nach oben, in jeder Lage von einem Ende zum anderen.
+-- Jeder Abschnitt füllt sich Lage für Lage von unten nach oben, in jeder Lage von West nach Ost.
 GameConfig.Mauer = {
-	Reichweite = 12, -- so nah (in Studs) muss man am nächsten freien Platz stehen
+	Reichweite = 14, -- so nah (in Studs) muss man am nächsten freien Platz stehen
 	ZeitProZiegel = 0.08, -- Sekunden zwischen zwei Ziegeln bei "Alle setzen"
 	AlleSetzenHalten = 0.6, -- so lange (Sekunden) muss man R halten für "Alle setzen"
 	SpielerlisteZeigen = false, -- false = die Roblox-Spielerliste oben rechts ausblenden (sonst verdeckt sie das Inventar)
@@ -337,16 +347,25 @@ function GameConfig.skillpunktPreis(gekauft)
 	return math.floor(baum.PunktPreis * baum.PunktPreisFaktor ^ gekauft + 0.5)
 end
 
--- Rebirth: Wenn die Mauer fertig ist, kann man am Rebirth-Altar neben der Mauer neu anfangen.
+-- Rebirth: Wenn die Mauer lang genug ist, kann man am Rebirth-Altar neben der Mauer neu anfangen.
 -- Zurückgesetzt werden: Gold, Steine, Ziegel, Funde, Werkbank, Hacken, Upgrades und die Mauer.
 -- Es bleiben: Skilltree (mit allen Skillpunkten), Fahrzeuge und die Zahl der Rebirths.
 -- Dafür sind deine Steine danach "verzaubert": Jeder Ziegel bringt mehr Gold.
 GameConfig.Rebirth = {
 	GoldBonusProRebirth = 0.5, -- +50 % Gold pro Ziegel für jeden Rebirth (2 Rebirths = x2)
 	SkillpunkteProRebirth = 2, -- so viele Skillpunkte gibt es geschenkt
-	BrauchtVolleMauer = true, -- false = Rebirth geht immer (nur zum Testen)
-	AltarPosition = Vector3.new(428, 0, -50), -- hier steht der Altar (neben der Mauer)
+	-- Rebirth geht, sobald die Mauer lang genug ist. Das Ziel wird mit jedem Rebirth größer:
+	-- Ziel = ZielAbschnitte + Rebirths * MehrAbschnitteProRebirth (also 2, 4, 6, ... Abschnitte)
+	ZielAbschnitte = 2,
+	MehrAbschnitteProRebirth = 2,
+	AltarPosition = Vector3.new(428, 0, -50), -- hier steht der Altar (neben dem Anfang der Mauer)
 }
+
+-- So viele fertige Abschnitte braucht man für den nächsten Rebirth
+function GameConfig.rebirthZiel(rebirths)
+	local r = GameConfig.Rebirth
+	return r.ZielAbschnitte + (rebirths or 0) * r.MehrAbschnitteProRebirth
+end
 
 -- Spielstand speichern (DataStore): Gold, Inventar, Funde, Mauer und Spieler-Werte.
 -- Gespeichert wird beim Verlassen, beim Herunterfahren des Servers und zwischendurch automatisch.
@@ -363,7 +382,7 @@ GameConfig.DataStore = {
 GameConfig.Test = {
 	UnendlichTragen = true, -- true = unendlich großer Rucksack, false = normale Tragkraft
 	GoldTaste = true, -- true = mit der Taste H bekommst du 1000 Gold (zum Testen der Läden)
-	RebirthOhneMauer = true, -- true = Rebirth geht in Studio auch, wenn die Mauer noch nicht fertig ist
+	RebirthOhneMauer = true, -- true = Rebirth geht in Studio auch, wenn die Mauer noch nicht lang genug ist
 }
 
 -- Namen der RemoteEvents (Nachrichten zwischen Client und Server).
@@ -378,7 +397,7 @@ GameConfig.Remotes = {
 	FortschrittDaten = "FortschrittDaten", -- Server -> Client: deine Werkzeuge und dein Skilltree
 	LadenAktion = "LadenAktion", -- Client -> Server: "Ich will das kaufen / ausrüsten / lernen / verkaufen"
 	TestGold = "TestGold", -- Client -> Server: nur in Studio, 1000 Gold zum Testen
-	RebirthFenster = "RebirthFenster", -- Server -> Client: "Zeig das Rebirth-Fenster" (mit: ist die Mauer voll?)
+	RebirthFenster = "RebirthFenster", -- Server -> Client: "Zeig das Rebirth-Fenster" (mit: ist die Mauer lang genug? wie viele Abschnitte?)
 	RebirthBestaetigen = "RebirthBestaetigen", -- Client -> Server: "Ja, ich will neu anfangen"
 }
 

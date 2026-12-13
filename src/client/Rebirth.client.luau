@@ -3,7 +3,8 @@
 -- Was dieses Skript macht:
 --   1. Drückst du am Altar neben der Mauer E, geht ein Fenster auf. Es sagt, was beim
 --      Rebirth zurückgesetzt wird, was bleibt und was du dafür bekommst.
---   2. Ist die Mauer fertig, kannst du "Neu anfangen" klicken. Sonst ist der Knopf grau.
+--   2. Ist die Mauer lang genug (genug fertige Abschnitte), kannst du "Neu anfangen" klicken.
+--      Sonst ist der Knopf grau.
 --   3. Unten links (über der Hacke) steht, wie viele Rebirths du hast und wie viel mehr
 --      Gold deine verzauberten Steine bringen.
 --
@@ -98,7 +99,7 @@ titel.Text = "Rebirth"
 
 local bekommst = text(2, 16, Color3.fromRGB(210, 170, 255))
 local weg = text(3, 15, Color3.fromRGB(255, 150, 130))
-weg.Text = "Wird zurückgesetzt: Gold, Steine, Ziegel, Funde, Werkbank, Hacken, Upgrades und die Mauer."
+weg.Text = "Wird zurückgesetzt: Gold, Steine, Ziegel, Funde, Werkbank, Hacken, Upgrades und die Mauer. Beim nächsten Mal brauchst du eine längere Mauer."
 local bleibt = text(4, 15, Color3.fromRGB(150, 220, 150))
 bleibt.Text = "Bleibt: dein Skilltree mit allen Skillpunkten und deine Fahrzeuge."
 local hinweis = text(5, 15, GRAU)
@@ -130,17 +131,20 @@ abbrechen.Modal = true
 
 local bereit = false
 
-fensterEvent.OnClientEvent:Connect(function(mauerFertig)
-	bereit = mauerFertig == true
+fensterEvent.OnClientEvent:Connect(function(mauerBereit, abschnitte, ziel)
+	bereit = mauerBereit == true
+	abschnitte = abschnitte or 0
+	ziel = ziel or 0
 	local rebirths = spieler:GetAttribute("Rebirths") or 0
 	local jetzt = 1 + rebirths * Einstellungen.GoldBonusProRebirth
 	local danach = jetzt + Einstellungen.GoldBonusProRebirth
 	bekommst.Text = "Du bekommst: verzauberte Steine (x" .. zahl(danach) .. " Gold pro Ziegel statt x" .. zahl(jetzt)
 		.. ") und " .. Einstellungen.SkillpunkteProRebirth .. " Skillpunkte geschenkt."
+	local stand = "Deine Mauer hat " .. abschnitte .. " von " .. ziel .. " Abschnitten."
 	if bereit then
-		hinweis.Text = "Deine Mauer ist fertig. Bereit für einen Neuanfang?"
+		hinweis.Text = stand .. " Bereit für einen Neuanfang?"
 	else
-		hinweis.Text = "Erst wenn die Mauer ganz fertig ist, kannst du neu anfangen."
+		hinweis.Text = stand .. " Bau noch " .. (ziel - abschnitte) .. " Abschnitte, dann kannst du neu anfangen."
 	end
 	neuAnfangen.Active = bereit
 	neuAnfangen.AutoButtonColor = bereit

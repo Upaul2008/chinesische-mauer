@@ -7,17 +7,18 @@
 --   3. Hält der Spieler R gedrückt ("Alle setzen"), werden alle Ziegel nacheinander gesetzt.
 --   4. Danach springt das Leuchten zum nächsten freien Platz.
 --
--- Die Plätze ("Slots") baut MapSetup.server.luau. Jeder hat den Tag "MauerSlot"
--- und die Attribute Lage, Reihe, Spalte und Belegt.
--- Reihenfolge: Lage 1 zuerst (ganz unten), in jeder Lage von einem Ende zum anderen,
--- quer über die ganze Dicke der Mauer.
+-- Die Mauer ist (fast) endlos: Sie wächst Abschnitt für Abschnitt nach Osten.
+-- Die Plätze ("Slots") des aktuellen Abschnitts baut MauerSlots.luau.
+-- Reihenfolge: Lage 1 zuerst (ganz unten), in jeder Lage von West nach Ost,
+-- quer über die ganze Dicke der Mauer. Ist ein Abschnitt voll, kommt sofort der nächste.
+--
+-- Weite Wege: Am Anfang der Mauer steht ein Wegweiser "Zum Bauende reisen", am Bauende
+-- einer "Zurück zum Mauer-Anfang". Wer im eigenen Auto sitzt, reist mit Auto.
+-- Über dem Bauende steht ein Lichtstrahl, den man von weitem sieht.
 --
 -- Gold liegt in player.leaderstats.Gold. "leaderstats" ist ein besonderer Name:
 -- Roblox zeigt alles darin automatisch in der Spielerliste.
---
--- Später (noch nicht gebaut): eigener Mauerabschnitt pro Spieler, Rebirth setzt die Mauer zurück.
 
-local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -78,27 +79,11 @@ for _, spieler in Players:GetPlayers() do
 end
 
 ----------------------------------------------------------------------
--- Die Plätze auf der Mauer in die richtige Reihenfolge bringen
+-- Die Plätze auf der Mauer (Reihenfolge und Bauen stehen in MauerSlots.luau)
 ----------------------------------------------------------------------
 
-local slots = {} -- alle Plätze, sortiert: zuerst unten, dann von einem Ende zum anderen
-local slotsVeraltet = true -- true = neu sortieren, weil neue Plätze dazugekommen sind
-
-local function slotsSortieren()
-	slots = MauerSlots.sortiert() -- die Reihenfolge steht in MauerSlots.luau
-	slotsVeraltet = false
-end
-
 local function naechsterFreierSlot()
-	if slotsVeraltet then
-		slotsSortieren()
-	end
-	for _, slot in slots do
-		if not slot:GetAttribute("Belegt") then
-			return slot
-		end
-	end
-	return nil -- Mauer ist voll
+	return MauerSlots.naechsterSlot()
 end
 
 ----------------------------------------------------------------------
@@ -183,7 +168,7 @@ local function zielAktualisieren()
 	-- Neue Lage angefangen: ihre Rahmen kräftig leuchten lassen
 	local neueLage = slot:GetAttribute("Lage")
 	if neueLage ~= alteLage then
-		for _, andererSlot in slots do
+		for _, andererSlot in MauerSlots.aktuelleSlots() do
 			if andererSlot ~= slot and not andererSlot:GetAttribute("Belegt") then
 				rahmenFaerben(andererSlot, false)
 			end
@@ -191,22 +176,173 @@ local function zielAktualisieren()
 	end
 end
 
--- MapSetup baut die Plätze vielleicht erst nach diesem Skript: dann neu sortieren.
-CollectionService:GetInstanceAddedSignal(GameConfig.Tags.MauerSlot):Connect(function()
-	if not slotsVeraltet then
-		slotsVeraltet = true
-		task.defer(zielAktualisieren) -- einmal, nachdem alle neuen Plätze da sind
-	end
-end)
 zielAktualisieren()
 
--- Der Spielstand hat die Mauer wieder aufgebaut (siehe DataStore.server.luau):
+-- Die Mauer wurde neu aufgebaut (Spielstand geladen oder Rebirth):
 -- nächsten freien Platz suchen und die Rahmen der aktuellen Lage neu färben.
 MauerSlots.Geladen.Event:Connect(function()
-	slotsVeraltet = true
 	markierterSlot = nil
 	zielAktualisieren()
 end)
+
+----------------------------------------------------------------------
+-- Weite Wege: Reisen zwischen Mauer-Anfang und Bauende, Lichtstrahl über dem Bauende
+----------------------------------------------------------------------
+
+local Strecke = GameConfig.MauerStrecke
+local letzteReise = {} -- [spieler] = os.clock() der letzten Reise (gegen Doppeldrücken)
+local reiseOrdner = Instance.new("Folder")
+reiseOrdner.Name = "MauerReise"
+reiseOrdner.Parent = workspace
+
+local function wegweiser(name, position, actionText)
+	local modell = Instance.new("Model")
+	modell.Name = name
+	modell.Parent = reiseOrdner
+
+	local pfahl = Instance.new("Part")
+	pfahl.Name = "Pfahl"
+	pfahl.Size = Vector3.new(1, 7, 1)
+	pfahl.Position = position + Vector3.new(0, 3.5, 0)
+	pfahl.Anchored = true
+	pfahl.Color = Color3.fromRGB(120, 30, 30)
+	pfahl.Material = Enum.Material.Wood
+	pfahl.Parent = modell
+	modell.PrimaryPart = pfahl
+
+	local brett = Instance.new("Part")
+	brett.Name = "Brett"
+	brett.Size = Vector3.new(0.3, 1.6, 5) -- quer zur Straße, damit man es beim Fahren lesen kann
+	brett.CFrame = CFrame.new(position + Vector3.new(0, 6, 0))
+	brett.Anchored = true
+	brett.CanCollide = false
+	brett.Color = Color3.fromRGB(230, 190, 90)
+	brett.Material = Enum.Material.Wood
+	brett.Parent = modell
+
+	local schild = Instance.new("SurfaceGui")
+	schild.Face = Enum.NormalId.Left
+	schild.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	schild.PixelsPerStud = 40
+	schild.Parent = brett
+	local textFeld = Instance.new("TextLabel")
+	textFeld.Size = UDim2.fromScale(1, 1)
+	textFeld.BackgroundTransparency = 1
+	textFeld.Font = Enum.Font.GothamBold
+	textFeld.TextScaled = true
+	textFeld.TextColor3 = Color3.fromRGB(80, 30, 20)
+	textFeld.Text = actionText
+	textFeld.Parent = schild
+	local vorne = schild:Clone()
+	vorne.Face = Enum.NormalId.Right
+	vorne.Parent = brett
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = actionText
+	prompt.ObjectText = "Wegweiser"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0.4
+	prompt.MaxActivationDistance = 14 -- weit genug, dass es auch aus dem Auto klappt
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = pfahl
+	return modell, prompt
+end
+
+-- Wegweiser am Anfang der Mauer, südlich der Straße
+local startPunkt = Vector3.new(Strecke.StartX - 14, 0, 12)
+local _, zumEndePrompt = wegweiser("ZumBauende", startPunkt, "Zum Bauende reisen")
+local endPfahl, zumAnfangPrompt = wegweiser("ZumAnfang", startPunkt, "Zurück zum Anfang")
+
+-- Lichtstrahl über dem Bauende: so findet man es auch von weitem
+local strahl = Instance.new("Part")
+strahl.Name = "BauendeStrahl"
+strahl.Shape = Enum.PartType.Cylinder
+strahl.Size = Vector3.new(120, 1.5, 1.5) -- Zylinder: X ist die Länge
+strahl.Anchored = true
+strahl.CanCollide = false
+strahl.CanQuery = false
+strahl.CanTouch = false
+strahl.CastShadow = false
+strahl.Material = Enum.Material.Neon
+strahl.Color = Color3.fromRGB(255, 230, 120)
+strahl.Transparency = 0.55
+strahl.Parent = reiseOrdner
+
+local function reisePunkteAktualisieren()
+	local ende = MauerSlots.bauEnde()
+	local obenY = Strecke.FundamentHoehe + Strecke.HoeheInZiegeln * GameConfig.ZiegelGroesse.Y + 2
+	strahl.CFrame = CFrame.new(ende.X, obenY + 60, Strecke.MitteZ) * CFrame.Angles(0, 0, math.rad(90))
+	-- Den Rückweg-Wegweiser gibt es nur, wenn das Bauende weit weg vom Anfang ist
+	local weit = ende.X - Strecke.StartX > 80
+	endPfahl:PivotTo(CFrame.new(ende.X - 6, 3.5, 12))
+	endPfahl.Parent = if weit then reiseOrdner else nil
+	zumEndePrompt.Enabled = weit
+	zumAnfangPrompt.Enabled = weit
+end
+
+-- Spieler (oder sein Auto, wenn er drin sitzt) an eine Stelle auf der Straße bringen.
+-- boden = Stelle auf der Straße, Blick nach Osten.
+local function reisen(spieler, boden)
+	local jetzt = os.clock()
+	if letzteReise[spieler] and jetzt - letzteReise[spieler] < 2 then
+		return
+	end
+	letzteReise[spieler] = jetzt
+
+	local figur = spieler.Character
+	local humanoid = figur and figur:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	-- Die Umgebung am Ziel vorher laden lassen (wichtig, wenn "Streaming" an ist)
+	pcall(function()
+		spieler:RequestStreamAroundAsync(boden.Position, 3)
+	end)
+
+	local sitz = humanoid.SeatPart
+	-- Das Fahrzeug ist das Modell mit dem Attribut "Besitzer" (siehe Fahrzeuge.server.luau)
+	local auto = sitz and sitz:FindFirstAncestorWhichIsA("Model")
+	while auto and auto:GetAttribute("Besitzer") == nil do
+		auto = auto:FindFirstAncestorWhichIsA("Model")
+	end
+	if auto and auto:GetAttribute("Besitzer") == spieler.UserId then
+		-- Mit dem eigenen Auto reisen (Fahrspur südlich der Mittellinie)
+		auto:PivotTo(boden * CFrame.new(4, 1.3, 0))
+		for _, teil in auto:GetDescendants() do
+			if teil:IsA("BasePart") then
+				teil.AssemblyLinearVelocity = Vector3.zero
+				teil.AssemblyAngularVelocity = Vector3.zero
+			end
+		end
+	else
+		if sitz then
+			humanoid.Sit = false
+			local schweiss = sitz:FindFirstChild("SeatWeld")
+			if schweiss then
+				schweiss:Destroy()
+			end
+		end
+		-- Zu Fuß: an den Straßenrand direkt neben der Mauer
+		figur:PivotTo(boden * CFrame.new(-6, 3, 0))
+	end
+end
+
+-- Blick nach Osten: Roblox schaut entlang -Z, darum um 90° drehen
+local function strassenPunkt(x)
+	return CFrame.new(x, 0.2, 0) * CFrame.Angles(0, math.rad(-90), 0)
+end
+
+zumEndePrompt.Triggered:Connect(function(spieler)
+	reisen(spieler, strassenPunkt(MauerSlots.bauEnde().X - 8))
+	meldung(spieler, "Willkommen am Bauende! Zurück geht's am Wegweiser.")
+end)
+
+zumAnfangPrompt.Triggered:Connect(function(spieler)
+	reisen(spieler, strassenPunkt(Strecke.StartX - 24))
+end)
+
+MauerSlots.Geladen.Event:Connect(reisePunkteAktualisieren)
+reisePunkteAktualisieren()
 
 ----------------------------------------------------------------------
 -- Einen Ziegel setzen
@@ -253,9 +389,7 @@ local goldRest = {} -- [spieler] = angefangenes Gold (Bruchteile vom Gold-Bonus)
 
 -- Setzt einen Ziegel. Gibt true zurück, wenn es geklappt hat.
 local function einenZiegelSetzen(spieler)
-	local slot = naechsterFreierSlot()
-	if not slot then
-		meldung(spieler, "Die Mauer ist fertig! Bald kannst du weiterbauen.")
+	if not naechsterFreierSlot() then
 		return false
 	end
 
@@ -278,13 +412,25 @@ local function einenZiegelSetzen(spieler)
 
 	-- Erst abziehen und belegen, dann zeigen (so kann nichts doppelt passieren)
 	anzahl.Value -= 1
-	slot:SetAttribute("Belegt", true)
-	slot:SetAttribute("Steinart", art.Id)
 	gold.Value += ganze
+	local slot, abschnittFertig = MauerSlots.setzen(art, true)
 
-	MauerSlots.ziegelZeigen(slot, art, true)
 	ziegelGesetztEvent:FireClient(spieler, slot.Position, ganze, art.Id)
+	if abschnittFertig then
+		markierterSlot = nil -- neuer Abschnitt: Rahmen neu färben
+		local ziel = GameConfig.rebirthZiel(spieler:GetAttribute("Rebirths") or 0)
+		local text = "Abschnitt " .. abschnittFertig .. " ist fertig! Der nächste wird angebaut."
+		if abschnittFertig == ziel then
+			text = "Abschnitt " .. abschnittFertig .. " ist fertig! Jetzt kannst du am Rebirth-Altar neu anfangen."
+		elseif abschnittFertig % GameConfig.MauerStrecke.TurmAlle == 0 then
+			text = "Abschnitt " .. abschnittFertig .. " ist fertig, ein Wachturm steht! Weiter geht's."
+		end
+		meldung(spieler, text)
+	end
 	zielAktualisieren()
+	if abschnittFertig then
+		reisePunkteAktualisieren()
+	end
 	return true
 end
 
@@ -294,6 +440,7 @@ end)
 
 -- "Alle setzen": Ziegel nacheinander setzen, bis keine mehr da sind oder die Mauer voll ist
 local setztGerade = {} -- [spieler] = true, solange "Alle setzen" läuft
+
 
 alleSetzenPrompt.Triggered:Connect(function(spieler)
 	if setztGerade[spieler] then
@@ -328,6 +475,7 @@ end)
 Players.PlayerRemoving:Connect(function(spieler)
 	setztGerade[spieler] = nil
 	goldRest[spieler] = nil
+	letzteReise[spieler] = nil
 end)
 
 print("[Server] Mauer bereit")

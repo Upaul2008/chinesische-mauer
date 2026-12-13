@@ -1,11 +1,13 @@
--- Rebirth: Neu anfangen, wenn die Mauer fertig ist, und dafür verzauberte Steine bekommen.
+-- Rebirth: Neu anfangen, wenn die Mauer lang genug ist, und dafür verzauberte Steine bekommen.
+-- Die Mauer ist endlos. Für den Rebirth braucht man eine bestimmte Zahl fertiger Abschnitte,
+-- und dieses Ziel wird mit jedem Rebirth größer (GameConfig.rebirthZiel).
 --
 -- Ablauf:
 --   1. Neben der Mauer steht ein Rebirth-Altar mit einer lila Kugel.
 --   2. Drückst du dort E, zeigt der Client ein Fenster: was zurückgesetzt wird, was bleibt
---      und ob die Mauer schon voll ist.
+--      und wie viele Abschnitte die Mauer schon hat.
 --   3. Klickst du auf "Neu anfangen", schickt der Client "RebirthBestaetigen".
---   4. Der Server prüft, ob die Mauer wirklich voll ist, und setzt dann zurück:
+--   4. Der Server prüft, ob die Mauer wirklich lang genug ist, und setzt dann zurück:
 --      Gold, Steine, Ziegel, Funde, Werkbank, Hacken, Upgrades und die Mauer.
 --      Es bleiben: Skilltree, Skillpunkte, Fahrzeuge.
 --   5. Dafür gibt es: mehr Gold pro Ziegel (verzauberte Steine) und ein paar Skillpunkte.
@@ -110,15 +112,19 @@ local function amAltar(spieler)
 	return wurzel ~= nil and (wurzel.Position - saeule.Position).Magnitude <= 16
 end
 
-local function mauerBereit()
+local function zielFuer(spieler)
+	return GameConfig.rebirthZiel(spieler:GetAttribute("Rebirths") or 0)
+end
+
+local function mauerBereit(spieler)
 	if RunService:IsStudio() and GameConfig.Test.RebirthOhneMauer then
 		return true -- zum Testen in Studio (siehe GameConfig.Test)
 	end
-	return not Einstellungen.BrauchtVolleMauer or MauerSlots.voll()
+	return MauerSlots.fertigeAbschnitte() >= zielFuer(spieler)
 end
 
 prompt.Triggered:Connect(function(spieler)
-	fensterEvent:FireClient(spieler, mauerBereit())
+	fensterEvent:FireClient(spieler, mauerBereit(spieler), MauerSlots.fertigeAbschnitte(), zielFuer(spieler))
 end)
 
 ----------------------------------------------------------------------
@@ -142,8 +148,8 @@ bestaetigenEvent.OnServerEvent:Connect(function(spieler)
 	if laeuft[spieler] or not amAltar(spieler) then
 		return
 	end
-	if not mauerBereit() then
-		meldung(spieler, "Erst muss die Mauer ganz fertig sein!")
+	if not mauerBereit(spieler) then
+		meldung(spieler, "Deine Mauer braucht erst " .. zielFuer(spieler) .. " fertige Abschnitte!")
 		return
 	end
 	laeuft[spieler] = true
@@ -158,13 +164,8 @@ bestaetigenEvent.OnServerEvent:Connect(function(spieler)
 	zahlenAufNull(inventar and inventar:FindFirstChild("Ziegel"))
 	zahlenAufNull(inventar and inventar:FindFirstChild("Funde"))
 
-	-- Die Mauer wird wieder leer (das Spiel ist für einen Spieler gedacht)
-	for _, slot in MauerSlots.sortiert() do
-		if slot:GetAttribute("Belegt") then
-			MauerSlots.leeren(slot)
-		end
-	end
-	MauerSlots.Geladen:Fire() -- Mauer.server sucht den ersten freien Platz neu
+	-- Die Mauer fängt wieder mit dem ersten Abschnitt an (das Spiel ist für einen Spieler gedacht)
+	MauerSlots.zuruecksetzen()
 
 	-- Hacken und Upgrades zurück, Rebirth zählen, Skillpunkte schenken.
 	-- Danach leert die Werkbank sich und der Spielstand wird gespeichert.
