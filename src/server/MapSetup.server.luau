@@ -18,6 +18,7 @@ local Zonen = GameConfig.Zonen
 local BauHelfer = require(script.Parent.BauHelfer)
 local Stadt = require(script.Parent.Stadt)
 local Grube = require(script.Parent.Grube)
+local Werkstatt = require(script.Parent.Werkstatt)
 
 -- Werkzeuge zum Bauen (siehe BauHelfer.luau)
 local zufall = BauHelfer.zufall
@@ -273,13 +274,13 @@ neuesSchild("Steinbruch", steinbruch.Position + Vector3.new(halbeBreite - 5, 14,
 
 ----------------------------------------------------------------------
 -- ZONE 2: Verarbeitungsbereich
--- Holzboden mit einer Werkbank, an der Stein zu Ziegeln wird.
+-- Die Werkstatt auf dem Stadtplatz, in der Stein zu Ziegeln wird.
 ----------------------------------------------------------------------
 
 local verarbeitung = Zonen.Verarbeitung
 local verarbeitungOrdner = neuerOrdner("Verarbeitung", karte)
 
--- Gepflasterter Stadtplatz rund um die Werkbank
+-- Gepflasterter Stadtplatz rund um die Werkstatt
 neuesTeil(
 	"Stadtplatz",
 	Vector3.new(verarbeitung.Groesse.X + 20, 0.25, verarbeitung.Groesse.Z + 20),
@@ -299,38 +300,8 @@ neuesTeil(
 	verarbeitungOrdner
 )
 
--- Werkbank: eine Tischplatte auf vier Beinen
-local werkbank = Instance.new("Model")
-werkbank.Name = "Werkbank"
-werkbank.Parent = verarbeitungOrdner
-
-local holzfarbe = Color3.fromRGB(120, 80, 45)
-local tischMitte = verarbeitung.Position + Vector3.new(0, 0, -8)
-
-local platte = neuesTeil(
-	"Tischplatte",
-	Vector3.new(10, 1, 5),
-	tischMitte + Vector3.new(0, 4.1, 0),
-	holzfarbe,
-	Enum.Material.Wood,
-	werkbank
-)
-werkbank.PrimaryPart = platte
-
-for _, ecke in { Vector3.new(-4.3, 0, -2), Vector3.new(4.3, 0, -2), Vector3.new(-4.3, 0, 2), Vector3.new(4.3, 0, 2) } do
-	neuesTeil(
-		"Tischbein",
-		Vector3.new(1, 3.3, 1),
-		tischMitte + ecke + Vector3.new(0, 1.95, 0),
-		holzfarbe,
-		Enum.Material.Wood,
-		werkbank
-	)
-end
-
-CollectionService:AddTag(werkbank, GameConfig.Tags.Werkbank)
-
-neuesSchild("Verarbeitung", verarbeitung.Position + Vector3.new(0, 14, -8), verarbeitungOrdner)
+-- Die Werkstatt: ein Haus mit vier Stationen in den Ecken (siehe Werkstatt.luau)
+Werkstatt.bauen(verarbeitungOrdner)
 
 ----------------------------------------------------------------------
 -- Die Stadt mit Straßennetz, Häusern und Läden (siehe Stadt.luau)

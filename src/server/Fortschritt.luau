@@ -233,6 +233,13 @@ function Fortschritt.aktualisieren(spieler)
 
 	spieler:SetAttribute("ZeitProStein", math.max(0.1, GameConfig.Verarbeitung.ZeitProStein * faktor("ZeitProStein")))
 	spieler:SetAttribute("ZeitProZiegel", math.max(0.02, GameConfig.Mauer.ZeitProZiegel * faktor("ZeitProZiegel")))
+	-- Werkstatt: Upgrades an den einzelnen Stationen (siehe Verarbeitung.server.luau)
+	spieler:SetAttribute("TempoSchmelzen", faktor("ZeitSchmelzen"))
+	spieler:SetAttribute("TempoFormen", faktor("ZeitFormen"))
+	spieler:SetAttribute("TempoAbkuehlen", faktor("ZeitAbkuehlen"))
+	spieler:SetAttribute("TempoVeredeln", faktor("ZeitVeredeln"))
+	spieler:SetAttribute("Blasebalg", faktor("Blasebalg"))
+	spieler:SetAttribute("VeredelGold", plus("VeredelGold"))
 	-- Verzauberte Steine: jeder Rebirth gibt mehr Gold pro Ziegel
 	local rebirthBonus = 1 + d.Rebirths * GameConfig.Rebirth.GoldBonusProRebirth
 	spieler:SetAttribute("GoldFaktor", faktor("Gold") * rebirthBonus)

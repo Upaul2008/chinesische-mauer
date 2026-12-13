@@ -236,6 +236,42 @@ GameConfig.Verarbeitung = {
 	},
 }
 
+-- Die Werkstatt: ein eigenes Haus auf dem Stadtplatz. Jeder Schritt hat seine eigene Ecke,
+-- und an jeder Ecke kann man diesen Schritt mit Gold verbessern (siehe GameConfig.Upgrades,
+-- die Upgrades mit "Station"). Der Ablauf geht im Uhrzeigersinn durchs Haus.
+--   Ecke = wo die Station steht: { X, Z } mit -1/1 (X: -1 = West, Z: -1 = Nord)
+--   Schritte = welche Schritte an dieser Station passieren
+GameConfig.Werkstatt = {
+	Groesse = 40, -- Breite und Länge des Hauses (in Studs)
+	WandHoehe = 16,
+	Stationen = {
+		{ Id = "Ofen", Name = "Schmelzofen", Nummer = 1, Ecke = { -1, -1 }, Schritte = { "Schmelzen" }, Farbe = Color3.fromRGB(255, 120, 40) },
+		{ Id = "Presse", Name = "Formpresse", Nummer = 2, Ecke = { 1, -1 }, Schritte = { "Formen" }, Farbe = Color3.fromRGB(150, 150, 210) },
+		{ Id = "Kuehlbecken", Name = "Kühlbecken", Nummer = 3, Ecke = { 1, 1 }, Schritte = { "Abkuehlen", "Fertig" }, Farbe = Color3.fromRGB(90, 170, 230) },
+		{ Id = "Veredelung", Name = "Veredelungstisch", Nummer = 4, Ecke = { -1, 1 }, Schritte = { "Poliert", "Verzaubert" }, Farbe = Color3.fromRGB(180, 110, 230) },
+	},
+}
+
+-- Station über ihre Id finden, z. B. GameConfig.station("Ofen").Name
+function GameConfig.station(id)
+	for _, station in GameConfig.Werkstatt.Stationen do
+		if station.Id == id then
+			return station
+		end
+	end
+	return nil
+end
+
+-- An welcher Station passiert dieser Schritt? (z. B. "Formen" -> Presse)
+function GameConfig.stationFuerSchritt(phase)
+	for _, station in GameConfig.Werkstatt.Stationen do
+		if table.find(station.Schritte, phase) then
+			return station
+		end
+	end
+	return nil
+end
+
 -- Veredelung über ihre Id finden, z. B. GameConfig.veredelung("Poliert").Faktor
 function GameConfig.veredelung(id)
 	for _, veredelung in GameConfig.Verarbeitung.Veredelungen do
@@ -415,7 +451,25 @@ GameConfig.Upgrades = {
 	{ Id = "Schuhe", Name = "Bessere Schuhe", MaxStufe = 8, Preis = 30, PreisFaktor = 1.6, ProStufe = { Laufen = 1 } },
 	{ Id = "Werkbank", Name = "Werkbank ausbauen", MaxStufe = 10, Preis = 40, PreisFaktor = 1.6, ProStufe = { ZeitProStein = -0.05 } },
 	{ Id = "Kelle", Name = "Bessere Kelle", MaxStufe = 5, Preis = 50, PreisFaktor = 1.8, ProStufe = { ZeitProZiegel = -0.1 } },
+
+	-- Upgrades in der Werkstatt: Die kauft man direkt an der Station (nicht im Upgrades-Laden).
+	--   ZeitSchmelzen/ZeitFormen/ZeitAbkuehlen/ZeitVeredeln = -0.07 heißt dieser Schritt 7 % kürzer
+	--   Blasebalg = +0.1 heißt jeder Tipp heizt 10 % mehr    VeredelGold = +0.05 heißt veredelte Ziegel +5 % Gold
+	{ Id = "Blasebalg", Station = "Ofen", Name = "Größerer Blasebalg", MaxStufe = 10, Preis = 30, PreisFaktor = 1.6, ProStufe = { Blasebalg = 0.12, ZeitSchmelzen = -0.05 } },
+	{ Id = "Presse", Station = "Presse", Name = "Stärkere Presse", MaxStufe = 10, Preis = 30, PreisFaktor = 1.6, ProStufe = { ZeitFormen = -0.07 } },
+	{ Id = "Kuehlung", Station = "Kuehlbecken", Name = "Eiskaltes Wasser", MaxStufe = 10, Preis = 40, PreisFaktor = 1.6, ProStufe = { ZeitAbkuehlen = -0.07 } },
+	{ Id = "Feinschliff", Station = "Veredelung", Name = "Meisterliche Veredelung", MaxStufe = 10, Preis = 80, PreisFaktor = 1.7, ProStufe = { ZeitVeredeln = -0.05, VeredelGold = 0.05 } },
 }
+
+-- Das Upgrade, das man an dieser Werkstatt-Station kaufen kann (oder nil)
+function GameConfig.stationsUpgrade(stationId)
+	for _, upgrade in GameConfig.Upgrades do
+		if upgrade.Station == stationId then
+			return upgrade
+		end
+	end
+	return nil
+end
 
 function GameConfig.upgrade(id)
 	for _, upgrade in GameConfig.Upgrades do

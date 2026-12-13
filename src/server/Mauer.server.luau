@@ -358,6 +358,8 @@ local function besterZiegel(spieler)
 		return nil, nil, 1
 	end
 	local beste, besteAnzahl, besterFaktor = nil, nil, 1
+	-- Upgrade "Meisterliche Veredelung" am Veredelungstisch: veredelte Ziegel bringen noch mehr
+	local extra = spieler:GetAttribute("VeredelGold") or 0
 	local function pruefen(art, name, faktor)
 		local anzahl = ziegel:FindFirstChild(name)
 		if anzahl and anzahl.Value > 0 and (not beste or art.Wert * faktor > beste.Wert * besterFaktor) then
@@ -367,7 +369,7 @@ local function besterZiegel(spieler)
 	for _, art in GameConfig.Steinarten do
 		pruefen(art, art.Id, 1)
 		for _, veredelung in GameConfig.Verarbeitung.Veredelungen do
-			pruefen(art, GameConfig.ziegelName(art.Id, veredelung.Id), veredelung.Faktor)
+			pruefen(art, GameConfig.ziegelName(art.Id, veredelung.Id), veredelung.Faktor + extra)
 		end
 	end
 	return beste, besteAnzahl, besterFaktor

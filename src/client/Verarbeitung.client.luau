@@ -1,13 +1,15 @@
--- Verarbeitung (Client): das Werkbank-Fenster mit den drei Minispielen.
+-- Verarbeitung (Client): die Fenster der vier Werkstatt-Stationen mit den Minispielen.
 --
--- Was dieses Skript macht:
---   1. Drückst du an der Werkbank E ("Verarbeiten"), geht ein Fenster auf.
---   2. Leer:       Es zeigt deine Steine. "Steine einlegen" legt alle in die Werkbank.
---   3. Schmelzen:  Tippe schnell (Leertaste oder Knopf "Blasebalg"). Jeder Tipp heizt das Feuer an,
---                  von selbst kühlt es wieder ab. Nur wenn es heiß genug ist, füllt sich der Balken.
---   4. Formen:     Halte gedrückt (Leertaste oder Knopf), bis die Form voll ist.
---   5. Abkühlen:   Einfach warten. Du darfst weggehen, unten in der Mitte siehst du den Fortschritt.
---   6. Fertig:     "Abholen", oder (wenn im Skilltree gelernt) "Polieren" / "Verzaubern".
+-- Drückst du an einer Station E ("Benutzen"), geht ihr Fenster auf:
+--   1. Schmelzofen:   "Einlegen" legt alle Steine hinein. Dann schnell tippen (Leertaste oder
+--                     Knopf "Blasebalg"). Jeder Tipp heizt das Feuer an, von selbst kühlt es ab.
+--                     Nur wenn es heiß genug ist, füllt sich der Balken.
+--   2. Formpresse:    Gedrückt halten (Leertaste oder Knopf), bis die Form voll ist.
+--   3. Kühlbecken:    Warten. Du darfst weggehen, unten in der Mitte siehst du den Fortschritt.
+--                     Danach "Abholen".
+--   4. Veredelungstisch: "Polieren" / "Verzaubern" (wenn im Skilltree gelernt).
+-- Unten in jedem Fenster kannst du die Station verbessern (Upgrade für Gold).
+-- Ist gerade eine andere Station dran, sagt das Fenster, wohin du gehen musst.
 --
 -- Was wirklich passiert, entscheidet der Server (siehe src/server/Verarbeitung.server.luau).
 -- Dieses Skript liest die Attribute WerkbankPhase, WerkbankAnzahl, WerkbankArt,
@@ -28,6 +30,7 @@ local spieler = Players.LocalPlayer
 local remotesOrdner = ReplicatedStorage:WaitForChild("Remotes")
 local werkbankOeffnenEvent = remotesOrdner:WaitForChild(GameConfig.Remotes.WerkbankOeffnen)
 local werkbankAktionEvent = remotesOrdner:WaitForChild(GameConfig.Remotes.WerkbankAktion)
+local fortschrittDatenEvent = remotesOrdner:WaitForChild(GameConfig.Remotes.FortschrittDaten)
 
 local inventar = spieler:WaitForChild("Inventar")
 
@@ -260,7 +263,7 @@ hinweis("Hinweis", 4, warteSeite).Text = "Du kannst solange weggehen, z. B. scho
 -- Seite 5: Fertig (Abholen oder Veredeln)
 local fertigSeite = seite("Fertig", 14, fenster)
 local fertigTitel = text("Titel", 18, 1, fertigSeite)
-hinweis("Hinweis", 2, fertigSeite).Text = "Veredelte Ziegel bringen mehr Gold an der Mauer, dauern aber länger."
+local fertigHinweis = hinweis("Hinweis", 2, fertigSeite)
 local abholenKnopf = knopf("Abholen", 44, 3, fertigSeite)
 abholenKnopf.Text = "Abholen"
 local veredelnKnoepfe = {}
@@ -268,6 +271,28 @@ for nummer, veredelung in Verarbeitung.Veredelungen do
 	local k = knopf(veredelung.Id, 44, 3 + nummer, fertigSeite)
 	veredelnKnoepfe[veredelung.Id] = k
 end
+
+-- Seite 6: Hier ist gerade nichts zu tun (eine andere Station ist dran)
+local andereSeite = seite("Andere", 15, fenster)
+local andereText = text("Text", 17, 1, andereSeite)
+andereText.Size = UDim2.new(1, 0, 0, 0)
+andereText.AutomaticSize = Enum.AutomaticSize.Y
+
+-- Ganz unten: Diese Station verbessern
+local upgradeSeite = seite("Upgrade", 50, fenster)
+local trenner = Instance.new("Frame")
+trenner.Name = "Trenner"
+trenner.Size = UDim2.new(1, 0, 0, 2)
+trenner.BackgroundColor3 = Color3.fromRGB(80, 70, 60)
+trenner.BorderSizePixel = 0
+trenner.LayoutOrder = 1
+trenner.Parent = upgradeSeite
+local upgradeName = text("Name", 18, 2, upgradeSeite)
+upgradeName.TextColor3 = Color3.fromRGB(150, 210, 150)
+local upgradeStufe = text("Stufe", 15, 3, upgradeSeite)
+upgradeStufe.TextColor3 = Color3.fromRGB(150, 210, 150)
+local upgradeText = hinweis("Wirkung", 4, upgradeSeite)
+local upgradeKnopf = knopf("Kaufen", 40, 5, upgradeSeite)
 
 ----------------------------------------------------------------------
 -- Kleiner Balken unten in der Mitte (wenn das Fenster zu ist)
@@ -333,9 +358,9 @@ end
 local function gesamtDauer(anzahl)
 	local tempo = (spieler:GetAttribute("ZeitProStein") or Verarbeitung.ZeitProStein) / Verarbeitung.ZeitProStein
 	local summe = 0
-	for _, schritt in { Verarbeitung.Schmelzen, Verarbeitung.Formen, Verarbeitung.Abkuehlen } do
-		summe += GameConfig.schrittDauer(schritt, anzahl)
-	end
+	summe += GameConfig.schrittDauer(Verarbeitung.Schmelzen, anzahl) * (spieler:GetAttribute("TempoSchmelzen") or 1)
+	summe += GameConfig.schrittDauer(Verarbeitung.Formen, anzahl) * (spieler:GetAttribute("TempoFormen") or 1)
+	summe += GameConfig.schrittDauer(Verarbeitung.Abkuehlen, anzahl) * (spieler:GetAttribute("TempoAbkuehlen") or 1)
 	return summe * tempo
 end
 
@@ -343,16 +368,23 @@ end
 -- Die Minispiele (Schmelzen und Formen laufen hier auf dem Client)
 ----------------------------------------------------------------------
 
-local spiel = {
-	PhaseStart = nil, -- an welchem Schritt gerade gespielt wird (ändert sich bei jedem neuen Schritt)
-	Fortschritt = 0, -- 0 bis 1
-	Hitze = 0, -- 0 bis 1 (nur Schmelzen)
-	Gehalten = false, -- wird gerade gedrückt gehalten? (nur Formen)
-	GemeldetUm = nil, -- wann wir dem Server "fertig" geschickt haben
-}
+-- Der Zustand liegt in einem gemeinsamen Modul, damit WerkstattEffekte.client.luau
+-- die Animationen passend zum Minispiel zeigen kann.
+local spiel = require(script.Parent.WerkstattZustand)
+spiel.PhaseStart = nil -- an welchem Schritt gerade gespielt wird (ändert sich bei jedem neuen Schritt)
+spiel.GemeldetUm = nil -- wann wir dem Server "fertig" geschickt haben
+
+-- Gehört dieser Schritt zur Station, deren Fenster gerade offen ist?
+local function stationIstDran(phase)
+	local station = GameConfig.stationFuerSchritt(phase or "")
+	return station ~= nil and station.Id == spiel.Station
+end
 
 local function blasebalgTipp()
-	spiel.Hitze = math.min(1, spiel.Hitze + Verarbeitung.Schmelzen.HitzeProTipp)
+	-- Upgrade "Größerer Blasebalg": jeder Tipp heizt mehr
+	local staerke = spieler:GetAttribute("Blasebalg") or 1
+	spiel.Hitze = math.min(1, spiel.Hitze + Verarbeitung.Schmelzen.HitzeProTipp * staerke)
+	spiel.LetzterTipp = os.clock()
 	-- Der Knopf zuckt kurz, damit sich das Tippen nach etwas anfühlt
 	blasebalgKnopf.Size = UDim2.new(0.94, 0, 0, 60)
 	task.delay(0.06, function()
@@ -364,6 +396,9 @@ end
 -- springt die Figur dabei nicht (Sink = die Taste wird nur hier benutzt).
 local function leertaste(_, eingabeZustand)
 	local phase = spieler:GetAttribute("WerkbankPhase")
+	if not stationIstDran(phase) then
+		return Enum.ContextActionResult.Pass -- hier gibt es nichts zu tippen: normal springen
+	end
 	if phase == "Schmelzen" and eingabeZustand == Enum.UserInputState.Begin then
 		blasebalgTipp()
 	elseif phase == "Formen" then
@@ -404,7 +439,7 @@ local function minispielSchritt(z, dt)
 		spiel.Gehalten = false
 		spiel.GemeldetUm = nil
 	end
-	if z.Phase ~= "Schmelzen" and z.Phase ~= "Formen" then
+	if (z.Phase ~= "Schmelzen" and z.Phase ~= "Formen") or not stationIstDran(z.Phase) then
 		return
 	end
 	local dauer = math.max(0.5, z.Dauer)
@@ -444,47 +479,158 @@ local function schritteText(phase)
 	return table.concat(teile, "  ›  ")
 end
 
+-- Welche Seite zeigt diese Station bei diesem Schritt?
+local function seiteFuer(stationId, phase)
+	if stationId == "Ofen" then
+		if phase == nil then
+			return "Leer"
+		elseif phase == "Schmelzen" then
+			return "Schmelzen"
+		end
+	elseif stationId == "Presse" and phase == "Formen" then
+		return "Formen"
+	elseif stationId == "Kuehlbecken" then
+		if phase == "Abkuehlen" then
+			return "Warten"
+		elseif phase == "Fertig" then
+			return "Fertig"
+		end
+	elseif stationId == "Veredelung" then
+		if phase == "Poliert" or phase == "Verzaubert" then
+			return "Warten"
+		elseif phase == "Fertig" then
+			return "Fertig"
+		end
+	end
+	return "Andere"
+end
+
+-- Text für "Hier ist gerade nichts zu tun"
+local function andererText(z)
+	if z.Phase == nil then
+		if spiel.Station == "Veredelung" then
+			return "Hier veredelst du fertige Ziegel. Leg erst Steine in den Schmelzofen (1)."
+		end
+		return "Die Werkstatt ist leer. Leg deine Steine in den Schmelzofen (1)."
+	end
+	local station = GameConfig.stationFuerSchritt(z.Phase)
+	local wo = if station then station.Name .. " (" .. station.Nummer .. ")" else "eine andere Station"
+	if z.Phase == "Schmelzen" or z.Phase == "Formen" then
+		return "Jetzt ist der " .. wo .. " dran: " .. SCHRITT_NAMEN[z.Phase] .. ". Geh zur leuchtenden Station!"
+	end
+	return SCHRITT_NAMEN[z.Phase] .. " läuft am " .. wo .. ", fertig in " .. zeitText(z.Uebrig) .. "."
+end
+
+-- Stufen der Upgrades (schickt der Server nach jedem Kauf)
+local upgradeStufen = {}
+fortschrittDatenEvent.OnClientEvent:Connect(function(daten)
+	if type(daten) == "table" and type(daten.Upgrades) == "table" then
+		upgradeStufen = daten.Upgrades
+	end
+end)
+
+local function goldWert()
+	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
+	return if gold then gold.Value else 0
+end
+
+-- Was ein Upgrade pro Stufe bewirkt, als Text
+local function upgradeWirkungText(upgrade)
+	local teile = {}
+	local w = upgrade.ProStufe
+	if w.Blasebalg then
+		table.insert(teile, "Jeder Tipp heizt " .. math.floor(w.Blasebalg * 100 + 0.5) .. " % mehr")
+	end
+	for name, schritt in { ZeitSchmelzen = "Schmelzen", ZeitFormen = "Formen", ZeitAbkuehlen = "Abkühlen", ZeitVeredeln = "Veredeln" } do
+		if w[name] then
+			table.insert(teile, schritt .. " geht " .. math.floor(-w[name] * 100 + 0.5) .. " % schneller")
+		end
+	end
+	if w.VeredelGold then
+		table.insert(teile, "veredelte Ziegel +" .. math.floor(w.VeredelGold * 100 + 0.5) .. " % Gold")
+	end
+	return "Pro Stufe: " .. table.concat(teile, ", ") .. "."
+end
+
+local function upgradeAktualisieren()
+	local upgrade = GameConfig.stationsUpgrade(spiel.Station or "")
+	upgradeSeite.Visible = upgrade ~= nil
+	if not upgrade then
+		return
+	end
+	local stufe = upgradeStufen[upgrade.Id] or 0
+	upgradeName.Text = "Verbessern: " .. upgrade.Name
+	upgradeStufe.Text = "Stufe " .. stufe .. " / " .. upgrade.MaxStufe .. "   " .. string.rep("■", stufe) .. string.rep("□", upgrade.MaxStufe - stufe)
+	upgradeText.Text = upgradeWirkungText(upgrade)
+	if stufe >= upgrade.MaxStufe then
+		upgradeKnopf.Text = "Ganz ausgebaut"
+		upgradeKnopf.BackgroundColor3 = GESPERRT
+		upgradeKnopf.AutoButtonColor = false
+	else
+		local preis = GameConfig.upgradePreis(upgrade, stufe)
+		local genug = goldWert() >= preis
+		upgradeKnopf.Text = "Ausbauen: " .. preis .. " Gold"
+		upgradeKnopf.BackgroundColor3 = if genug then GRUEN else GESPERRT
+		upgradeKnopf.AutoButtonColor = genug
+	end
+end
+
 local function fensterAktualisieren(z)
 	local phase = z.Phase
-	leerSeite.Visible = phase == nil
-	schmelzSeite.Visible = phase == "Schmelzen"
-	formSeite.Visible = phase == "Formen"
-	warteSeite.Visible = phase == "Abkuehlen" or phase == "Poliert" or phase == "Verzaubert"
-	fertigSeite.Visible = phase == "Fertig"
+	local station = GameConfig.station(spiel.Station or "")
+	titel.Text = if station then station.Nummer .. "  " .. station.Name else "Werkstatt"
+
+	local welche = seiteFuer(spiel.Station, phase)
+	leerSeite.Visible = welche == "Leer"
+	schmelzSeite.Visible = welche == "Schmelzen"
+	formSeite.Visible = welche == "Formen"
+	warteSeite.Visible = welche == "Warten"
+	fertigSeite.Visible = welche == "Fertig"
+	andereSeite.Visible = welche == "Andere"
 	schrittLeiste.Visible = phase ~= nil
 	schrittLeiste.Text = schritteText(phase)
+	upgradeAktualisieren()
 
-	if phase == nil then
+	if welche == "Andere" then
+		andereText.Text = andererText(z)
+	elseif welche == "Leer" then
 		local dabei = steineDabei()
 		einlegenKnopf.BackgroundColor3 = if dabei > 0 then GRUEN else GESPERRT
 		einlegenKnopf.AutoButtonColor = dabei > 0
 		einlegenKnopf.Text = if dabei > 0
 			then "Alle " .. dabei .. " Steine einlegen (ca. " .. zeitText(gesamtDauer(dabei)) .. ")"
 			else "Keine Steine dabei"
-	elseif phase == "Schmelzen" then
+	elseif welche == "Schmelzen" then
 		hitzeFuellung.Size = UDim2.new(spiel.Hitze, 0, 1, 0)
 		local heissGenug = spiel.Hitze >= Verarbeitung.Schmelzen.MindestHitze
 		hitzeFuellung.BackgroundColor3 = if heissGenug then Color3.fromRGB(255, 90, 40) else Color3.fromRGB(120, 140, 200)
 		schmelzFuellung.Size = UDim2.new(spiel.Fortschritt, 0, 1, 0)
 		schmelzFuellung.BackgroundColor3 = ORANGE
-	elseif phase == "Formen" then
+	elseif welche == "Formen" then
 		formFuellung.Size = UDim2.new(spiel.Fortschritt, 0, 1, 0)
 		pressKnopf.BackgroundColor3 = if spiel.Gehalten then Color3.fromRGB(150, 150, 210) else Color3.fromRGB(110, 110, 160)
-	elseif phase == "Fertig" then
+	elseif welche == "Fertig" then
 		fertigTitel.Text = z.Anzahl .. " Ziegel sind fertig!"
+		local amTisch = spiel.Station == "Veredelung"
 		for _, veredelung in Verarbeitung.Veredelungen do
 			local k = veredelnKnoepfe[veredelung.Id]
 			local frei = spieler:GetAttribute("Kann_" .. veredelung.Id) == true
+			-- Veredeln geht nur am Veredelungstisch
+			k.Visible = amTisch
 			k.AutoButtonColor = frei
 			k.BackgroundColor3 = if frei then veredelung.Farbe:Lerp(Color3.new(0, 0, 0), 0.3) else GESPERRT
 			if frei then
 				local tempo = (spieler:GetAttribute("ZeitProStein") or Verarbeitung.ZeitProStein) / Verarbeitung.ZeitProStein
-				local dauer = GameConfig.schrittDauer(veredelung, z.Anzahl) * tempo
-				k.Text = veredelung.Name .. ": +" .. prozent(veredelung.Faktor) .. " Gold (" .. zeitText(dauer) .. ")"
+				local dauer = GameConfig.schrittDauer(veredelung, z.Anzahl) * tempo * (spieler:GetAttribute("TempoVeredeln") or 1)
+				local faktor = veredelung.Faktor + (spieler:GetAttribute("VeredelGold") or 0)
+				k.Text = veredelung.Name .. ": +" .. prozent(faktor) .. " Gold (" .. zeitText(dauer) .. ")"
 			else
 				k.Text = veredelung.Name .. " (gesperrt: im Skilltree unter Handwerk lernen)"
 			end
 		end
+		fertigHinweis.Text = if amTisch
+			then "Veredelte Ziegel bringen mehr Gold an der Mauer, dauern aber länger."
+			else "Oder bring sie zum Veredelungstisch (4): Polierte und verzauberte Ziegel bringen mehr Gold."
 	else
 		-- Abkühlen, Polieren oder Verzaubern: warten
 		warteTitel.Text = SCHRITT_NAMEN[phase] .. " ..."
@@ -503,13 +649,14 @@ local function miniAktualisieren(z)
 		return
 	end
 	if phase == "Schmelzen" or phase == "Formen" then
-		miniText.Text = "Werkbank wartet auf dich: " .. SCHRITT_NAMEN[phase]
+		local station = GameConfig.stationFuerSchritt(phase)
+		miniText.Text = "Werkstatt wartet auf dich: " .. SCHRITT_NAMEN[phase] .. (if station then " am " .. station.Name else "")
 		miniBalken.Visible = false
 	elseif phase == "Fertig" then
-		miniText.Text = "Ziegel fertig! Hol sie an der Werkbank ab."
+		miniText.Text = "Ziegel fertig! Hol sie am Kühlbecken ab."
 		miniBalken.Visible = false
 	else
-		miniText.Text = "Werkbank: " .. SCHRITT_NAMEN[phase] .. ", fertig in " .. zeitText(z.Uebrig)
+		miniText.Text = "Werkstatt: " .. SCHRITT_NAMEN[phase] .. ", fertig in " .. zeitText(z.Uebrig)
 		miniBalken.Visible = true
 		miniFuellung.Size = UDim2.new(if z.Dauer > 0 then 1 - z.Uebrig / z.Dauer else 1, 0, 1, 0)
 		local veredelung = GameConfig.veredelung(phase)
@@ -523,7 +670,9 @@ end
 
 local LEERTASTE_AKTION = "WerkbankLeertaste"
 
-local function oeffnen()
+local function oeffnen(stationId)
+	spiel.Station = if type(stationId) == "string" then stationId else "Ofen"
+	spiel.Gehalten = false
 	fenster.Visible = true
 	UserInputService.MouseIconEnabled = true
 	-- Hohe Priorität, damit die Leertaste vor dem Springen drankommt
@@ -534,6 +683,7 @@ end
 local function schliessenFenster()
 	fenster.Visible = false
 	spiel.Gehalten = false
+	spiel.Station = nil
 	ContextActionService:UnbindAction(LEERTASTE_AKTION)
 end
 
@@ -542,13 +692,20 @@ schliessen.Activated:Connect(schliessenFenster)
 
 -- Doppelklicks abfangen
 local letzterKlick = 0
-local function aktion(name)
+local function aktion(name, extra)
 	if os.clock() - letzterKlick < 0.4 then
 		return
 	end
 	letzterKlick = os.clock()
-	werkbankAktionEvent:FireServer(name)
+	werkbankAktionEvent:FireServer(name, extra)
 end
+
+upgradeKnopf.Activated:Connect(function()
+	local upgrade = GameConfig.stationsUpgrade(spiel.Station or "")
+	if upgrade then
+		aktion("Upgrade", upgrade.Id)
+	end
+end)
 
 einlegenKnopf.Activated:Connect(function()
 	if steineDabei() > 0 then
@@ -566,16 +723,19 @@ for _, veredelung in Verarbeitung.Veredelungen do
 	end)
 end
 
--- Wie weit ist der Spieler von der nächsten Werkbank weg?
-local function abstandZurWerkbank()
+-- Wie weit ist der Spieler von der Station weg, deren Fenster offen ist?
+local function abstandZurStation()
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
 	if not wurzel then
 		return math.huge
 	end
 	local naechster = math.huge
 	for _, werkbank in CollectionService:GetTagged(GameConfig.Tags.Werkbank) do
-		local position = if werkbank:IsA("Model") then werkbank:GetPivot().Position else werkbank.Position
-		naechster = math.min(naechster, (position - wurzel.Position).Magnitude)
+		local stationId = werkbank:GetAttribute("Station")
+		if stationId == nil or stationId == spiel.Station then
+			local position = if werkbank:IsA("Model") then werkbank:GetPivot().Position else werkbank.Position
+			naechster = math.min(naechster, (position - wurzel.Position).Magnitude)
+		end
 	end
 	return naechster
 end
@@ -585,7 +745,7 @@ RunService.RenderStepped:Connect(function(dt)
 		-- Fenster offen: Maus freigeben, damit man die Knöpfe anklicken kann
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		-- Wer von der Werkbank weggeht, dem geht das Fenster von selbst zu
-		if abstandZurWerkbank() > Verarbeitung.Reichweite + 5 then
+		if abstandZurStation() > Verarbeitung.Reichweite + 5 then
 			schliessenFenster()
 		end
 	end

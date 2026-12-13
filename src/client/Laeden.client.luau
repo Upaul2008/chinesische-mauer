@@ -842,6 +842,9 @@ local upgradeFenster, upgradeListe = listenFenster(
 
 local upgradeZeilen = {}
 for nummer, upgrade in GameConfig.Upgrades do
+	if upgrade.Station then
+		continue -- Werkstatt-Upgrades kauft man direkt an der Station
+	end
 	local z = listenZeile(upgradeListe, nummer, Color3.fromRGB(90, 160, 90))
 	z.Name.Text = upgrade.Name
 	z.Zeile2.Text = "Pro Stufe: " .. wirkungText(upgrade.ProStufe)
@@ -860,6 +863,9 @@ local function upgradeFensterAktualisieren()
 	local gold = goldWert()
 	for _, upgrade in GameConfig.Upgrades do
 		local z = upgradeZeilen[upgrade.Id]
+		if not z then
+			continue -- Werkstatt-Upgrade (steht nicht im Laden)
+		end
 		local stufe = (daten.Upgrades and daten.Upgrades[upgrade.Id]) or 0
 		-- Stufe als Kästchen: ■■■□□□
 		z.Zeile3.Text = "Stufe " .. stufe .. " / " .. upgrade.MaxStufe .. "   " .. string.rep("■", stufe) .. string.rep("□", upgrade.MaxStufe - stufe)

@@ -1,14 +1,19 @@
--- Verarbeitung: An der Werkbank werden Rohsteine zu Ziegeln (1 Stein = 1 Ziegel).
+-- Verarbeitung: In der Werkstatt werden Rohsteine zu Ziegeln (1 Stein = 1 Ziegel).
+--
+-- Die Werkstatt (gebaut von Werkstatt.luau) hat vier Stationen in den Ecken. An jeder
+-- erscheint "Benutzen" (E). Der Server schickt dann "WerkbankOeffnen" mit der Station,
+-- und das Fenster dieser Station geht auf (siehe src/client/Verarbeitung.client.luau).
 --
 -- Ablauf (die Einstellungen stehen in GameConfig.Verarbeitung):
---   1. An der Werkbank erscheint "Verarbeiten" (E). Der Server schickt "WerkbankOeffnen",
---      das Fenster geht auf (siehe src/client/Verarbeitung.client.luau).
---   2. "Einlegen": Alle Rohsteine kommen als eine Ladung in die Werkbank.
---   3. Schmelzen: Der Spieler tippt schnell (Blasebalg). Ist der Balken voll, meldet der Client "Schmelzen".
---   4. Formen: Der Spieler hält gedrückt. Ist der Balken voll, meldet der Client "Formen".
---   5. Abkühlen: Der Server wartet von selbst. Der Spieler darf weggehen.
---   6. Fertig: "Abholen" gibt normale Ziegel. Wer Polieren oder Verzaubern im Skilltree
---      gelernt hat, kann stattdessen veredeln (dauert länger, bringt mehr Gold).
+--   1. Schmelzofen: "Einlegen" legt alle Rohsteine als eine Ladung hinein. Dann tippt der
+--      Spieler schnell (Blasebalg). Ist der Balken voll, meldet der Client "Schmelzen".
+--   2. Formpresse: Der Spieler hält gedrückt. Ist der Balken voll, meldet der Client "Formen".
+--   3. Kühlbecken: Der Server wartet von selbst. Der Spieler darf weggehen.
+--      Danach "Abholen" am Kühlbecken gibt normale Ziegel.
+--   4. Veredelungstisch: Wer Polieren oder Verzaubern im Skilltree gelernt hat, kann die
+--      Ziegel hier veredeln (dauert länger, bringt mehr Gold).
+-- An jeder Station kann man außerdem ihr Upgrade kaufen ("Upgrade", Id), z. B. einen
+-- größeren Blasebalg. Die Upgrades stehen in GameConfig.Upgrades (die mit "Station").
 --
 -- Schummeln: Der Server merkt sich, wann ein Schritt angefangen hat. Meldet der Client
 -- "fertig" zu früh (schneller, als der Schritt mindestens dauert), zählt das nicht.
@@ -74,20 +79,21 @@ local function hauptteil(werkbank)
 	return werkbank
 end
 
--- Wie weit ist der Spieler von der nächsten Werkbank weg?
-local function abstandZurWerkbank(spieler)
+-- Steht der Spieler an dieser Station? (stationId = nil: an irgendeiner)
+local function anStation(spieler, stationId)
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
 	if not wurzel then
-		return math.huge
+		return false
 	end
-	local naechster = math.huge
 	for _, werkbank in CollectionService:GetTagged(GameConfig.Tags.Werkbank) do
 		local teil = hauptteil(werkbank)
-		if teil then
-			naechster = math.min(naechster, (teil.Position - wurzel.Position).Magnitude)
+		if teil and (stationId == nil or werkbank:GetAttribute("Station") == stationId) then
+			if (teil.Position - wurzel.Position).Magnitude <= Verarbeitung.Reichweite + 5 then
+				return true
+			end
 		end
 	end
-	return naechster
+	return false
 end
 
 -- Hat der Spieler Polieren / Verzaubern im Skilltree gelernt? Steht danach als Attribut am Spieler.
@@ -100,21 +106,18 @@ local function freischaltenPruefen(spieler)
 	end
 end
 
--- Auf der Werkbank liegt der Stein, an dem gerade gearbeitet wird. Er sieht je nach Schritt
--- anders aus: glühend beim Schmelzen, glänzend nach dem Polieren, funkelnd beim Verzaubern.
-local anzeigeSteine = {} -- [Werkbank] = Teil auf der Tischplatte
-
 local function werkbankVorbereiten(werkbank)
 	local teil = hauptteil(werkbank)
 	if not teil or teil:FindFirstChild("VerarbeitenPrompt") then
 		return
 	end
+	local station = GameConfig.station(werkbank:GetAttribute("Station") or "")
 
-	-- "Verarbeiten" erscheint, wenn man nah genug dran ist
+	-- "Benutzen" erscheint, wenn man nah genug dran ist
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "VerarbeitenPrompt"
-	prompt.ActionText = "Verarbeiten"
-	prompt.ObjectText = "Werkbank"
+	prompt.ActionText = "Benutzen"
+	prompt.ObjectText = if station then station.Name else "Werkbank"
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = Verarbeitung.Reichweite
@@ -123,86 +126,14 @@ local function werkbankVorbereiten(werkbank)
 
 	prompt.Triggered:Connect(function(spieler)
 		freischaltenPruefen(spieler) -- vielleicht hat er gerade im Skilltree etwas gelernt
-		werkbankOeffnenEvent:FireClient(spieler)
+		werkbankOeffnenEvent:FireClient(spieler, if station then station.Id else "Ofen")
 	end)
-
-	local stein = Instance.new("Part")
-	stein.Name = "SteinInArbeit"
-	stein.Size = GameConfig.ZiegelGroesse * 1.2
-	stein.Anchored = true
-	stein.CanCollide = false
-	stein.CanQuery = false
-	stein.Material = Enum.Material.Slate
-	stein.Transparency = 1
-	stein.CFrame = teil.CFrame * CFrame.new(0, teil.Size.Y / 2 + stein.Size.Y / 2, 0)
-	stein.Parent = werkbank
-
-	-- Staubwolke, wenn ein Schritt fertig ist
-	local staub = Instance.new("ParticleEmitter")
-	staub.Name = "Staub"
-	staub.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1.8) })
-	staub.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
-	staub.Lifetime = NumberRange.new(0.5, 0.9)
-	staub.Speed = NumberRange.new(3, 6)
-	staub.SpreadAngle = Vector2.new(60, 60)
-	staub.EmissionDirection = Enum.NormalId.Top
-	staub.Rate = 0 -- nur auf Knopfdruck
-	staub.Parent = stein
-
-	-- Feuer beim Schmelzen
-	local feuer = Instance.new("Fire")
-	feuer.Name = "Feuer"
-	feuer.Size = 4
-	feuer.Heat = 6
-	feuer.Enabled = false
-	feuer.Parent = stein
-
-	-- Funkeln beim Verzaubern
-	local funkeln = Instance.new("Sparkles")
-	funkeln.Name = "Funkeln"
-	funkeln.Enabled = false
-	funkeln.Parent = stein
-
-	anzeigeSteine[werkbank] = stein
 end
 
 for _, werkbank in CollectionService:GetTagged(GameConfig.Tags.Werkbank) do
 	werkbankVorbereiten(werkbank)
 end
 CollectionService:GetInstanceAddedSignal(GameConfig.Tags.Werkbank):Connect(werkbankVorbereiten)
-
--- Den Stein auf der Werkbank passend zum Schritt zeigen (phase = nil: verstecken)
-local function steinAnzeigen(phase, art)
-	for _, stein in anzeigeSteine do
-		stein.Transparency = if phase then 0 else 1
-		stein.Feuer.Enabled = phase == "Schmelzen"
-		stein.Funkeln.Enabled = phase == "Verzaubert"
-		stein.Reflectance = if phase == "Poliert" then 0.4 else 0
-		if phase == "Schmelzen" or phase == "Formen" then
-			stein.Material = Enum.Material.Neon -- glühend heiß
-			stein.Color = Color3.fromRGB(255, 120, 40)
-		elseif phase == "Abkuehlen" then
-			stein.Material = Enum.Material.Slate
-			stein.Color = Color3.fromRGB(200, 90, 50)
-		elseif phase == "Poliert" then
-			stein.Material = Enum.Material.SmoothPlastic
-			stein.Color = if art then art.Farbe else stein.Color
-		elseif phase then
-			stein.Material = Enum.Material.Slate
-			stein.Color = if art then art.Farbe else stein.Color
-		end
-	end
-end
-
-local function staubPusten(farbe)
-	for _, stein in anzeigeSteine do
-		local staub = stein:FindFirstChild("Staub")
-		if staub then
-			staub.Color = ColorSequence.new(farbe:Lerp(Color3.new(1, 1, 1), 0.4))
-			staub:Emit(15)
-		end
-	end
-end
 
 ----------------------------------------------------------------------
 -- Die Ladung in der Werkbank
@@ -212,10 +143,20 @@ end
 local ladungen = {}
 local naechsteNummer = 0
 
--- Wie schnell ist die Werkbank dieses Spielers? (1 = normal, 0.5 = doppelt so schnell)
-local function tempo(spieler)
+-- Wie schnell ist dieser Schritt beim Spieler? (1 = normal, 0.5 = doppelt so schnell)
+-- Zwei Dinge wirken: das allgemeine Tempo der Werkbank (ZeitProStein, Upgrades-Laden und
+-- "Geübte Hände") und das Upgrade an der Station (z. B. TempoFormen von der stärkeren Presse).
+local TEMPO_ATTRIBUT = {
+	Schmelzen = "TempoSchmelzen",
+	Formen = "TempoFormen",
+	Abkuehlen = "TempoAbkuehlen",
+	Poliert = "TempoVeredeln",
+	Verzaubert = "TempoVeredeln",
+}
+local function tempo(spieler, phase)
 	local zeit = spieler:GetAttribute("ZeitProStein") or Verarbeitung.ZeitProStein
-	return zeit / Verarbeitung.ZeitProStein
+	local station = TEMPO_ATTRIBUT[phase] and spieler:GetAttribute(TEMPO_ATTRIBUT[phase]) or 1
+	return zeit / Verarbeitung.ZeitProStein * station
 end
 
 -- Die wertvollste Steinart in der Ladung (für die Farbe auf der Werkbank)
@@ -242,7 +183,6 @@ local function attributeSetzen(spieler)
 	spieler:SetAttribute("WerkbankArt", art and art.Id)
 	spieler:SetAttribute("WerkbankPhaseStart", ladung and ladung.Start)
 	spieler:SetAttribute("WerkbankPhaseDauer", ladung and ladung.Dauer)
-	steinAnzeigen(ladung and ladung.Phase, art)
 end
 
 -- Nächsten Schritt beginnen. schritt = Einstellungen aus GameConfig (für die Dauer) oder nil
@@ -250,7 +190,7 @@ local function phaseStarten(spieler, phase, schritt)
 	local ladung = ladungen[spieler]
 	ladung.Phase = phase
 	ladung.Start = workspace:GetServerTimeNow()
-	ladung.Dauer = if schritt then GameConfig.schrittDauer(schritt, ladung.Anzahl) * tempo(spieler) else 0
+	ladung.Dauer = if schritt then GameConfig.schrittDauer(schritt, ladung.Anzahl) * tempo(spieler, phase) else 0
 	attributeSetzen(spieler)
 end
 
@@ -278,8 +218,6 @@ local function ziegelAusgeben(spieler, veredelungId)
 	end
 
 	local veredelung = veredelungId and GameConfig.veredelung(veredelungId)
-	local art = besteArt(ladung.Steine)
-	staubPusten(if veredelung then veredelung.Farbe elseif art then art.Farbe else Color3.new(1, 1, 1))
 	local wie = if veredelung then string.lower(veredelung.Id) .. "e " else ""
 	meldung(spieler, ladung.Anzahl .. " " .. wie .. "Ziegel ins Inventar gelegt!")
 
@@ -312,8 +250,7 @@ local function abkuehlenStarten(spieler)
 		end
 		if kannVeredeln then
 			phaseStarten(spieler, "Fertig", nil)
-			staubPusten(Color3.fromRGB(200, 200, 200))
-			meldung(spieler, "Die Ziegel sind abgekühlt! Hol sie an der Werkbank ab oder veredle sie.")
+			meldung(spieler, "Die Ziegel sind abgekühlt! Hol sie am Kühlbecken ab oder veredle sie am Veredelungstisch.")
 		else
 			-- Noch nichts zum Veredeln freigeschaltet: Die Ziegel kommen direkt ins Inventar
 			ziegelAusgeben(spieler, nil)
@@ -354,13 +291,49 @@ local function einlegen(spieler)
 	phaseStarten(spieler, "Schmelzen", Verarbeitung.Schmelzen)
 end
 
-werkbankAktionEvent.OnServerEvent:Connect(function(spieler, aktion)
+-- An welcher Station muss man für diese Aktion stehen?
+local STATION_FUER_AKTION = {
+	Einlegen = "Ofen",
+	Schmelzen = "Ofen",
+	Formen = "Presse",
+	Poliert = "Veredelung",
+	Verzaubert = "Veredelung",
+}
+
+local function upgradeKaufen(spieler, upgradeId)
+	local upgrade = GameConfig.upgrade(upgradeId)
+	if not upgrade or not upgrade.Station then
+		return
+	end
+	if not anStation(spieler, upgrade.Station) then
+		meldung(spieler, "Geh näher an die Station.")
+		return
+	end
+	local _, text = Fortschritt.upgradeKaufen(spieler, upgrade.Id)
+	if text then
+		meldung(spieler, text)
+	end
+end
+
+werkbankAktionEvent.OnServerEvent:Connect(function(spieler, aktion, extra)
 	if type(aktion) ~= "string" then
 		return
 	end
-	-- Steht der Spieler wirklich an der Werkbank? (Der Client könnte schummeln.)
-	if abstandZurWerkbank(spieler) > Verarbeitung.Reichweite + 5 then
-		meldung(spieler, "Geh näher an die Werkbank.")
+	if aktion == "Upgrade" then
+		if type(extra) == "string" then
+			upgradeKaufen(spieler, extra)
+		end
+		return
+	end
+
+	-- Steht der Spieler wirklich an der richtigen Station? (Der Client könnte schummeln.)
+	-- Abholen geht am Kühlbecken und am Veredelungstisch.
+	local stationId = STATION_FUER_AKTION[aktion]
+	local nahGenug = if aktion == "Abholen"
+		then anStation(spieler, "Kuehlbecken") or anStation(spieler, "Veredelung")
+		else anStation(spieler, stationId)
+	if not nahGenug then
+		meldung(spieler, "Geh näher an die richtige Station.")
 		return
 	end
 
@@ -376,13 +349,13 @@ werkbankAktionEvent.OnServerEvent:Connect(function(spieler, aktion)
 
 	if aktion == "Schmelzen" and ladung.Phase == "Schmelzen" then
 		if schrittLangGenug(ladung) then
-			staubPusten(Color3.fromRGB(255, 140, 60))
 			phaseStarten(spieler, "Formen", Verarbeitung.Formen)
+			meldung(spieler, "Geschmolzen! Jetzt ab zur Formpresse (2).")
 		end
 	elseif aktion == "Formen" and ladung.Phase == "Formen" then
 		if schrittLangGenug(ladung) then
-			staubPusten(Color3.fromRGB(255, 140, 60))
 			abkuehlenStarten(spieler)
+			meldung(spieler, "Geformt! Die Ziegel kühlen jetzt im Kühlbecken (3) ab.")
 		end
 	elseif aktion == "Abholen" and ladung.Phase == "Fertig" then
 		ziegelAusgeben(spieler, nil)
