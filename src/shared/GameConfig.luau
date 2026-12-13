@@ -62,6 +62,16 @@ GameConfig.Laeden = {
 	{ Id = "Upgrades", Name = "Upgrades", X = 26.5, Seite = 1, Farbe = Color3.fromRGB(90, 160, 90) },
 	{ Id = "Faehigkeiten", Name = "Fähigkeiten", X = 63.5, Seite = 1, Farbe = Color3.fromRGB(150, 90, 170) },
 	{ Id = "Antiquitaeten", Name = "Antiquitäten", X = -63.5, Seite = -1, Farbe = Color3.fromRGB(150, 120, 70) },
+	-- Das Kasino ist wie der Fahrzeughändler ein großes Haus (Mitte des Blocks), gegenüber vom Händler
+	{ Id = "Kasino", Name = "Kasino", X = -135, Seite = 1, Farbe = Color3.fromRGB(150, 25, 35) },
+}
+
+-- Alle Läden kann man betreten. Drinnen stehen die Sachen zum Anschauen auf Sockeln,
+-- hinten an der Theke steht der Verkäufer ("Einkaufen" mit E).
+-- Auch an jedem Ausstellungsstück kann man mit E das Ladenfenster öffnen.
+GameConfig.LadenInnen = {
+	AuslageDrehen = 0.6, -- so schnell drehen sich die Sachen auf den Sockeln (Bogenmaß pro Sekunde, 0 = gar nicht)
+	SchildSichtweite = 28, -- ab so viel Abstand (Studs) sieht man die Preisschilder über den Sachen
 }
 
 -- Ein Ziegel: 1 breit, 1 hoch, 2 lang.
@@ -554,6 +564,9 @@ GameConfig.Remotes = {
 	DynamitWerfen = "DynamitWerfen", -- Client -> Server: "Wirf eine Stange Dynamit an diese Stelle"
 	RebirthFenster = "RebirthFenster", -- Server -> Client: "Zeig das Rebirth-Fenster" (mit: ist die Mauer lang genug? wie viele Abschnitte?)
 	RebirthBestaetigen = "RebirthBestaetigen", -- Client -> Server: "Ja, ich will neu anfangen"
+	KasinoOeffnen = "KasinoOeffnen", -- Server -> Client: "Zeig das Fenster dieses Kasino-Spiels"
+	KasinoSpielen = "KasinoSpielen", -- Client -> Server: "Ich setze so viel Gold auf dieses Spiel"
+	KasinoErgebnis = "KasinoErgebnis", -- Server -> Client: "So ist das Spiel ausgegangen"
 }
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.
@@ -564,6 +577,51 @@ GameConfig.Tags = {
 	Werkbank = "Werkbank",
 	MauerSlot = "MauerSlot",
 	Laden = "Laden",
+	Auslage = "Auslage", -- Ausstellungsstück im Laden, das sich langsam dreht
+	Kasino = "Kasino", -- Spielplatz im Kasino (Attribut "Spiel": Automat, Rad oder Muenze)
+	KasinoRad = "KasinoRad", -- das große Glücksrad an der Wand
+	KasinoLicht = "KasinoLicht", -- blinkende Lämpchen am Kasino (Attribut "Gruppe": 0 oder 1)
+}
+
+----------------------------------------------------------------------
+-- Kasino (in der Stadt, gegenüber vom Fahrzeughändler)
+----------------------------------------------------------------------
+-- Gespielt wird nur mit Gold aus dem Spiel, niemals mit Robux.
+-- Damit das Kasino das Spiel nicht kaputt macht, gewinnt auf Dauer immer ein bisschen das Kasino
+-- (etwa 5 von 100 Gold bleiben im Schnitt dort). Mit Glück gewinnt man trotzdem richtig viel.
+--   Einsaetze  = diese Knöpfe gibt es im Fenster (mehr als MaxEinsatz geht nie)
+--   Pause      = so viele Sekunden muss man zwischen zwei Spielen warten
+GameConfig.Kasino = {
+	Einsaetze = { 10, 50, 100, 250, 500, 1000 },
+	MaxEinsatz = 1000,
+	Reichweite = 14, -- so nah (in Studs) muss man am Automaten, Rad oder Tisch stehen
+
+	-- Münzwurf: Kopf oder Zahl raten. Richtig = Einsatz mal Gewinn zurück.
+	Muenze = { Name = "Münzwurf", Gewinn = 1.9, Dauer = 1.6 },
+
+	-- Glücksrad: 12 gleich große Felder, die Zahl ist "mal Einsatz". 0 = alles weg, 1 = Einsatz zurück.
+	-- Im Schnitt bekommt man 0,96 mal den Einsatz zurück.
+	Rad = { Name = "Glücksrad", Felder = { 5, 0, 0.5, 0, 1, 0, 2, 0, 0.5, 0, 1.5, 1 }, Dauer = 4.5 },
+
+	-- Spielautomat: 3 Walzen. Gewicht = wie oft das Bild kommt (höher = häufiger).
+	--   Drei gleiche  = Dreier mal Einsatz
+	--   Zwei Drachen  = ZweiDrachen mal Einsatz
+	--   Zwei gleiche  = Einsatz zurück (ZweiGleiche)
+	-- Im Schnitt bekommt man 0,95 mal den Einsatz zurück.
+	Automat = {
+		Name = "Spielautomat",
+		Dauer = 2.6,
+		ZweiDrachen = 4,
+		ZweiGleiche = 1,
+		Bilder = {
+			{ Id = "Stein", Name = "Stein", Gewicht = 6, Dreier = 4, Farbe = Color3.fromRGB(150, 145, 135) },
+			{ Id = "Ziegel", Name = "Ziegel", Gewicht = 5, Dreier = 7, Farbe = Color3.fromRGB(190, 95, 60) },
+			{ Id = "Hacke", Name = "Hacke", Gewicht = 4, Dreier = 15, Farbe = Color3.fromRGB(90, 120, 160) },
+			{ Id = "Jade", Name = "Jade", Gewicht = 3, Dreier = 30, Farbe = Color3.fromRGB(80, 170, 110) },
+			{ Id = "Gold", Name = "Gold", Gewicht = 2, Dreier = 75, Farbe = Color3.fromRGB(230, 185, 60) },
+			{ Id = "Drache", Name = "Drache", Gewicht = 1, Dreier = 100, Farbe = Color3.fromRGB(200, 40, 40) },
+		},
+	},
 }
 
 ----------------------------------------------------------------------

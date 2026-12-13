@@ -14,11 +14,12 @@
 --   4. Hochhaus          (6 bis 8 Stockwerke)
 --   5. Fachwerkhaus      (2 Stockwerke, oberes Stockwerk steht vor, Spitzdach)
 
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
+local Ladeneinrichtung = require(script.Parent.Ladeneinrichtung)
+local KasinoBau = require(script.Parent.KasinoBau)
 
 local neuesTeil = BauHelfer.neuesTeil
 local neuerOrdner = BauHelfer.neuerOrdner
@@ -283,42 +284,30 @@ local function ladenSchild(modell, basis, text, breite, y)
 	beschriftung.Parent = oberflaeche
 end
 
--- Unsichtbarer Bereich vor der Tür: Hier wird später der Laden geöffnet
-local function ladenEingang(modell, basis, ladenId)
-	local eingang = lokalesTeil("Eingang", Vector3.new(6, 6, 4), basis, CFrame.new(0, 3, -2.5), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, modell)
-	eingang.Transparency = 1
-	eingang.CanCollide = false
-	eingang:SetAttribute("LadenId", ladenId)
-	CollectionService:AddTag(eingang, GameConfig.Tags.Laden)
-end
-
--- Normaler Laden: 2 Stockwerke in Ladenfarbe, große Schaufenster und Schild
+-- Normaler Laden: 2 Stockwerke in Ladenfarbe. Unten ein begehbarer Verkaufsraum mit großen
+-- Schaufenstern, Theke und Ausstellungsstücken (siehe Ladeneinrichtung.luau), oben Fenster und Schild.
 local function laden(modell, basis, info, maxBreite, maxTiefe)
 	local breite = math.min(26, maxBreite)
 	local tiefe = math.min(24, maxTiefe)
-	waende(modell, basis, breite, tiefe, 2 * STOCKWERK, info.Farbe)
-	tuer(modell, basis)
+	Ladeneinrichtung.huelle(modell, basis, breite, tiefe, STOCKWERK, info.Farbe)
+	-- Obergeschoss als fester Block (da kommt man nicht hin), mit Fenstern
+	waende(modell, basis, breite, tiefe, STOCKWERK, info.Farbe, STOCKWERK)
+	fenster(modell, basis, breite, tiefe, 1, STOCKWERK)
 	stockwerkStreifen(modell, basis, breite, tiefe, 2, info.Farbe:Lerp(Color3.new(0, 0, 0), 0.25))
 	flachdach(modell, basis, breite, tiefe, 2 * STOCKWERK, false)
-	-- Schaufenster links und rechts der Tür
-	for _, seite in { -1, 1 } do
-		lokalesTeil("Schaufenster", Vector3.new(breite / 2 - 5, 5, 0.3), basis, CFrame.new(seite * (breite / 4 + 1.25), 3.5, -0.1), glasFarbe, Enum.Material.Glass, modell)
-	end
 	ladenSchild(modell, basis, info.Name, math.min(breite - 2, 18), STOCKWERK + 1.5)
-	ladenEingang(modell, basis, info.Id)
+	Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, STOCKWERK)
 end
 
--- Fahrzeughändler: große, flache Halle mit Glasfront über die ganze Breite
+-- Fahrzeughändler: große, flache Halle mit Glasfront. Drinnen stehen alle Fahrzeuge zum Anschauen.
 local function halle(modell, basis, info, maxBreite, maxTiefe)
 	local breite = math.min(64, maxBreite)
 	local tiefe = math.min(30, maxTiefe)
 	local hoehe = 12
-	waende(modell, basis, breite, tiefe, hoehe, info.Farbe)
-	lokalesTeil("Glasfront", Vector3.new(breite - 8, 8, 0.3), basis, CFrame.new(0, 4.5, -0.1), glasFarbe, Enum.Material.Glass, modell)
-	tuer(modell, basis)
+	Ladeneinrichtung.huelle(modell, basis, breite, tiefe, hoehe, info.Farbe)
 	flachdach(modell, basis, breite, tiefe, hoehe, false)
 	ladenSchild(modell, basis, info.Name, 24, hoehe - 1.5)
-	ladenEingang(modell, basis, info.Id)
+	Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, hoehe)
 end
 
 -- Parkplatz mit weißen Linien (gehört zum Fahrzeughändler)
@@ -462,7 +451,11 @@ function Stadt.bauen(karte)
 			local modell = Instance.new("Model")
 			modell.Name = grosserLaden.Id
 			modell.Parent = laedenOrdner
-			halle(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, maxTiefe)
+			if grosserLaden.Id == "Kasino" then
+				KasinoBau.bauen(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, maxTiefe)
+			else
+				halle(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, maxTiefe)
+			end
 			-- Auf der anderen Hälfte des Blocks: Parkplatz für die Autos
 			if ausBlock then
 				local parkZ = vorderZ + richtung * (reihenTiefe * 1.5 - GEHWEG)

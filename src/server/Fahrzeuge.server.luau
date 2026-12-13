@@ -88,10 +88,10 @@ local function eingangVorbereiten(eingang)
 	end
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "Einkaufen"
-	prompt.ActionText = "Einkaufen"
-	prompt.ObjectText = "Fahrzeughändler"
+	prompt.ActionText = eingang:GetAttribute("Aktion") or "Einkaufen"
+	prompt.ObjectText = eingang:GetAttribute("Anzeige") or "Fahrzeughändler"
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.MaxActivationDistance = 10
+	prompt.MaxActivationDistance = eingang:GetAttribute("PromptWeite") or 10
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = eingang
 	prompt.Triggered:Connect(function(spieler)
