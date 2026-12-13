@@ -1,12 +1,15 @@
 -- Fabrik-Baumodus (Client): Maschinen und Fließbänder auf das Raster in der Fabrik stellen.
 --
--- Starten: im Fabrik-Fenster "Bauen" drücken oder in der Fabrik die Taste B.
+-- Starten: im Fabrik-Fenster "Bauen" drücken oder in der Fabrik die Taste C (Handy: Knopf "Bauen").
+-- (Nicht B: B ist schon "Beladen" am eigenen Fahrzeug.)
 --   1-6       Maschine auswählen (unten in der Leiste steht, wie viele du noch übrig hast)
 --   Maus      zeigt, wo sie hinkommt: grün = frei, rot = besetzt
 --   Klick     aufstellen (auf eine vorhandene Maschine klicken = drehen)
 --   R         Richtung drehen (der Pfeil zeigt, wohin sie die Paletten schiebt)
 --   Q         Maschine unter der Maus abbauen (sie kommt zurück in deinen Vorrat)
---   B         fertig
+--   C         fertig
+-- Auf Handy und Tablet: tippen = aufstellen/drehen, runde Knöpfe "Drehen", "Weg" und "Fertig"
+-- (über src/client/TouchSteuerung.luau, wie alle anderen Tasten im Spiel).
 --
 -- Der Server prüft alles noch einmal (src/server/Fabrik.server.luau).
 
@@ -16,7 +19,9 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
 local F = GameConfig.Fabrik
+local BAU_TASTE = Enum.KeyCode.C
 
 local spieler = Players.LocalPlayer
 local maus = spieler:GetMouse()
@@ -33,6 +38,7 @@ local aktiv = false
 local gewaehlt = "Band"
 local richtung = 0
 local zelleX, zelleZ = nil, nil
+local zelleUnter -- unten: Rasterfeld unter einem Bildschirmpunkt
 
 ----------------------------------------------------------------------
 -- Wo ist die Halle?
@@ -142,7 +148,12 @@ hilfe.Font = Enum.Font.GothamBold
 hilfe.TextSize = 16
 hilfe.TextColor3 = Color3.new(1, 1, 1)
 hilfe.TextStrokeTransparency = 0.3
-hilfe.Text = "Klick: aufstellen / drehen   ·   R: drehen   ·   Q: abbauen   ·   B: fertig"
+local function hilfeText()
+	hilfe.Text = if TouchSteuerung.istTouch()
+		then "Tippen: aufstellen / drehen   ·   Knöpfe rechts: Drehen, Weg, Fertig"
+		else "Klick: aufstellen / drehen   ·   R: drehen   ·   Q: abbauen   ·   C: fertig"
+end
+hilfeText()
 hilfe.Parent = oberflaeche
 
 local knoepfe = {}
@@ -176,7 +187,7 @@ fertigKnopf.BackgroundColor3 = Color3.fromRGB(90, 160, 90)
 fertigKnopf.Font = Enum.Font.GothamBold
 fertigKnopf.TextSize = 16
 fertigKnopf.TextColor3 = Color3.new(1, 1, 1)
-fertigKnopf.Text = "Fertig (B)"
+fertigKnopf.Text = "Fertig" .. TouchSteuerung.tasteText(BAU_TASTE)
 fertigKnopf.Modal = true
 fertigKnopf.LayoutOrder = 100
 fertigKnopf.Parent = leiste
@@ -226,12 +237,86 @@ end)
 
 fertigKnopf.Activated:Connect(beenden)
 
+-- Taste C / Knopf "Bauen": Baumodus an und aus (nur in der Halle, wenn die Fabrik gekauft ist)
+local function bauenUmschalten()
+	if aktiv then
+		beenden()
+	elseif inDerHalle() and daten and daten.Fabrik.Gekauft then
+		spieler:SetAttribute("FabrikBaumodus", true)
+	end
+end
+
+-- Maschine unter dem Zeiger abbauen (Taste Q / Knopf "Weg")
+local function abbauen()
+	if aktiv and zelleX and maschineAuf(zelleX, zelleZ) then
+		aktionEvent:FireServer("Entfernen", zelleX, zelleZ)
+	end
+end
+
+local bauKnopf = TouchSteuerung.knopf("FabrikBauen", {
+	Text = "Bauen",
+	Taste = BAU_TASTE,
+	Farbe = Color3.fromRGB(230, 170, 40),
+	Reihenfolge = 40,
+	Druecken = bauenUmschalten,
+	Sichtbar = false,
+})
+local drehKnopf = TouchSteuerung.knopf("FabrikDrehen", {
+	Text = "Drehen",
+	Taste = Enum.KeyCode.R,
+	Farbe = Color3.fromRGB(70, 130, 190),
+	Reihenfolge = 41,
+	Druecken = function()
+		if aktiv then
+			richtung = (richtung + 1) % 4
+		end
+	end,
+	Sichtbar = false,
+})
+local wegKnopf = TouchSteuerung.knopf("FabrikAbbauen", {
+	Text = "Weg",
+	Taste = Enum.KeyCode.Q,
+	Farbe = Color3.fromRGB(190, 70, 60),
+	Reihenfolge = 42,
+	Druecken = abbauen,
+	Sichtbar = false,
+})
+
+-- Knöpfe nur zeigen, wo sie Sinn ergeben
+task.spawn(function()
+	while true do
+		local halle = inDerHalle() and daten ~= nil and daten.Fabrik.Gekauft
+		bauKnopf:sichtbar(halle)
+		bauKnopf:text(if aktiv then "Fertig" else "Bauen")
+		drehKnopf:sichtbar(aktiv)
+		wegKnopf:sichtbar(aktiv)
+		task.wait(0.5)
+	end
+end)
+TouchSteuerung.Geaendert:Connect(function()
+	hilfeText()
+	fertigKnopf.Text = "Fertig" .. TouchSteuerung.tasteText(BAU_TASTE)
+end)
+
 ----------------------------------------------------------------------
 -- Jeden Frame: Feld unter der Maus suchen und den Geist dorthin stellen
 ----------------------------------------------------------------------
 
 local parameter = RaycastParams.new()
 parameter.FilterType = Enum.RaycastFilterType.Include
+
+-- Welches Rasterfeld liegt unter diesem Bildschirmpunkt? (Maus oder Finger)
+zelleUnter = function(x, y)
+	local strahl = workspace.CurrentCamera:ScreenPointToRay(x, y)
+	local treffer = workspace:Raycast(strahl.Origin, strahl.Direction * 200, parameter)
+	if treffer then
+		local zx, zz = GameConfig.fabrikZelleBei(treffer.Position)
+		if zx >= 1 and zx <= F.Breite and zz >= 1 and zz <= F.Tiefe then
+			return zx, zz
+		end
+	end
+	return nil, nil
+end
 
 RunService.RenderStepped:Connect(function()
 	if not aktiv then
@@ -247,15 +332,7 @@ RunService.RenderStepped:Connect(function()
 	local raster = fabrik and fabrik:FindFirstChild("Raster")
 	local maschinen = fabrik and fabrik:FindFirstChild("Maschinen")
 	parameter.FilterDescendantsInstances = if raster and maschinen then { raster, maschinen } else {}
-	local strahl = workspace.CurrentCamera:ScreenPointToRay(maus.X, maus.Y)
-	local treffer = workspace:Raycast(strahl.Origin, strahl.Direction * 200, parameter)
-	zelleX, zelleZ = nil, nil
-	if treffer then
-		local x, z = GameConfig.fabrikZelleBei(treffer.Position)
-		if x >= 1 and x <= F.Breite and z >= 1 and z <= F.Tiefe then
-			zelleX, zelleZ = x, z
-		end
-	end
+	zelleX, zelleZ = zelleUnter(maus.X, maus.Y)
 	if not zelleX then
 		geist.Parent = nil
 		markierung.Adornee = nil
@@ -296,26 +373,16 @@ UserInputService.InputBegan:Connect(function(eingabe, vomSpielBenutzt)
 	if vomSpielBenutzt then
 		return
 	end
-	if eingabe.KeyCode == Enum.KeyCode.B then
-		if aktiv then
-			beenden()
-		elseif inDerHalle() and daten and daten.Fabrik.Gekauft then
-			spieler:SetAttribute("FabrikBaumodus", true)
-		end
-		return
-	end
 	if not aktiv then
 		return
 	end
 	if TASTEN[eingabe.KeyCode] and F.Maschinen[TASTEN[eingabe.KeyCode]] then
 		gewaehlt = F.Maschinen[TASTEN[eingabe.KeyCode]].Id
-	elseif eingabe.KeyCode == Enum.KeyCode.R then
-		richtung = (richtung + 1) % 4
-	elseif eingabe.KeyCode == Enum.KeyCode.Q then
-		if zelleX and maschineAuf(zelleX, zelleZ) then
-			aktionEvent:FireServer("Entfernen", zelleX, zelleZ)
-		end
 	elseif eingabe.UserInputType == Enum.UserInputType.MouseButton1 or eingabe.UserInputType == Enum.UserInputType.Touch then
+		if eingabe.UserInputType == Enum.UserInputType.Touch then
+			-- Beim Tippen zählt die Stelle des Fingers, nicht die letzte Mausposition
+			zelleX, zelleZ = zelleUnter(eingabe.Position.X, eingabe.Position.Y)
+		end
 		if not zelleX then
 			return
 		end

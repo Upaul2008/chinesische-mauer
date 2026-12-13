@@ -189,6 +189,62 @@ pruefe("Steinbruch nach Neustart noch frei", (spieler:GetAttribute("Steinbrueche
 pruefe("Mauer nach Neustart wieder da", game.ReplicatedStorage:GetAttribute("MauerAbschnitte") == abschnitteVorher, tostring(abschnitteVorher))
 
 ----------------------------------------------------------------------
+-- 5b. Mitarbeiter und Fabrik (Automatisierung)
+----------------------------------------------------------------------
+local Automatik = M.modul(Server.Automatik, "server")
+server(function()
+	local d = Fortschritt.holen(spieler)
+	d.Skilltree.Gelernt[GameConfig.Mitarbeiter.BrauchtFaehigkeit] = true
+	d.Skilltree.Gelernt[GameConfig.Fabrik.BrauchtFaehigkeit] = true
+	Fortschritt.aktualisieren(spieler)
+	gold.Value += 100000
+end)
+local automatikAktion = remote(game, GameConfig.Remotes.AutomatikAktion)
+hinstellen(spieler, GameConfig.Zonen.Arbeiterlager.Position + Vector3.new(0, 3, 0))
+M.laufen(1)
+client(function()
+	automatikAktion:FireServer("Einstellen", "Steinhauer")
+	automatikAktion:FireServer("Einstellen", "Traeger")
+end)
+M.laufen(2)
+local ma = Automatik.holen(spieler).Mitarbeiter
+pruefe("Mitarbeiter eingestellt", (ma.Steinhauer or 0) == 1 and (ma.Traeger or 0) == 1, tostring(ma.Steinhauer) .. " Steinhauer, " .. tostring(ma.Traeger) .. " Träger")
+hinstellen(spieler, GameConfig.Fabrik.Position + Vector3.new(0, 3, 0))
+M.laufen(1)
+client(function()
+	automatikAktion:FireServer("FabrikKaufen")
+end)
+M.laufen(1)
+client(function()
+	automatikAktion:FireServer("Platzieren", "Band", 1, GameConfig.Fabrik.Reihe, 0)
+end)
+M.laufen(2)
+local fd = Automatik.holen(spieler).Fabrik
+pruefe("Fabrik gekauft und Band aufgestellt", fd.Gekauft == true and #fd.Platziert >= 1, "Platziert: " .. #fd.Platziert)
+M.laufen(90)
+local lager = 0
+for _, n in Automatik.holen(spieler).Steinlager do
+	lager += n
+end
+local fl = 0
+for _, n in Automatik.holen(spieler).Fabriklager do
+	fl += n
+end
+pruefe("Mitarbeiter arbeiten (Steine im Lager oder in der Fabrik)", lager + fl > 0, lager .. " im Steinlager, " .. fl .. " im Fabriklager")
+
+-- Speichern und Laden mit Mitarbeitern und Fabrik
+M.spielerWeg(spieler)
+M.herunterfahren(5)
+game, GameConfig = Welt.serverStarten(8)
+spieler = Welt.spielerKommt("Tester", 4242, 15)
+Server = game.ServerScriptService.Server
+Fortschritt = M.modul(Server.Fortschritt, "server")
+Automatik = M.modul(Server.Automatik, "server")
+gold = spieler.leaderstats.Gold
+pruefe("Nach Neustart: Mitarbeiter noch da", (Automatik.holen(spieler).Mitarbeiter.Steinhauer or 0) == 1)
+pruefe("Nach Neustart: Fabrik noch da", Automatik.holen(spieler).Fabrik.Gekauft == true and #Automatik.holen(spieler).Fabrik.Platziert >= 1)
+
+----------------------------------------------------------------------
 -- 6. Rebirth am Altar
 ----------------------------------------------------------------------
 local rebirthsVorher = spieler:GetAttribute("Rebirths") or 0
@@ -205,6 +261,9 @@ pruefe("Rebirth: Steinbruch bleibt frei", (spieler:GetAttribute("Steinbrueche") 
 pruefe("Rebirth: Skillpunkte dazu", Fortschritt.holen(spieler).Skilltree.Punkte > punkteVorher, punkteVorher .. " -> " .. Fortschritt.holen(spieler).Skilltree.Punkte)
 pruefe("Rebirth: RebirthsGesamt zählt mit", (spieler:GetAttribute("RebirthsGesamt") or 0) >= 1, tostring(spieler:GetAttribute("RebirthsGesamt")))
 pruefe("Rebirth: Inventar leer", steineZaehlen(spieler) == 0 and ziegelZaehlen(spieler) == 0)
+pruefe("Rebirth: Mitarbeiter entlassen", next(Automatik.holen(spieler).Mitarbeiter) == nil)
+pruefe("Rebirth: Fabrik bleibt", Automatik.holen(spieler).Fabrik.Gekauft == true and #Automatik.holen(spieler).Fabrik.Platziert >= 1)
+pruefe("Rebirth: Skilltree bleibt", Fortschritt.hatGelernt(spieler, GameConfig.Fabrik.BrauchtFaehigkeit))
 
 -- Weiterspielen nach dem Rebirth: speichern und laden klappt noch
 M.spielerWeg(spieler)

@@ -11,7 +11,6 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
@@ -94,11 +93,17 @@ local function aufstellen()
 end
 
 knopf.Activated:Connect(aufstellen)
-UserInputService.InputBegan:Connect(function(eingabe, vomSpielBenutzt)
-	if not vomSpielBenutzt and eingabe.KeyCode == Leiter.Taste then
-		aufstellen()
-	end
-end)
+-- Taste L am PC und runder Knopf auf Handy/Tablet (siehe src/client/TouchSteuerung.luau).
+-- Auf dem Handy wäre der breite Knopf unten rechts über dem Springen-Knopf im Weg.
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
+local rundKnopf = TouchSteuerung.knopf("Leiter", {
+	Text = "Leiter",
+	Taste = Leiter.Taste,
+	Farbe = Color3.fromRGB(150, 105, 55),
+	Reihenfolge = 15,
+	Druecken = aufstellen,
+	Sichtbar = false,
+})
 
 -- Den Knopf nur zeigen, wenn man ihn brauchen kann (ein paar Mal pro Sekunde prüfen reicht)
 local warten = 0
@@ -108,5 +113,7 @@ RunService.Heartbeat:Connect(function(schritt)
 		return
 	end
 	warten = 0.25
-	knopf.Visible = untenInGrube()
+	local unten = untenInGrube()
+	knopf.Visible = unten and not TouchSteuerung.istTouch()
+	rundKnopf:sichtbar(unten)
 end)

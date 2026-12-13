@@ -7,6 +7,7 @@ local M = require("./mock")
 local Welt = require("./welt")
 
 M.laut = table.find(process.args, "-v") ~= nil
+M.handy = table.find(process.args, "--handy") ~= nil -- Handy/Tablet: Touch statt Tastatur
 local sekunden = tonumber(process.args[1]) or 120
 
 local uhr = os.clock()
@@ -16,6 +17,13 @@ print(("Server gestartet (%.1f s echte Zeit), %d Fehler bisher"):format(os.clock
 Welt.spielerKommt("Tester", 1, 10)
 print(("Spieler im Spiel, %d Fehler bisher"):format(#M.fehler))
 M.laufen(sekunden)
+-- Alle Tasten des Spiels einmal drücken (Fenster auf und wieder zu)
+for _, name in { "J", "M", "L", "V", "T", "P", "C", "B", "H", "E", "R", "Q", "G", "F", "U", "O", "One", "Two" } do
+	M.taste(M.Enum.KeyCode[name], 0.3)
+	M.laufen(1.5)
+	M.taste(M.Enum.KeyCode[name], 0.3)
+	M.laufen(1.5)
+end
 print(("%d Sekunden Spielzeit gelaufen (%.1f s echte Zeit)"):format(sekunden, os.clock() - uhr))
 
 local liste = {}

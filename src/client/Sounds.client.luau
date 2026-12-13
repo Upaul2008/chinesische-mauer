@@ -354,6 +354,16 @@ remotes:WaitForChild(GameConfig.Remotes.LadenOeffnen).OnClientEvent:Connect(func
 	spielen("LadenTuer")
 end)
 
+-- Fahrzeug beladen und abladen: jeder fliegende Stein macht ein leises Klacken (siehe Fahrzeuge.server.luau)
+task.spawn(function()
+	local flug = remotes:WaitForChild(GameConfig.Fahren.RemoteFlug, 30)
+	if flug then
+		flug.OnClientEvent:Connect(function(start)
+			spielen("SteinAufgehoben", if typeof(start) == "Vector3" then start else nil)
+		end)
+	end
+end)
+
 local abschnitteVorher = ReplicatedStorage:GetAttribute("MauerAbschnitte") or 0
 ReplicatedStorage:GetAttributeChangedSignal("MauerAbschnitte"):Connect(function()
 	local neu = ReplicatedStorage:GetAttribute("MauerAbschnitte") or 0

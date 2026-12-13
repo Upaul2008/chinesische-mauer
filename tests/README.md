@@ -1,0 +1,46 @@
+# Tests ohne Roblox Studio
+
+Diese Tests laufen mit [Lune](https://lune-org.github.io/docs) (eine Luau-Laufzeit für die Kommandozeile)
+und einer selbst gebauten Roblox-Attrappe (`mock.luau`). Sie starten alle Skripte aus `src/` so,
+wie Roblox Studio es beim Drücken auf "Spielen" tut, nur viel schneller: Die Uhr läuft virtuell.
+
+Für das Spielen in Roblox Studio braucht man diesen Ordner nicht (Rojo lädt nur `src/`).
+
+## Aufrufen (im Projektordner)
+
+```
+lune run tests/start            # Server + Spieler starten, 2 Minuten laufen lassen, alle Tasten drücken
+lune run tests/start 60 --handy # dasselbe als Handy/Tablet (Touch statt Tastatur), 60 Sekunden
+lune run tests/spielablauf      # Abbau -> Werkstatt -> Mauer -> Gold, Mitarbeiter + Fabrik,
+                                # Speichern/Laden, Rebirth (31 Prüfungen)
+```
+
+`-v` zeigt alle Ausgaben der Skripte und jeden Fehler sofort.
+
+## Was die Attrappe prüft
+
+- Laufzeitfehler in jedem Server- und Client-Skript (mit Zeilennummer)
+- falsche Eigenschaftsnamen und falsche Typen (z. B. `part.Positon`, `Size = 5`), wie Roblox
+- `WaitForChild` ohne Ergebnis ("Infinite yield possible")
+- Attribute mit Typen, die Roblox nicht erlaubt (Tabellen, Instanzen)
+- Daten im DataStore, die Roblox nicht speichern kann (Vector3, gemischte Tabellen, Listen mit Lücken)
+- Remotes: Server-Funktionen auf dem Client und umgekehrt, Funktionen in Remote-Daten
+
+## Was nur in Studio geprüft werden kann
+
+Aussehen, Physik (Fahren, Springen, Kollisionen), Animationen, Sounds, Licht, echtes Terrain,
+wie sich die Steuerung anfühlt und wie schnell das Spiel auf Handys läuft.
+Die Attrappe setzt zum Beispiel Tweens sofort auf den Endwert, Raycasts sind vereinfacht und
+Terrain kennt nur ganze 4er-Würfel.
+
+## Dateien
+
+- `mock.luau` – die Roblox-Attrappe (Instanzen, Dienste, Terrain, Raycast, Uhr)
+- `welt.luau` – lädt `src/` wie Rojo und startet Server und Spieler
+- `start.luau`, `spielablauf.luau` – die Tests
+- `bericht.luau` – fasst Fehler und Warnungen zusammen
+- `roblox_api.json` – Klassen und Eigenschaften von Roblox, erzeugt mit
+  `python3 tests/gen_api.py globalTypes.d.luau tests/roblox_api.json`
+  (`globalTypes.d.luau` aus dem luau-lsp-Projekt)
+
+Lune gibt es z. B. über Rokit (`rokit add lune-org/lune`) oder als conda-forge-Paket `lune`.

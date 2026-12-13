@@ -340,7 +340,7 @@ local function fabrikZeigen()
 	end)
 
 	-- Bauen
-	knopf(inhalt, "Bauen  (Taste B)", Color3.fromRGB(230, 170, 40), true, function()
+	knopf(inhalt, "Bauen  (Taste C)", Color3.fromRGB(230, 170, 40), true, function()
 		offen = nil
 		fenster.Visible = false
 		spieler:SetAttribute("FabrikBaumodus", true)

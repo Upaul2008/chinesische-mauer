@@ -2165,7 +2165,7 @@ impl.GuiService = {
 local eingabeZustand = { gedrueckt = {} }
 impl.UserInputService = {
 	GetLastInputType = function()
-		return M.eingabeTyp or Enum.UserInputType.Keyboard
+		return M.eingabeTyp or (if M.handy then Enum.UserInputType.Touch else Enum.UserInputType.Keyboard)
 	end,
 	IsKeyDown = function(self, k)
 		return eingabeZustand.gedrueckt[k] == true
@@ -2195,9 +2195,9 @@ impl.UserInputService = {
 		return Enum.Platform.Windows
 	end,
 	__neu = function(self, z)
-		z.props.TouchEnabled = false
-		z.props.KeyboardEnabled = true
-		z.props.MouseEnabled = true
+		z.props.TouchEnabled = M.handy == true
+		z.props.KeyboardEnabled = not M.handy
+		z.props.MouseEnabled = not M.handy
 		z.props.GamepadEnabled = false
 		z.gesetzt.TouchEnabled = true
 		z.gesetzt.GamepadEnabled = true

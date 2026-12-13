@@ -113,16 +113,17 @@ local function fackel(boden, eltern)
 	return modell
 end
 
--- Fackeln rund um die Grube (an jeder Ecke eine)
-local grube = GameConfig.Grube
-local grubeMitte = GameConfig.Zonen.Steinbruch.Position
+-- Fackeln rund um jede Grube (an jeder Ecke eine), für alle Steinbrüche aus GameConfig.Steinbrueche
 local grubeOrdner = Instance.new("Folder")
 grubeOrdner.Name = "Grube"
 grubeOrdner.Parent = ordner
-for _, ecke in { Vector3.new(-1, 0, -1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, 1) } do
+for _, bruch in GameConfig.Steinbrueche or { { Position = GameConfig.Zonen.Steinbruch.Position, Breite = GameConfig.Grube.Breite, Laenge = GameConfig.Grube.Laenge } } do
+	local mitte = bruch.Position
 	local abstand = WetterConfig.Fackeln.GrubeAbstand
-	local p = grubeMitte + Vector3.new(ecke.X * (grube.Breite / 2 + abstand), 0, ecke.Z * (grube.Laenge / 2 + abstand))
-	fackel(Vector3.new(p.X, grubeMitte.Y, p.Z), grubeOrdner)
+	for _, ecke in { Vector3.new(-1, 0, -1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, 1) } do
+		local p = mitte + Vector3.new(ecke.X * (bruch.Breite / 2 + abstand), 0, ecke.Z * (bruch.Laenge / 2 + abstand))
+		fackel(Vector3.new(p.X, mitte.Y, p.Z), grubeOrdner)
+	end
 end
 
 -- Fackeln an der Mauer: in der Mitte jedes Abschnitts eine vorne (Straßenseite) und eine hinten.
