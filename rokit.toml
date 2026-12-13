@@ -2,3 +2,4 @@
 # Rojo wird mit "rokit add rojo-rbx/rojo" hier eingetragen.
 
 [tools]
+rojo = "rojo-rbx/rojo@7.7.1"
