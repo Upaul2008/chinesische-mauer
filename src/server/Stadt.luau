@@ -10,13 +10,14 @@
 -- Die Wohnhäuser sind im chinesischen Stil und werden in HausBau.luau gebaut
 -- (Wohnhaus, Teehaus, Kaufmannshaus, Hofhaus, Pagode).
 
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
 local Deko = require(script.Parent.Deko)
 local HausBau = require(script.Parent.HausBau)
+local Ladeneinrichtung = require(script.Parent.Ladeneinrichtung)
+local KasinoBau = require(script.Parent.KasinoBau)
 
 local neuesTeil = BauHelfer.neuesTeil
 local neuerOrdner = BauHelfer.neuerOrdner
@@ -160,61 +161,42 @@ end
 -- Läden
 ----------------------------------------------------------------------
 
--- Schild mit Text auf der Vorderseite (zeigt zur Straße)
-local function ladenSchild(modell, basis, text, breite, y)
-	local tafel = lokalesTeil("Ladenschild", Vector3.new(breite, 3, 0.5), basis, CFrame.new(0, y, -0.4), Color3.fromRGB(240, 230, 200), Enum.Material.SmoothPlastic, modell)
-	local oberflaeche = Instance.new("SurfaceGui")
-	oberflaeche.Face = Enum.NormalId.Front -- Front zeigt bei allen Häusern zur Straße
-	oberflaeche.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	oberflaeche.PixelsPerStud = 40
-	oberflaeche.Parent = tafel
-
-	local beschriftung = Instance.new("TextLabel")
-	beschriftung.Size = UDim2.fromScale(1, 1)
-	beschriftung.BackgroundTransparency = 1
-	beschriftung.Text = text
-	beschriftung.TextScaled = true
-	beschriftung.Font = Enum.Font.GothamBold
-	beschriftung.TextColor3 = Color3.fromRGB(40, 30, 20)
-	beschriftung.Parent = oberflaeche
+-- Ladenschild wie im alten China: dunkle Holztafel mit goldenem Rahmen und goldener Schrift.
+-- z = wie weit vor der Hauswand (minus = Richtung Straße)
+local function ladenSchild(modell, basis, text, breite, y, z)
+	z = z or -0.4
+	lokalesTeil("Schildrahmen", Vector3.new(breite + 0.6, 3.6, 0.3), basis, CFrame.new(0, y, z + 0.2), Deko.Farben.Gold, Enum.Material.Metal, modell)
+	local tafel = lokalesTeil("Ladenschild", Vector3.new(breite, 3, 0.5), basis, CFrame.new(0, y, z), Deko.Farben.HolzDunkel, Enum.Material.Wood, modell)
+	Ladeneinrichtung.schrift(tafel, text, Deko.Farben.Gold, Enum.NormalId.Front)
 end
 
--- Unsichtbarer Bereich vor der Tür: Hier wird später der Laden geöffnet
-local function ladenEingang(modell, basis, ladenId)
-	local eingang = lokalesTeil("Eingang", Vector3.new(6, 6, 4), basis, CFrame.new(0, 3, -2.5), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, modell)
-	eingang.Transparency = 1
-	eingang.CanCollide = false
-	eingang:SetAttribute("LadenId", ladenId)
-	CollectionService:AddTag(eingang, GameConfig.Tags.Laden)
-end
-
--- Normaler Laden: 2 Stockwerke in Ladenfarbe, große Schaufenster und Schild
+-- Normaler Laden: 2 Stockwerke in Ladenfarbe. Unten ein begehbarer Verkaufsraum mit großen
+-- Schaufenstern, Theke und Ausstellungsstücken (siehe Ladeneinrichtung.luau), oben Fenster und Schild.
 local function laden(modell, basis, info, maxBreite, maxTiefe)
 	local breite = math.min(26, maxBreite)
 	local tiefe = math.min(24, maxTiefe)
-	waende(modell, basis, breite, tiefe, 2 * STOCKWERK, info.Farbe)
-	tuer(modell, basis)
-	stockwerkStreifen(modell, basis, breite, tiefe, 2, info.Farbe:Lerp(Color3.new(0, 0, 0), 0.25))
-	flachdach(modell, basis, breite, tiefe, 2 * STOCKWERK, false)
-	-- Schaufenster links und rechts der Tür
-	for _, seite in { -1, 1 } do
-		lokalesTeil("Schaufenster", Vector3.new(breite / 2 - 5, 5, 0.3), basis, CFrame.new(seite * (breite / 4 + 1.25), 3.5, -0.1), glasFarbe, Enum.Material.Glass, modell)
-	end
-	ladenSchild(modell, basis, info.Name, math.min(breite - 2, 18), STOCKWERK + 1.5)
-	ladenEingang(modell, basis, info.Id)
+	Ladeneinrichtung.huelle(modell, basis, breite, tiefe, STOCKWERK, info.Farbe)
+	-- Obergeschoss als fester Block (da kommt man nicht hin), mit Balkon und Gitterfenstern
+	Ladeneinrichtung.obergeschoss(modell, basis, breite, tiefe, STOCKWERK, STOCKWERK, info.Farbe)
+	Deko.dach(modell, basis * CFrame.new(0, 2 * STOCKWERK, tiefe / 2), breite, tiefe, 5, Deko.Farben.DachGruen, { perle = true })
+	-- Das Schild hängt vorne am Balkongeländer
+	ladenSchild(modell, basis, info.Name, math.min(breite - 6, 14), STOCKWERK + 1.4, -1.85)
+	Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, STOCKWERK)
 end
 
--- Fahrzeughändler: große, flache Halle mit Glasfront über die ganze Breite
+-- Fahrzeughändler: große, flache Halle mit Glasfront. Drinnen stehen alle Fahrzeuge zum Anschauen.
 local function halle(modell, basis, info, maxBreite, maxTiefe)
 	local breite = math.min(64, maxBreite)
 	local tiefe = math.min(30, maxTiefe)
 	local hoehe = 12
-	waende(modell, basis, breite, tiefe, hoehe, info.Farbe)
-	lokalesTeil("Glasfront", Vector3.new(breite - 8, 8, 0.3), basis, CFrame.new(0, 4.5, -0.1), glasFarbe, Enum.Material.Glass, modell)
-	tuer(modell, basis)
-	flachdach(modell, basis, breite, tiefe, hoehe, false)
-	ladenSchild(modell, basis, info.Name, 24, hoehe - 1.5)
-	ladenEingang(modell, basis, info.Id)
+	Ladeneinrichtung.huelle(modell, basis, breite, tiefe, hoehe, info.Farbe)
+	Deko.dach(modell, basis * CFrame.new(0, hoehe, tiefe / 2), breite, tiefe, 6, Deko.Farben.DachBlau, { perle = true })
+	ladenSchild(modell, basis, info.Name, 24, hoehe - 1.6)
+	-- Steinlöwen links und rechts vom Eingang
+	for _, seite in { -1, 1 } do
+		Deko.loewe(basis * CFrame.new(seite * 7, 0, -1.8), modell, 0.55)
+	end
+	Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, hoehe)
 end
 
 -- Parkplatz mit weißen Linien (gehört zum Fahrzeughändler)
@@ -353,7 +335,11 @@ function Stadt.bauen(karte)
 			local modell = Instance.new("Model")
 			modell.Name = grosserLaden.Id
 			modell.Parent = laedenOrdner
-			halle(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, maxTiefe)
+			if grosserLaden.Id == "Kasino" then
+				KasinoBau.bauen(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, maxTiefe)
+			else
+				halle(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, maxTiefe)
+			end
 			-- Auf der anderen Hälfte des Blocks: Parkplatz für die Autos
 			if ausBlock then
 				local parkZ = vorderZ + richtung * (reihenTiefe * 1.5 - GEHWEG)
