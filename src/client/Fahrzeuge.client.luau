@@ -4,7 +4,9 @@
 --   1. Vor dem Fahrzeughändler E drücken -> Fenster mit allen Fahrzeugen. Kaufen, Rufen, Wegschicken.
 --   2. Unten rechts gibt es den Knopf "Fahrzeug rufen (V)", sobald du ein Fahrzeug hast.
 --   3. Sitzt du in deinem Fahrzeug, steuerst du es: W = Gas, S = Bremse/Rückwärts, A/D = Lenken,
---      Leertaste = Aussteigen. Unten in der Mitte steht dein Tempo.
+--      Leertaste = Aussteigen. Unten in der Mitte stehen dein Tempo und die Ladung.
+--   4. Beim Beladen und Abladen fliegen die Steine im Bogen (die Animation macht dieses Skript,
+--      der Server sagt nur, von wo nach wo).
 --
 -- Was gekauft wird und wo ein Fahrzeug erscheint, entscheidet der Server
 -- (siehe src/server/Fahrzeuge.server.luau).
@@ -22,6 +24,7 @@ local spieler = Players.LocalPlayer
 local remotesOrdner = ReplicatedStorage:WaitForChild("Remotes")
 local aktionEvent = remotesOrdner:WaitForChild(Fahren.RemoteAktion)
 local datenEvent = remotesOrdner:WaitForChild(Fahren.RemoteDaten)
+local flugEvent = remotesOrdner:WaitForChild(Fahren.RemoteFlug)
 local vorlagen = ReplicatedStorage:WaitForChild("FahrzeugVorlagen")
 
 -- Farben wie in den anderen Läden
@@ -153,7 +156,7 @@ info.Size = UDim2.new(1, -32, 0, 36)
 info.TextColor3 = GRAU
 info.TextWrapped = true
 info.TextYAlignment = Enum.TextYAlignment.Top
-info.Text = "Einmal kaufen, für immer behalten. Mit V rufst du dein Fahrzeug überall auf der Karte. Die Ladefläche lässt dich mehr Steine tragen."
+info.Text = "Einmal kaufen, für immer behalten. Mit V rufst du dein Fahrzeug. Hinten mit B beladen, an der Werkstatt mit B abladen."
 
 local liste = Instance.new("ScrollingFrame")
 liste.Position = UDim2.fromOffset(12, 86)
@@ -231,7 +234,7 @@ for nummer, fahrzeug in GameConfig.Fahrzeuge do
 	werte.Position = UDim2.fromOffset(140, 32)
 	werte.Size = UDim2.new(1, -290, 0, 18)
 	werte.TextColor3 = Color3.fromRGB(150, 200, 255)
-	local ladeText = if fahrzeug.Tragkraft > 0 then "Ladefläche +" .. fahrzeug.Tragkraft .. " Steine" else "keine Ladefläche"
+	local ladeText = if fahrzeug.Ladeplatz > 0 then "Ladefläche: " .. fahrzeug.Ladeplatz .. " Steine" else "keine Ladefläche"
 	werte.Text = "Tempo " .. fahrzeug.Tempo .. "  ·  " .. ladeText
 
 	local beschreibung = label(karte, 13, false)
@@ -326,7 +329,7 @@ end)
 local tacho = label(gui, 18, true)
 tacho.AnchorPoint = Vector2.new(0.5, 1)
 tacho.Position = UDim2.new(0.5, 0, 1, -20)
-tacho.Size = UDim2.fromOffset(420, 40)
+tacho.Size = UDim2.fromOffset(520, 40)
 tacho.TextXAlignment = Enum.TextXAlignment.Center
 tacho.TextStrokeTransparency = 0.4
 tacho.BackgroundColor3 = DUNKEL
@@ -469,7 +472,9 @@ local function fahrtStarten(sitz)
 		local richtung = if tempo < 0 then -1 else 1
 		lenkung.AngularVelocity = Vector3.new(0, -lenken * Fahren.Lenken * lenkFaktor * richtung, 0)
 
-		tacho.Text = "Tempo " .. math.floor(math.abs(echt) + 0.5) .. " / " .. hoechst .. "   (Leertaste = Aussteigen)"
+		local ladung = daten.Ladung and daten.Ladung[fahrzeug.Id] or 0
+		local ladeText = if fahrzeug.Ladeplatz > 0 then "   Ladung " .. ladung .. "/" .. fahrzeug.Ladeplatz else ""
+		tacho.Text = "Tempo " .. math.floor(math.abs(echt) + 0.5) .. " / " .. hoechst .. ladeText .. "   (Leertaste = Aussteigen)"
 	end)
 end
 
@@ -491,3 +496,44 @@ spieler.CharacterAdded:Connect(figurVorbereiten)
 if spieler.Character then
 	task.spawn(figurVorbereiten, spieler.Character)
 end
+
+----------------------------------------------------------------------
+-- Fliegende Steine beim Beladen und Abladen
+----------------------------------------------------------------------
+-- start = Vector3, zielTeil = Teil, an dem das Ziel hängt (Ladefläche oder Spieler),
+-- zielVersatz = CFrame relativ zu diesem Teil. So trifft der Stein auch, wenn sich das Ziel bewegt.
+
+local flugOrdner = Instance.new("Folder")
+flugOrdner.Name = "FliegendeSteine"
+flugOrdner.Parent = workspace
+
+flugEvent.OnClientEvent:Connect(function(start, zielTeil, zielVersatz, farbe, dauer)
+	if typeof(start) ~= "Vector3" or typeof(zielTeil) ~= "Instance" then
+		return
+	end
+	local stein = Instance.new("Part")
+	stein.Size = Vector3.new(0.9, 0.7, 1)
+	stein.Color = farbe
+	stein.Material = Enum.Material.Slate
+	stein.Anchored = true
+	stein.CanCollide = false
+	stein.CanQuery = false
+	stein.CanTouch = false
+	stein.CFrame = CFrame.new(start)
+	stein.Parent = flugOrdner
+
+	local zeit = 0
+	local verbindung
+	verbindung = RunService.RenderStepped:Connect(function(dt)
+		zeit += dt
+		local anteil = math.min(1, zeit / dauer)
+		local ziel = if zielTeil.Parent then (zielTeil.CFrame * zielVersatz).Position else start
+		-- Bogen: in der Mitte 4 Studs höher als die gerade Linie
+		local position = start:Lerp(ziel, anteil) + Vector3.new(0, math.sin(anteil * math.pi) * 4, 0)
+		stein.CFrame = CFrame.new(position) * CFrame.Angles(anteil * 6, anteil * 4, 0)
+		if anteil >= 1 then
+			verbindung:Disconnect()
+			stein:Destroy()
+		end
+	end)
+end)
