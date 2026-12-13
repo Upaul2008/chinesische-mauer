@@ -581,6 +581,7 @@ GameConfig.Tags = {
 	Kasino = "Kasino", -- Spielplatz im Kasino (Attribut "Spiel": Automat, Rad oder Muenze)
 	KasinoRad = "KasinoRad", -- das große Glücksrad an der Wand
 	KasinoLicht = "KasinoLicht", -- blinkende Lämpchen am Kasino (Attribut "Gruppe": 0 oder 1)
+	KasinoRoulette = "KasinoRoulette", -- Roulette-Tisch (darin "Kessel" dreht sich, "Kugel" rollt)
 }
 
 ----------------------------------------------------------------------
@@ -622,7 +623,84 @@ GameConfig.Kasino = {
 			{ Id = "Drache", Name = "Drache", Gewicht = 1, Dreier = 100, Farbe = Color3.fromRGB(200, 40, 40) },
 		},
 	},
+
+	-- Roulette (europäisch, mit einer Null): Die Kugel fällt in eines von 37 Fächern (0 bis 36).
+	-- Man setzt auf eine Zahl oder auf eine Gruppe. Gewinn = so viel mal Einsatz (Einsatz inklusive).
+	-- Fällt die Kugel auf 0, verlieren alle Gruppen-Wetten. Im Schnitt kommen 0,973 mal Einsatz zurück.
+	Roulette = {
+		Name = "Roulette",
+		Dauer = 6.5,
+		Gewinne = {
+			Zahl = 36, -- genau diese Zahl
+			Rot = 2, Schwarz = 2,
+			Gerade = 2, Ungerade = 2,
+			Niedrig = 2, Hoch = 2, -- 1 bis 18 / 19 bis 36
+			Dutzend = 3, -- 1-12, 13-24, 25-36
+		},
+		-- Reihenfolge der Fächer im Kessel (wie bei einem echten europäischen Roulette)
+		Kessel = { 0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26 },
+		Rot = { 1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36 },
+	},
+
+	-- Blackjack: Komm näher an 21 als die Bank, ohne drüber zu gehen.
+	-- Bube, Dame, König zählen 10, das Ass 1 oder 11. Die Bank zieht bis mindestens 17.
+	--   Gewinnen = 2 mal Einsatz zurück, Blackjack (Ass + 10 mit den ersten zwei Karten) = 2,5 mal,
+	--   Unentschieden = Einsatz zurück. Verdoppeln: Einsatz verdoppeln, genau eine Karte ziehen.
+	Blackjack = {
+		Name = "Blackjack",
+		Dauer = 1, -- Pause nach einer Runde
+		Gewinn = 2,
+		BlackjackGewinn = 2.5,
+		BankZiehtBis = 17,
+		KartenZeit = 0.55, -- so lange dauert es, bis die Bank die nächste Karte aufdeckt (Animation)
+	},
 }
+
+-- Ist diese Roulette-Zahl rot?
+function GameConfig.rouletteRot(zahl)
+	return table.find(GameConfig.Kasino.Roulette.Rot, zahl) ~= nil
+end
+
+-- Gewinnt diese Roulette-Wette bei dieser Zahl? Gibt den Gewinn-Faktor zurück (0 = verloren).
+-- Wetten: "Z17" (Zahl 17), "Rot", "Schwarz", "Gerade", "Ungerade", "Niedrig", "Hoch", "D1"/"D2"/"D3" (Dutzend)
+function GameConfig.rouletteFaktor(wette, zahl)
+	local g = GameConfig.Kasino.Roulette.Gewinne
+	local einzeln = tonumber(string.match(wette, "^Z(%d+)$"))
+	if einzeln then
+		return if einzeln == zahl and einzeln <= 36 then g.Zahl else 0
+	end
+	if zahl == 0 then
+		return 0
+	end
+	local rot = GameConfig.rouletteRot(zahl)
+	local passt = (wette == "Rot" and rot)
+		or (wette == "Schwarz" and not rot)
+		or (wette == "Gerade" and zahl % 2 == 0)
+		or (wette == "Ungerade" and zahl % 2 == 1)
+		or (wette == "Niedrig" and zahl <= 18)
+		or (wette == "Hoch" and zahl >= 19)
+	if passt then
+		return g[wette]
+	end
+	local dutzend = tonumber(string.match(wette, "^D([123])$"))
+	if dutzend and math.ceil(zahl / 12) == dutzend then
+		return g.Dutzend
+	end
+	return 0
+end
+
+-- Ist das eine erlaubte Roulette-Wette?
+function GameConfig.rouletteWetteGueltig(wette)
+	if type(wette) ~= "string" then
+		return false
+	end
+	local einzeln = tonumber(string.match(wette, "^Z(%d+)$"))
+	if einzeln then
+		return einzeln >= 0 and einzeln <= 36
+	end
+	return GameConfig.Kasino.Roulette.Gewinne[wette] ~= nil and wette ~= "Zahl" and wette ~= "Dutzend"
+		or wette == "D1" or wette == "D2" or wette == "D3"
+end
 
 ----------------------------------------------------------------------
 -- Fahrzeuge (Fahrzeughändler in der Stadt)

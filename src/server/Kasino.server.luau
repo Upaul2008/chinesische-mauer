@@ -1,4 +1,4 @@
--- Kasino (Server): Spielautomat, Glücksrad und Münzwurf.
+-- Kasino (Server): Spielautomat, Glücksrad, Münzwurf, Roulette und Blackjack.
 --
 -- Ablauf:
 --   1. An jedem Automaten, Tisch und am Glücksrad-Pult erscheint "Spielen" (Taste E).
@@ -7,6 +7,8 @@
 --   3. Der Server prüft alles (nah genug? erlaubter Einsatz? genug Gold? läuft schon ein Spiel?),
 --      zieht den Einsatz ab und würfelt das Ergebnis aus. Nur der Server würfelt, damit niemand
 --      schummeln kann.
+--      Blackjack läuft in Schritten: Wahl = "Austeilen", "Ziehen", "Halten", "Verdoppeln"
+--      (oder "Zustand": schick mir die laufende Runde nochmal).
 --   4. Das Ergebnis geht sofort an den Client ("KasinoErgebnis"), damit er die Walzen, das Rad
 --      oder die Münze passend drehen kann. Den Gewinn gibt es, wenn die Animation fertig ist.
 --
@@ -146,8 +148,16 @@ function Spiele.Automat()
 	return faktor, { Walzen = { a.Id, b.Id, c.Id } }
 end
 
+function Spiele.Roulette(wette)
+	if not GameConfig.rouletteWetteGueltig(wette) then
+		return nil
+	end
+	local zahl = zufall:NextInteger(0, 36)
+	return GameConfig.rouletteFaktor(wette, zahl), { Zahl = zahl, Wette = wette }
+end
+
 ----------------------------------------------------------------------
--- Spielen
+-- Gold auszahlen, wenn die Animation fertig ist
 ----------------------------------------------------------------------
 
 local beschaeftigtBis = {} -- [spieler] = os.clock(), bis dahin läuft noch ein Spiel
@@ -158,13 +168,219 @@ local function goldVon(spieler)
 	return leaderstats and leaderstats:FindFirstChild("Gold")
 end
 
+local function spaeterAuszahlen(spieler, gewinn, dauer)
+	if gewinn <= 0 then
+		return
+	end
+	offeneGewinne[spieler] = (offeneGewinne[spieler] or 0) + gewinn
+	task.delay(dauer, function()
+		local offen = offeneGewinne[spieler]
+		if not offen then
+			return -- schon ausgezahlt (Spieler hat das Spiel verlassen)
+		end
+		offeneGewinne[spieler] = math.max(0, offen - gewinn)
+		if offeneGewinne[spieler] == 0 then
+			offeneGewinne[spieler] = nil
+		end
+		local g = goldVon(spieler)
+		if g then
+			g.Value += gewinn
+		end
+	end)
+end
+
+----------------------------------------------------------------------
+-- Blackjack: läuft in mehreren Schritten (Austeilen, Ziehen, Halten, Verdoppeln)
+----------------------------------------------------------------------
+
+local BJ = K.Blackjack
+local RAENGE = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "B", "D", "K" }
+local runden = {} -- [spieler] = { Einsatz, Spieler = {Karten}, Bank = {Karten}, Fertig }
+
+-- Eine Karte aus einem endlosen Stapel (jede Karte ist gleich wahrscheinlich)
+local function karte()
+	return { Rang = RAENGE[zufall:NextInteger(1, #RAENGE)], Farbe = zufall:NextInteger(1, 4) }
+end
+
+-- Punkte einer Hand: Bildkarten zählen 10, Asse 11 (oder 1, wenn man sonst über 21 käme)
+local function punkte(hand)
+	local summe, asse = 0, 0
+	for _, k in hand do
+		if k.Rang == "A" then
+			summe += 11
+			asse += 1
+		elseif k.Rang == "B" or k.Rang == "D" or k.Rang == "K" then
+			summe += 10
+		else
+			summe += tonumber(k.Rang)
+		end
+	end
+	while summe > 21 and asse > 0 do
+		summe -= 10
+		asse -= 1
+	end
+	return summe
+end
+
+local function istBlackjack(hand)
+	return #hand == 2 and punkte(hand) == 21
+end
+
+-- Den Stand an den Client schicken. Solange die Runde läuft, bleibt die zweite Karte der Bank verdeckt.
+local function bjSenden(spieler, runde, extra)
+	local bank = runde.Bank
+	if not runde.Fertig then
+		bank = { runde.Bank[1] }
+	end
+	local daten = {
+		Spiel = "Blackjack",
+		Einsatz = runde.Einsatz,
+		Spieler = runde.Spieler,
+		Bank = bank,
+		Verdeckt = not runde.Fertig,
+		SpielerPunkte = punkte(runde.Spieler),
+		BankPunkte = punkte(bank),
+		Fertig = runde.Fertig,
+	}
+	for name, wert in extra or {} do
+		daten[name] = wert
+	end
+	ergebnisEvent:FireClient(spieler, daten)
+end
+
+-- Runde beenden: Bank zieht, Gewinn ausrechnen, auszahlen
+local function bjBeenden(spieler, runde, bankZieht)
+	local vorher = #runde.Bank
+	local spielerPunkte = punkte(runde.Spieler)
+	if bankZieht and spielerPunkte <= 21 then
+		while punkte(runde.Bank) < BJ.BankZiehtBis do
+			table.insert(runde.Bank, karte())
+		end
+	end
+	runde.Fertig = true
+	local bankPunkte = punkte(runde.Bank)
+	local faktor, text
+	if spielerPunkte > 21 then
+		faktor, text = 0, "Über 21! Die Bank gewinnt."
+	elseif istBlackjack(runde.Spieler) and not istBlackjack(runde.Bank) then
+		faktor, text = BJ.BlackjackGewinn, "BLACKJACK!"
+	elseif istBlackjack(runde.Bank) and not istBlackjack(runde.Spieler) then
+		faktor, text = 0, "Die Bank hat Blackjack."
+	elseif bankPunkte > 21 then
+		faktor, text = BJ.Gewinn, "Die Bank hat sich überkauft!"
+	elseif spielerPunkte > bankPunkte then
+		faktor, text = BJ.Gewinn, "Du hast gewonnen!"
+	elseif spielerPunkte == bankPunkte then
+		faktor, text = 1, "Unentschieden."
+	else
+		faktor, text = 0, "Die Bank gewinnt."
+	end
+	local gewinn = math.floor(runde.Einsatz * faktor + 0.5)
+	-- So lange braucht die Animation: verdeckte Karte umdrehen und jede neue Karte der Bank
+	local dauer = BJ.Dauer + (#runde.Bank - vorher + 1) * BJ.KartenZeit
+	beschaeftigtBis[spieler] = os.clock() + dauer
+	bjSenden(spieler, runde, { Faktor = faktor, Gewinn = gewinn, Text = text })
+	spaeterAuszahlen(spieler, gewinn, dauer)
+end
+
+local function blackjack(spieler, einsatz, aktion)
+	local runde = runden[spieler]
+	if aktion == "Zustand" then
+		if runde and not runde.Fertig then
+			bjSenden(spieler, runde)
+		end
+		return
+	end
+	if not amPlatz(spieler, "Blackjack") then
+		meldung(spieler, "Geh näher an den Blackjack-Tisch.")
+		return
+	end
+	local gold = goldVon(spieler)
+	if not gold then
+		return
+	end
+
+	if aktion == "Austeilen" then
+		if runde and not runde.Fertig then
+			return -- es läuft schon eine Runde
+		end
+		if not table.find(K.Einsaetze, einsatz) or einsatz > K.MaxEinsatz then
+			return
+		end
+		if gold.Value < einsatz then
+			meldung(spieler, "Du hast nicht genug Gold für diesen Einsatz.")
+			ergebnisEvent:FireClient(spieler, { Spiel = "Blackjack", Abgelehnt = true })
+			return
+		end
+		gold.Value -= einsatz
+		runde = { Einsatz = einsatz, Spieler = { karte(), karte() }, Bank = { karte(), karte() }, Fertig = false }
+		runden[spieler] = runde
+		if istBlackjack(runde.Spieler) or istBlackjack(runde.Bank) then
+			bjBeenden(spieler, runde, false)
+		else
+			bjSenden(spieler, runde)
+		end
+		return
+	end
+
+	if not runde or runde.Fertig then
+		return
+	end
+	if aktion == "Ziehen" then
+		table.insert(runde.Spieler, karte())
+		local p = punkte(runde.Spieler)
+		if p > 21 then
+			bjBeenden(spieler, runde, false)
+		elseif p == 21 then
+			bjBeenden(spieler, runde, true)
+		else
+			bjSenden(spieler, runde)
+		end
+	elseif aktion == "Halten" then
+		bjBeenden(spieler, runde, true)
+	elseif aktion == "Verdoppeln" then
+		if #runde.Spieler ~= 2 or gold.Value < runde.Einsatz then
+			meldung(spieler, "Verdoppeln geht nur mit den ersten zwei Karten und genug Gold.")
+			bjSenden(spieler, runde)
+			return
+		end
+		gold.Value -= runde.Einsatz
+		runde.Einsatz *= 2
+		table.insert(runde.Spieler, karte())
+		bjBeenden(spieler, runde, true)
+	end
+end
+
+----------------------------------------------------------------------
+-- Spielen
+----------------------------------------------------------------------
+
+local letzteAktion = {} -- [spieler] = Zeit, gegen Doppelklicks
+
 spielenEvent.OnServerEvent:Connect(function(spieler, spiel, einsatz, wahl)
-	if type(spiel) ~= "string" or not Spiele[spiel] or type(einsatz) ~= "number" then
+	if type(spiel) ~= "string" or type(einsatz) ~= "number" then
 		return
 	end
 	local jetzt = os.clock()
+	if spiel == "Blackjack" and wahl == "Zustand" then
+		blackjack(spieler, einsatz, wahl)
+		return
+	end
 	if beschaeftigtBis[spieler] and jetzt < beschaeftigtBis[spieler] then
 		return -- das letzte Spiel läuft noch
+	end
+	if letzteAktion[spieler] and jetzt - letzteAktion[spieler] < 0.3 then
+		return
+	end
+	letzteAktion[spieler] = jetzt
+	if spiel == "Blackjack" then
+		if type(wahl) == "string" then
+			blackjack(spieler, einsatz, wahl)
+		end
+		return
+	end
+	if not Spiele[spiel] then
+		return
 	end
 	if not table.find(K.Einsaetze, einsatz) or einsatz > K.MaxEinsatz then
 		return
@@ -195,24 +411,7 @@ spielenEvent.OnServerEvent:Connect(function(spieler, spiel, einsatz, wahl)
 	ergebnis.Faktor = faktor
 	ergebnis.Gewinn = gewinn
 	ergebnisEvent:FireClient(spieler, ergebnis)
-
-	if gewinn > 0 then
-		offeneGewinne[spieler] = (offeneGewinne[spieler] or 0) + gewinn
-		task.delay(dauer, function()
-			local offen = offeneGewinne[spieler]
-			if not offen then
-				return -- schon ausgezahlt (Spieler hat das Spiel verlassen)
-			end
-			offeneGewinne[spieler] = math.max(0, offen - gewinn)
-			if offeneGewinne[spieler] == 0 then
-				offeneGewinne[spieler] = nil
-			end
-			local g = goldVon(spieler)
-			if g then
-				g.Value += gewinn
-			end
-		end)
-	end
+	spaeterAuszahlen(spieler, gewinn, dauer)
 end)
 
 -- Wer mitten im Spiel geht, bekommt seinen Gewinn sofort (damit er mitgespeichert wird)
@@ -220,6 +419,8 @@ Players.PlayerRemoving:Connect(function(spieler)
 	local offen = offeneGewinne[spieler]
 	offeneGewinne[spieler] = nil
 	beschaeftigtBis[spieler] = nil
+	letzteAktion[spieler] = nil
+	runden[spieler] = nil -- eine angefangene Blackjack-Runde ist verloren
 	local gold = offen and goldVon(spieler)
 	if gold then
 		gold.Value += offen

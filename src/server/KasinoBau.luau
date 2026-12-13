@@ -3,7 +3,9 @@
 --
 -- Drinnen (von der Tür aus gesehen):
 --   links an der Wand   Spielautomaten  (Tag "Kasino", Spiel = "Automat")
---   rechts              Münzwurf-Tische (Tag "Kasino", Spiel = "Muenze")
+--   links Mitte         Roulette-Tisch  (Spiel = "Roulette", Tag "KasinoRoulette" für Kessel und Kugel)
+--   rechts vorne        Münzwurf-Tisch  (Tag "Kasino", Spiel = "Muenze")
+--   rechts hinten       Blackjack-Tisch (Spiel = "Blackjack")
 --   hinten an der Wand  das große Glücksrad (Tag "KasinoRad") mit Pult davor (Spiel = "Rad")
 --   rechts vorne        eine Tafel mit den Regeln
 -- Gespielt wird nur mit Gold aus dem Spiel. Die Regeln stehen in GameConfig.Kasino,
@@ -133,6 +135,136 @@ local function muenzTisch(cf, eltern)
 		teil("Hockerbein", Vector3.new(0.3, 1.6, 0.3), cf, CFrame.new(x, 0.8, -3.4), GOLD, Enum.Material.Metal, m)
 		teil("Hocker", Vector3.new(0.4, 1.6, 1.6), cf, CFrame.new(x, 1.7, -3.4) * CFrame.Angles(0, 0, math.rad(90)), DUNKELROT, Enum.Material.Fabric, m, Enum.PartType.Cylinder)
 	end
+	m.Parent = eltern
+end
+
+----------------------------------------------------------------------
+-- Roulette-Tisch (vorne = -Z von cf, der Kessel liegt rechts bei +X)
+----------------------------------------------------------------------
+
+local KESSEL_RADIUS = 1.75 -- hier liegen die Fächer
+
+local function rouletteTisch(cf, eltern)
+	local m = Instance.new("Model")
+	m.Name = "RouletteTisch"
+	local holz = Color3.fromRGB(100, 55, 30)
+	for _, x in { -4.4, 4.4 } do
+		for _, z in { -2, 2 } do
+			teil("Bein", Vector3.new(0.5, 2.8, 0.5), cf, CFrame.new(x, 1.4, z), holz, Enum.Material.Wood, m)
+		end
+	end
+	teil("Rand", Vector3.new(10.6, 0.4, 5.6), cf, CFrame.new(0, 2.9, 0), holz, Enum.Material.Wood, m)
+	local filz = teil("Tisch", Vector3.new(10, 0.2, 5), cf, CFrame.new(0, 3.1, 0), FILZ, Enum.Material.Fabric, m)
+	spielPlatz(filz, "Roulette")
+
+	-- Das Zahlenfeld auf dem Tisch (nur zum Anschauen): 0 und 3 Reihen mit je 12 Zahlen
+	local feldBreite, feldTiefe = 0.5, 0.9
+	local links = -4.6
+	local nullFeld = teil("Feld0", Vector3.new(feldBreite, 0.05, feldTiefe * 3), cf, CFrame.new(links + feldBreite / 2, 3.22, 0), Color3.fromRGB(30, 140, 60), Enum.Material.SmoothPlastic, m)
+	nullFeld.CanCollide = false
+	for spalte = 1, 12 do
+		for reihe = 1, 3 do
+			local zahl = (spalte - 1) * 3 + (4 - reihe)
+			local farbe = if GameConfig.rouletteRot(zahl) then Color3.fromRGB(190, 30, 35) else Color3.fromRGB(25, 25, 28)
+			local feld = teil(
+				"Feld" .. zahl,
+				Vector3.new(feldBreite - 0.05, 0.05, feldTiefe - 0.05),
+				cf,
+				CFrame.new(links + feldBreite * (spalte + 0.5), 3.22, (reihe - 2) * feldTiefe),
+				farbe,
+				Enum.Material.SmoothPlastic,
+				m
+			)
+			feld.CanCollide = false
+		end
+	end
+	-- Ein paar Chips auf dem Tisch
+	for i, farbe in { Color3.fromRGB(220, 40, 40), Color3.fromRGB(40, 90, 200), GOLD } do
+		for h = 1, 3 + i do
+			teil("Chip", Vector3.new(0.12, 0.5, 0.5), cf, CFrame.new(-3 + i * 0.7, 3.2 + h * 0.12, -1.9) * CFrame.Angles(0, 0, math.rad(90)), farbe, Enum.Material.SmoothPlastic, m, Enum.PartType.Cylinder).CanCollide = false
+		end
+	end
+
+	-- Der Kessel: unten eine feste Schüssel mit Rand, darin dreht sich das Rad mit den Fächern
+	local mitte = cf * CFrame.new(2.6, 3.55, 0)
+	teil("Schuessel", Vector3.new(0.5, 5, 5), mitte, CFrame.new(0, -0.3, 0) * CFrame.Angles(0, 0, math.rad(90)), holz, Enum.Material.Wood, m, Enum.PartType.Cylinder)
+	teil("Laufbahn", Vector3.new(0.1, 4.6, 4.6), mitte, CFrame.new(0, -0.02, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(150, 100, 60), Enum.Material.Wood, m, Enum.PartType.Cylinder)
+	for i = 1, 28 do
+		local winkel = i * 2 * math.pi / 28
+		teil("Kesselrand", Vector3.new(0.6, 0.45, 0.25), mitte, CFrame.Angles(0, winkel, 0) * CFrame.new(0, 0.15, 2.45), holz, Enum.Material.Wood, m).CanCollide = false
+	end
+
+	local kessel = Instance.new("Model")
+	kessel.Name = "Kessel"
+	local reihenfolge = GameConfig.Kasino.Roulette.Kessel
+	local schritt = 2 * math.pi / #reihenfolge
+	local grund = teil("Grund", Vector3.new(0.12, 2 * KESSEL_RADIUS + 0.7, 2 * KESSEL_RADIUS + 0.7), mitte, CFrame.new(0, 0.02, 0) * CFrame.Angles(0, 0, math.rad(90)), GOLD, Enum.Material.Metal, kessel, Enum.PartType.Cylinder)
+	grund.CanCollide = false
+	for i, zahl in reihenfolge do
+		local farbe = if zahl == 0 then Color3.fromRGB(30, 140, 60) elseif GameConfig.rouletteRot(zahl) then Color3.fromRGB(190, 30, 35) else Color3.fromRGB(25, 25, 28)
+		local fach = teil("Fach" .. zahl, Vector3.new(0.26, 0.1, 0.6), mitte, CFrame.Angles(0, (i - 1) * schritt, 0) * CFrame.new(0, 0.1, KESSEL_RADIUS), farbe, Enum.Material.SmoothPlastic, kessel)
+		fach.CanCollide = false
+		aufschrift(fach, tostring(zahl), Color3.new(1, 1, 1), Enum.Font.GothamBold, Enum.NormalId.Top)
+	end
+	local kegel = teil("Kegel", Vector3.new(0.5, 1.9, 1.9), mitte, CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(120, 70, 35), Enum.Material.Wood, kessel, Enum.PartType.Cylinder)
+	kegel.CanCollide = false
+	for i = 0, 1 do
+		teil("Kreuz", Vector3.new(1.8, 0.12, 0.15), mitte, CFrame.new(0, 0.62, 0) * CFrame.Angles(0, i * math.pi / 2, 0), GOLD, Enum.Material.Metal, kessel).CanCollide = false
+	end
+	teil("Knauf", Vector3.new(0.35, 0.35, 0.35), mitte, CFrame.new(0, 0.75, 0), GOLD, Enum.Material.Metal, kessel, Enum.PartType.Ball).CanCollide = false
+	kessel.WorldPivot = mitte
+	kessel.Parent = m
+
+	-- Die Kugel (der Client lässt sie rollen)
+	local kugel = teil("Kugel", Vector3.new(0.24, 0.24, 0.24), mitte, CFrame.new(0, 0.25, KESSEL_RADIUS), Color3.fromRGB(250, 250, 250), Enum.Material.SmoothPlastic, m, Enum.PartType.Ball)
+	kugel.CanCollide = false
+	kugel.CanQuery = false
+
+	m:SetAttribute("KesselRadius", KESSEL_RADIUS)
+	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	CollectionService:AddTag(m, GameConfig.Tags.KasinoRoulette)
+
+	-- Croupier hinter dem Tisch
+	Ladeneinrichtung.figur(cf * CFrame.new(0, 0, 3.6), Color3.fromRGB(240, 240, 240), m, SCHWARZ)
+	m.Parent = eltern
+end
+
+----------------------------------------------------------------------
+-- Blackjack-Tisch (vorne = -Z von cf)
+----------------------------------------------------------------------
+
+local function blackjackTisch(cf, eltern)
+	local m = Instance.new("Model")
+	m.Name = "BlackjackTisch"
+	local holz = Color3.fromRGB(100, 55, 30)
+	teil("Fuss", Vector3.new(6, 2.8, 2), cf, CFrame.new(0, 1.4, 0.5), holz, Enum.Material.Wood, m)
+	teil("Rand", Vector3.new(8.6, 0.4, 4.6), cf, CFrame.new(0, 2.9, 0.3), holz, Enum.Material.Wood, m)
+	-- vorne rund: ein halber Kreis aus einem Zylinder, der hinten unter dem Rand verschwindet
+	teil("Rundung", Vector3.new(0.4, 8.6, 8.6), cf, CFrame.new(0, 2.88, -0.2) * CFrame.Angles(0, 0, math.rad(90)), holz, Enum.Material.Wood, m, Enum.PartType.Cylinder)
+	local filz = teil("Tisch", Vector3.new(0.2, 8, 8), cf, CFrame.new(0, 3.05, -0.2) * CFrame.Angles(0, 0, math.rad(90)), FILZ, Enum.Material.Fabric, m, Enum.PartType.Cylinder)
+	spielPlatz(filz, "Blackjack")
+	-- Rückseite gerade abschneiden: eine Wand aus Holz, an der die Bank steht
+	teil("Bankseite", Vector3.new(9, 0.6, 3.6), cf, CFrame.new(0, 3, 3.6), holz, Enum.Material.Wood, m)
+	local schrift = teil("Schrift", Vector3.new(5, 0.05, 1.2), cf, CFrame.new(0, 3.17, -1.2), FILZ, Enum.Material.Fabric, m)
+	schrift.CanCollide = false
+	aufschrift(schrift, "BLACKJACK ZAHLT 3 ZU 2", GOLD, Enum.Font.GothamBold, Enum.NormalId.Top)
+	-- Kartenschlitten, Chips und ein paar Karten
+	teil("Kartenschlitten", Vector3.new(1, 0.7, 1.6), cf, CFrame.new(2.8, 3.5, 1.5), Color3.fromRGB(40, 20, 20), Enum.Material.Wood, m)
+	for i, farbe in { Color3.fromRGB(220, 40, 40), Color3.fromRGB(40, 90, 200), GOLD, Color3.fromRGB(30, 30, 30) } do
+		for h = 1, 4 do
+			teil("Chip", Vector3.new(0.12, 0.5, 0.5), cf, CFrame.new(-2.5 + i * 0.6, 3.15 + h * 0.12, 2.3) * CFrame.Angles(0, 0, math.rad(90)), farbe, Enum.Material.SmoothPlastic, m, Enum.PartType.Cylinder).CanCollide = false
+		end
+	end
+	for i = 1, 2 do
+		local k = teil("Karte", Vector3.new(0.7, 0.03, 1), cf, CFrame.new(-0.4 + i * 0.5, 3.17, 0.6) * CFrame.Angles(0, math.rad(-10 + i * 12), 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, m)
+		k.CanCollide = false
+	end
+	-- Hocker für die Spieler
+	for _, x in { -2.6, 0, 2.6 } do
+		teil("Hockerbein", Vector3.new(0.3, 1.6, 0.3), cf, CFrame.new(x, 0.8, -4.6), GOLD, Enum.Material.Metal, m)
+		teil("Hocker", Vector3.new(0.4, 1.6, 1.6), cf, CFrame.new(x, 1.7, -4.6) * CFrame.Angles(0, 0, math.rad(90)), DUNKELROT, Enum.Material.Fabric, m, Enum.PartType.Cylinder)
+	end
+	Ladeneinrichtung.figur(cf * CFrame.new(0, 0, 4.4), Color3.fromRGB(240, 240, 240), m, SCHWARZ)
 	m.Parent = eltern
 end
 
@@ -294,10 +426,12 @@ function KasinoBau.bauen(modell, basis, info, maxBreite, maxTiefe)
 		automat(basis * CFrame.new(-halb + 2.6, 0.2, z) * CFrame.Angles(0, -math.pi / 2, 0), i, spieleOrdner)
 	end
 
-	-- Rechts: zwei Münzwurf-Tische
-	for _, z in { 10, 20.5 } do
-		muenzTisch(basis * CFrame.new(halb - 8, 0.2, z), spieleOrdner)
-	end
+	-- Rechts vorne ein Münzwurf-Tisch, rechts hinten der Blackjack-Tisch
+	muenzTisch(basis * CFrame.new(halb - 8, 0.2, 8), spieleOrdner)
+	blackjackTisch(basis * CFrame.new(halb - 9.5, 0.2, 20.5), spieleOrdner)
+
+	-- Links in der Mitte der Roulette-Tisch, längs zur Wand, Spieler stehen auf der Raumseite
+	rouletteTisch(basis * CFrame.new(-halb + 12.5, 0.2, 15) * CFrame.Angles(0, -math.pi / 2, 0), spieleOrdner)
 
 	-- Hinten: das Glücksrad an der Wand, davor ein Pult
 	local radCf = basis * CFrame.new(0, 7.6, tiefe - 2.8) * CFrame.Angles(0, math.pi, 0)
@@ -326,6 +460,9 @@ function KasinoBau.bauen(modell, basis, info, maxBreite, maxTiefe)
 			.. math.max(table.unpack(k.Rad.Felder))
 			.. "\nAutomat: 3 Drachen = x"
 			.. k.Automat.Bilder[#k.Automat.Bilder].Dreier
+			.. "\nRoulette: eine Zahl = x"
+			.. k.Roulette.Gewinne.Zahl
+			.. "\nBlackjack zahlt 3 zu 2"
 			.. "\n\nAuf Dauer gewinnt immer ein bisschen das Kasino!",
 		Color3.fromRGB(255, 230, 170),
 		Enum.Font.GothamMedium,
