@@ -98,7 +98,7 @@ GameConfig.Abbau = {
 }
 
 -- Steinarten: Normaler Rohstein liegt überall, seltenere Steine findet man nur tiefer unten.
--- Wert = so viel mehr Geld gibt ein Ziegel aus diesem Stein beim Platzieren (kommt später).
+-- Wert = so viel Gold gibt ein Ziegel aus diesem Stein, wenn man ihn auf die Mauer setzt.
 -- Materialien = aus diesen Terrain-Materialien besteht die Steinart in der Grube.
 --   Achtung: Terrain kennt nur bestimmte Materialien (z. B. Rock, Slate, Basalt, Sandstone,
 --   Limestone, Salt). Granite und Marble gibt es nur für Parts, nicht für Terrain!
@@ -186,6 +186,17 @@ GameConfig.Verarbeitung = {
 	Reichweite = 10, -- so nah (in Studs) muss man an der Werkbank stehen, damit "Verarbeiten" erscheint
 }
 
+-- Mauerbau: Ziegel auf die Mauer setzen und dafür Gold bekommen.
+-- Gold pro Ziegel = "Wert" der Steinart (siehe GameConfig.Steinarten oben).
+-- Gesetzt wird immer der wertvollste Ziegel, den man dabeihat.
+-- Die Mauer füllt sich Lage für Lage von unten nach oben, in jeder Lage von einem Ende zum anderen.
+GameConfig.Mauer = {
+	Reichweite = 12, -- so nah (in Studs) muss man am nächsten freien Platz stehen
+	ZeitProZiegel = 0.08, -- Sekunden zwischen zwei Ziegeln bei "Alle setzen"
+	AlleSetzenHalten = 0.6, -- so lange (Sekunden) muss man R halten für "Alle setzen"
+	SpielerlisteZeigen = false, -- false = die Roblox-Spielerliste oben rechts ausblenden (sonst verdeckt sie das Inventar)
+}
+
 -- Nur zum Testen in Roblox Studio (im veröffentlichten Spiel gilt das nie):
 GameConfig.Test = {
 	UnendlichTragen = true, -- true = unendlich großer Rucksack, false = normale Tragkraft
@@ -198,6 +209,7 @@ GameConfig.Remotes = {
 	AbbauMeldung = "AbbauMeldung", -- Server -> Client: kurzer Hinweis, z. B. "Inventar voll!"
 	WerkbankOeffnen = "WerkbankOeffnen", -- Server -> Client: "Zeig das Werkbank-Fenster"
 	VerarbeitungStarten = "VerarbeitungStarten", -- Client -> Server: "Leg meine Steine in die Werkbank"
+	ZiegelGesetzt = "ZiegelGesetzt", -- Server -> Client: "Ziegel liegt hier, du hast so viel Gold bekommen"
 }
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.
