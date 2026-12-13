@@ -62,6 +62,16 @@ GameConfig.Laeden = {
 	{ Id = "Upgrades", Name = "Upgrades", X = 26.5, Seite = 1, Farbe = Color3.fromRGB(90, 160, 90) },
 	{ Id = "Faehigkeiten", Name = "Fähigkeiten", X = 63.5, Seite = 1, Farbe = Color3.fromRGB(150, 90, 170) },
 	{ Id = "Antiquitaeten", Name = "Antiquitäten", X = -63.5, Seite = -1, Farbe = Color3.fromRGB(150, 120, 70) },
+	-- Das Kasino ist wie der Fahrzeughändler ein großes Haus (Mitte des Blocks), gegenüber vom Händler
+	{ Id = "Kasino", Name = "Kasino", X = -135, Seite = 1, Farbe = Color3.fromRGB(150, 25, 35) },
+}
+
+-- Alle Läden kann man betreten. Drinnen stehen die Sachen zum Anschauen auf Sockeln,
+-- hinten an der Theke steht der Verkäufer ("Einkaufen" mit E).
+-- Auch an jedem Ausstellungsstück kann man mit E das Ladenfenster öffnen.
+GameConfig.LadenInnen = {
+	AuslageDrehen = 0.6, -- so schnell drehen sich die Sachen auf den Sockeln (Bogenmaß pro Sekunde, 0 = gar nicht)
+	SchildSichtweite = 28, -- ab so viel Abstand (Studs) sieht man die Preisschilder über den Sachen
 }
 
 -- Ein Ziegel: 1 breit, 1 hoch, 2 lang.
@@ -554,6 +564,9 @@ GameConfig.Remotes = {
 	DynamitWerfen = "DynamitWerfen", -- Client -> Server: "Wirf eine Stange Dynamit an diese Stelle"
 	RebirthFenster = "RebirthFenster", -- Server -> Client: "Zeig das Rebirth-Fenster" (mit: ist die Mauer lang genug? wie viele Abschnitte?)
 	RebirthBestaetigen = "RebirthBestaetigen", -- Client -> Server: "Ja, ich will neu anfangen"
+	KasinoOeffnen = "KasinoOeffnen", -- Server -> Client: "Zeig das Fenster dieses Kasino-Spiels"
+	KasinoSpielen = "KasinoSpielen", -- Client -> Server: "Ich setze so viel Gold auf dieses Spiel"
+	KasinoErgebnis = "KasinoErgebnis", -- Server -> Client: "So ist das Spiel ausgegangen"
 }
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.
@@ -564,7 +577,130 @@ GameConfig.Tags = {
 	Werkbank = "Werkbank",
 	MauerSlot = "MauerSlot",
 	Laden = "Laden",
+	Auslage = "Auslage", -- Ausstellungsstück im Laden, das sich langsam dreht
+	Kasino = "Kasino", -- Spielplatz im Kasino (Attribut "Spiel": Automat, Rad oder Muenze)
+	KasinoRad = "KasinoRad", -- das große Glücksrad an der Wand
+	KasinoLicht = "KasinoLicht", -- blinkende Lämpchen am Kasino (Attribut "Gruppe": 0 oder 1)
+	KasinoRoulette = "KasinoRoulette", -- Roulette-Tisch (darin "Kessel" dreht sich, "Kugel" rollt)
 }
+
+----------------------------------------------------------------------
+-- Kasino (in der Stadt, gegenüber vom Fahrzeughändler)
+----------------------------------------------------------------------
+-- Gespielt wird nur mit Gold aus dem Spiel, niemals mit Robux.
+-- Damit das Kasino das Spiel nicht kaputt macht, gewinnt auf Dauer immer ein bisschen das Kasino
+-- (etwa 5 von 100 Gold bleiben im Schnitt dort). Mit Glück gewinnt man trotzdem richtig viel.
+--   Einsaetze  = diese Knöpfe gibt es im Fenster (mehr als MaxEinsatz geht nie)
+--   Pause      = so viele Sekunden muss man zwischen zwei Spielen warten
+GameConfig.Kasino = {
+	Einsaetze = { 10, 50, 100, 250, 500, 1000 },
+	MaxEinsatz = 1000,
+	Reichweite = 14, -- so nah (in Studs) muss man am Automaten, Rad oder Tisch stehen
+
+	-- Münzwurf: Kopf oder Zahl raten. Richtig = Einsatz mal Gewinn zurück.
+	Muenze = { Name = "Münzwurf", Gewinn = 1.9, Dauer = 1.6 },
+
+	-- Glücksrad: 12 gleich große Felder, die Zahl ist "mal Einsatz". 0 = alles weg, 1 = Einsatz zurück.
+	-- Im Schnitt bekommt man 0,96 mal den Einsatz zurück.
+	Rad = { Name = "Glücksrad", Felder = { 5, 0, 0.5, 0, 1, 0, 2, 0, 0.5, 0, 1.5, 1 }, Dauer = 4.5 },
+
+	-- Spielautomat: 3 Walzen. Gewicht = wie oft das Bild kommt (höher = häufiger).
+	--   Drei gleiche  = Dreier mal Einsatz
+	--   Zwei Drachen  = ZweiDrachen mal Einsatz
+	--   Zwei gleiche  = Einsatz zurück (ZweiGleiche)
+	-- Im Schnitt bekommt man 0,95 mal den Einsatz zurück.
+	Automat = {
+		Name = "Spielautomat",
+		Dauer = 2.6,
+		ZweiDrachen = 4,
+		ZweiGleiche = 1,
+		Bilder = {
+			{ Id = "Stein", Name = "Stein", Gewicht = 6, Dreier = 4, Farbe = Color3.fromRGB(150, 145, 135) },
+			{ Id = "Ziegel", Name = "Ziegel", Gewicht = 5, Dreier = 7, Farbe = Color3.fromRGB(190, 95, 60) },
+			{ Id = "Hacke", Name = "Hacke", Gewicht = 4, Dreier = 15, Farbe = Color3.fromRGB(90, 120, 160) },
+			{ Id = "Jade", Name = "Jade", Gewicht = 3, Dreier = 30, Farbe = Color3.fromRGB(80, 170, 110) },
+			{ Id = "Gold", Name = "Gold", Gewicht = 2, Dreier = 75, Farbe = Color3.fromRGB(230, 185, 60) },
+			{ Id = "Drache", Name = "Drache", Gewicht = 1, Dreier = 100, Farbe = Color3.fromRGB(200, 40, 40) },
+		},
+	},
+
+	-- Roulette (europäisch, mit einer Null): Die Kugel fällt in eines von 37 Fächern (0 bis 36).
+	-- Man setzt auf eine Zahl oder auf eine Gruppe. Gewinn = so viel mal Einsatz (Einsatz inklusive).
+	-- Fällt die Kugel auf 0, verlieren alle Gruppen-Wetten. Im Schnitt kommen 0,973 mal Einsatz zurück.
+	Roulette = {
+		Name = "Roulette",
+		Dauer = 6.5,
+		Gewinne = {
+			Zahl = 36, -- genau diese Zahl
+			Rot = 2, Schwarz = 2,
+			Gerade = 2, Ungerade = 2,
+			Niedrig = 2, Hoch = 2, -- 1 bis 18 / 19 bis 36
+			Dutzend = 3, -- 1-12, 13-24, 25-36
+		},
+		-- Reihenfolge der Fächer im Kessel (wie bei einem echten europäischen Roulette)
+		Kessel = { 0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26 },
+		Rot = { 1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36 },
+	},
+
+	-- Blackjack: Komm näher an 21 als die Bank, ohne drüber zu gehen.
+	-- Bube, Dame, König zählen 10, das Ass 1 oder 11. Die Bank zieht bis mindestens 17.
+	--   Gewinnen = 2 mal Einsatz zurück, Blackjack (Ass + 10 mit den ersten zwei Karten) = 2,5 mal,
+	--   Unentschieden = Einsatz zurück. Verdoppeln: Einsatz verdoppeln, genau eine Karte ziehen.
+	Blackjack = {
+		Name = "Blackjack",
+		Dauer = 1, -- Pause nach einer Runde
+		Gewinn = 2,
+		BlackjackGewinn = 2.5,
+		BankZiehtBis = 17,
+		KartenZeit = 0.55, -- so lange dauert es, bis die Bank die nächste Karte aufdeckt (Animation)
+	},
+}
+
+-- Ist diese Roulette-Zahl rot?
+function GameConfig.rouletteRot(zahl)
+	return table.find(GameConfig.Kasino.Roulette.Rot, zahl) ~= nil
+end
+
+-- Gewinnt diese Roulette-Wette bei dieser Zahl? Gibt den Gewinn-Faktor zurück (0 = verloren).
+-- Wetten: "Z17" (Zahl 17), "Rot", "Schwarz", "Gerade", "Ungerade", "Niedrig", "Hoch", "D1"/"D2"/"D3" (Dutzend)
+function GameConfig.rouletteFaktor(wette, zahl)
+	local g = GameConfig.Kasino.Roulette.Gewinne
+	local einzeln = tonumber(string.match(wette, "^Z(%d+)$"))
+	if einzeln then
+		return if einzeln == zahl and einzeln <= 36 then g.Zahl else 0
+	end
+	if zahl == 0 then
+		return 0
+	end
+	local rot = GameConfig.rouletteRot(zahl)
+	local passt = (wette == "Rot" and rot)
+		or (wette == "Schwarz" and not rot)
+		or (wette == "Gerade" and zahl % 2 == 0)
+		or (wette == "Ungerade" and zahl % 2 == 1)
+		or (wette == "Niedrig" and zahl <= 18)
+		or (wette == "Hoch" and zahl >= 19)
+	if passt then
+		return g[wette]
+	end
+	local dutzend = tonumber(string.match(wette, "^D([123])$"))
+	if dutzend and math.ceil(zahl / 12) == dutzend then
+		return g.Dutzend
+	end
+	return 0
+end
+
+-- Ist das eine erlaubte Roulette-Wette?
+function GameConfig.rouletteWetteGueltig(wette)
+	if type(wette) ~= "string" then
+		return false
+	end
+	local einzeln = tonumber(string.match(wette, "^Z(%d+)$"))
+	if einzeln then
+		return einzeln >= 0 and einzeln <= 36
+	end
+	return GameConfig.Kasino.Roulette.Gewinne[wette] ~= nil and wette ~= "Zahl" and wette ~= "Dutzend"
+		or wette == "D1" or wette == "D2" or wette == "D3"
+end
 
 ----------------------------------------------------------------------
 -- Fahrzeuge (Fahrzeughändler in der Stadt)

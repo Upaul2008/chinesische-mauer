@@ -1,7 +1,8 @@
 -- Läden: Werkzeugladen, Fähigkeiten (Skilltree), Upgrades und Antiquitäten in der Stadt.
 --
 -- Ablauf:
---   1. Vor der Tür jedes Ladens erscheint "Einkaufen" (ein ProximityPrompt, Taste E).
+--   1. Im Laden an der Theke erscheint "Einkaufen" (ein ProximityPrompt, Taste E), an jedem
+--      Ausstellungsstück "Ansehen" (beides öffnet das Ladenfenster, siehe Ladeneinrichtung.luau).
 --   2. Der Server sagt dem Client über "LadenOeffnen", welches Fenster er zeigen soll.
 --   3. Klickt der Spieler im Fenster auf einen Knopf, schickt der Client "LadenAktion":
 --        "WerkzeugKaufen", Id   -> Hacke freischalten oder eine neue kaufen
@@ -81,12 +82,14 @@ local function eingangVorbereiten(eingang)
 	if not name or not eingang:IsA("BasePart") or eingang:FindFirstChild("Einkaufen") then
 		return
 	end
+	-- Ausstellungsstücke im Laden haben eigene Texte (Attribute Anzeige, Aktion, PromptWeite),
+	-- die Theke zeigt einfach "Einkaufen" und den Namen des Ladens.
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "Einkaufen"
-	prompt.ActionText = "Einkaufen"
-	prompt.ObjectText = name
+	prompt.ActionText = eingang:GetAttribute("Aktion") or "Einkaufen"
+	prompt.ObjectText = eingang:GetAttribute("Anzeige") or name
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.MaxActivationDistance = 10
+	prompt.MaxActivationDistance = eingang:GetAttribute("PromptWeite") or 10
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = eingang
 
