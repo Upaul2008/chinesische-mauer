@@ -85,6 +85,26 @@ GameConfig.AnzahlBaeume = 160
 GameConfig.AnzahlBuesche = 140
 GameConfig.AnzahlBlumen = 220
 
+-- Abbauen im Steinbruch.
+-- Spätere Upgrades und Werkzeuge verändern diese Werte pro Spieler.
+-- Jeder Spieler bekommt beim Beitreten eine eigene Kopie als "Attribut"
+-- (Tragkraft, AbbauCooldown), die Upgrades dann erhöhen bzw. senken können.
+GameConfig.Abbau = {
+	Tragkraft = 10, -- so viele Rohsteine kann man am Anfang tragen
+	Cooldown = 2, -- Sekunden Pause zwischen zwei Schlägen
+	TrefferProStein = 3, -- so oft muss man ein Steinvorkommen schlagen, bis es weg ist
+	RohsteinProTreffer = 1, -- so viele Rohsteine gibt ein Schlag
+	RespawnZeit = 10, -- Sekunden, bis ein abgebautes Steinvorkommen wieder da ist
+	Reichweite = 15, -- so nah (in Studs) muss man am Stein stehen
+}
+
+-- Namen der RemoteEvents (Nachrichten zwischen Client und Server).
+-- Der Server legt sie in ReplicatedStorage im Ordner "Remotes" an.
+GameConfig.Remotes = {
+	SteinAbbauen = "SteinAbbauen", -- Client -> Server: "Ich habe auf diesen Stein geklickt"
+	AbbauMeldung = "AbbauMeldung", -- Server -> Client: kurzer Hinweis, z. B. "Inventar voll!"
+}
+
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.
 -- Beispiel: CollectionService:GetTagged(GameConfig.Tags.Steinvorkommen)
 GameConfig.Tags = {

@@ -271,9 +271,9 @@ for nummer = 1, GameConfig.AnzahlSteinvorkommen do
 	)
 
 	-- Klick-Erkennung: Der Mauszeiger wird zur Hand, wenn man auf den Stein zeigt.
-	-- Was beim Klicken passiert, baut der nächste Schritt (Abbauen).
+	-- Was beim Klicken passiert, steht in src/client/Abbau.client.luau und src/server/Abbau.server.luau.
 	local klick = Instance.new("ClickDetector")
-	klick.MaxActivationDistance = 16
+	klick.MaxActivationDistance = GameConfig.Abbau.Reichweite
 	klick.Parent = stein
 
 	CollectionService:AddTag(stein, GameConfig.Tags.Steinvorkommen)
