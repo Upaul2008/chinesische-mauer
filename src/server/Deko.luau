@@ -41,6 +41,10 @@ Deko.Farben = {
 	Blatt = Color3.fromRGB(70, 125, 55),
 	Bluete = Color3.fromRGB(245, 175, 200),
 	Stoff = Color3.fromRGB(200, 60, 45),
+	Gruenblau = Color3.fromRGB(45, 120, 120), -- bemalte Balken (wie in alten chinesischen Häusern)
+	Stroh = Color3.fromRGB(200, 170, 105),
+	Lehm = Color3.fromRGB(190, 160, 120),
+	Bambus = Color3.fromRGB(150, 165, 80),
 }
 local F = Deko.Farben
 
@@ -135,8 +139,14 @@ local nachtlicht = Deko.nachtlicht
 --   firstFarbe  = Farbe von First und Ecken (Standard: dunkler als das Dach)
 --   ohneEcken   = true: keine hochgezogenen Ecken (für kleine Dächer)
 --   walm        = true: Walmdach (alle vier Seiten schräg, z. B. für Pagoden und Tore)
+--   stroh       = true: Strohdach (dick, ohne Ziegelrippen und ohne hochgezogene Ecken)
+--   ohneDetails = true: keine Ziegelrippen und keine Holzkonsolen (für kleine Dächer)
+--   perle       = true: goldene Perle in der Mitte des Firsts
 function Deko.dach(eltern, cf, breite, tiefe, hoehe, farbe, optionen)
 	optionen = optionen or {}
+	if optionen.stroh then
+		return Deko.strohdach(eltern, cf, breite, tiefe, hoehe, farbe, optionen)
+	end
 	local u = optionen.ueberstand or 2
 	local material = optionen.material or Enum.Material.ClayRoofTiles
 	local firstFarbe = optionen.firstFarbe or farbe:Lerp(Color3.new(0, 0, 0), 0.35)
@@ -160,6 +170,41 @@ function Deko.dach(eltern, cf, breite, tiefe, hoehe, farbe, optionen)
 		teil("First", Vector3.new(b + 0.4, 0.8, 1), cf * CFrame.new(0, hoehe + 0.25, 0), firstFarbe, Enum.Material.Slate, m)
 		for _, seite in { -1, 1 } do
 			teil("FirstEnde", Vector3.new(0.9, 2.2, 1), cf * CFrame.new(seite * (b / 2 + 0.1), hoehe + 0.9, 0) * CFrame.Angles(0, 0, seite * math.rad(-25)), firstFarbe, Enum.Material.Slate, m)
+			-- kleine Drachenfigur auf dem First-Ende (Kopf und Schwanz)
+			teil("Firstfigur", Vector3.new(0.7, 0.7, 0.7), cf * CFrame.new(seite * (b / 2 - 1.4), hoehe + 1, 0), firstFarbe, Enum.Material.Slate, m)
+			teil("Firstfigur", Vector3.new(0.4, 1, 0.4), cf * CFrame.new(seite * (b / 2 - 2), hoehe + 1.1, 0) * CFrame.Angles(0, 0, seite * math.rad(30)), firstFarbe, Enum.Material.Slate, m)
+		end
+		if optionen.perle then
+			kugel("Perle", 1.4, (cf * CFrame.new(0, hoehe + 1.3, 0)).Position, F.Gold, Enum.Material.Metal, m)
+			for _, seite in { -1, 1 } do
+				teil("Flamme", Vector3.new(0.3, 1.2, 0.5), cf * CFrame.new(seite * 0.9, hoehe + 1.2, 0) * CFrame.Angles(0, 0, seite * math.rad(-35)), F.Gold, Enum.Material.Metal, m)
+			end
+		end
+
+		-- Ziegelrippen: runde Ziegelreihen, die die Dachschräge hinunterlaufen
+		if not optionen.ohneDetails then
+			local winkel = math.atan2(hoehe, t / 2)
+			local schraege = math.sqrt(hoehe * hoehe + (t / 2) ^ 2)
+			local rippenFarbe = farbe:Lerp(Color3.new(0, 0, 0), 0.18)
+			for _, seite in { 0, 1 } do
+				local seiteCf = cf * CFrame.Angles(0, seite * math.pi, 0)
+				local mitteSchraege = seiteCf * CFrame.new(0, hoehe / 2, -t / 4) * CFrame.Angles(-winkel, 0, 0)
+				for x = -b / 2 + 0.9, b / 2 - 0.9, 1.6 do
+					deko("Ziegelrippe", Vector3.new(0.45, 0.35, schraege - 0.6), mitteSchraege * CFrame.new(x, 0.17, 0), rippenFarbe, material, m)
+				end
+			end
+		end
+	end
+
+	-- Holzkonsolen (Dougong) unter dem Dachrand vorne und hinten, bunt bemalt
+	if not optionen.ohneDetails then
+		local abstand = math.max(1.8, breite / math.max(1, math.floor(breite / 2.4)))
+		for _, seite in { 0, 1 } do
+			local seiteCf = cf * CFrame.Angles(0, seite * math.pi, 0)
+			for x = -breite / 2 + 0.6, breite / 2 - 0.5, abstand do
+				deko("Konsole", Vector3.new(0.7, 0.6, 1.4), seiteCf * CFrame.new(x, -0.55, -tiefe / 2 - 0.5), F.Gruenblau, Enum.Material.Wood, m)
+				deko("Konsolenkopf", Vector3.new(0.9, 0.35, 0.5), seiteCf * CFrame.new(x, -0.1, -tiefe / 2 - 1.1), F.Gold:Lerp(F.Rot, 0.3), Enum.Material.Wood, m)
+			end
 		end
 	end
 
@@ -188,6 +233,107 @@ function Deko.dach(eltern, cf, breite, tiefe, hoehe, farbe, optionen)
 		end
 	end
 	return m
+end
+
+-- Strohdach: dickes, weiches Dach aus Stroh mit Bündeln am First (für Bauernhäuser)
+function Deko.strohdach(eltern, cf, breite, tiefe, hoehe, farbe, optionen)
+	local u = optionen.ueberstand or 1.6
+	local m = modell("Strohdach", eltern)
+	farbe = farbe or F.Stroh
+	local b = breite + 2 * u
+	local t = tiefe + 2 * u
+	keil("Stroh", Vector3.new(b, hoehe, t / 2), cf * CFrame.new(0, hoehe / 2, -t / 4), farbe, Enum.Material.Fabric, m)
+	keil("Stroh", Vector3.new(b, hoehe, t / 2), cf * CFrame.new(0, hoehe / 2, t / 4) * CFrame.Angles(0, math.pi, 0), farbe, Enum.Material.Fabric, m)
+	-- dicker, ausgefranster Rand unten
+	for _, seite in { 0, 1 } do
+		local seiteCf = cf * CFrame.Angles(0, seite * math.pi, 0)
+		teil("Strohrand", Vector3.new(b + 0.4, 0.9, 1.4), seiteCf * CFrame.new(0, 0.1, -t / 2 + 0.5), farbe:Lerp(Color3.new(0, 0, 0), 0.12), Enum.Material.Fabric, m)
+		-- Strohbündel, die über den Rand hängen
+		for x = -b / 2 + 0.8, b / 2 - 0.8, 1.4 do
+			deko("Halme", Vector3.new(0.9, 0.7, 0.5), seiteCf * CFrame.new(x, -0.4, -t / 2 + 0.1) * CFrame.Angles(math.rad(zufall:NextNumber(-15, 15)), 0, math.rad(zufall:NextNumber(-10, 10))), farbe:Lerp(Color3.new(1, 1, 1), 0.1), Enum.Material.Fabric, m)
+		end
+	end
+	-- First: dicke Strohrolle, mit Seilen festgebunden
+	local rolle = teil("Firstrolle", Vector3.new(b, 1.4, 1.4), cf * CFrame.new(0, hoehe + 0.2, 0), farbe:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.Fabric, m)
+	rolle.Shape = Enum.PartType.Cylinder
+	for x = -b / 2 + 1, b / 2 - 1, 2.5 do
+		deko("Seil", Vector3.new(0.25, 1.6, 1.6), cf * CFrame.new(x, hoehe + 0.2, 0), F.HolzDunkel, Enum.Material.Fabric, m).Shape = Enum.PartType.Cylinder
+	end
+	-- Holzlatten auf dem Dach, die das Stroh festhalten
+	local winkel = math.atan2(hoehe, t / 2)
+	local schraege = math.sqrt(hoehe * hoehe + (t / 2) ^ 2)
+	for _, seite in { 0, 1 } do
+		local mitteSchraege = cf * CFrame.Angles(0, seite * math.pi, 0) * CFrame.new(0, hoehe / 2, -t / 4) * CFrame.Angles(-winkel, 0, 0)
+		for _, x in { -b / 3, 0, b / 3 } do
+			deko("Latte", Vector3.new(0.3, 0.25, schraege - 1), mitteSchraege * CFrame.new(x, 0.15, 0), F.Holz, Enum.Material.Wood, m)
+		end
+	end
+	return m
+end
+
+----------------------------------------------------------------------
+-- Kleine Hausdetails (Bambus, Krüge, Brennholz, Chili-Ketten ...)
+----------------------------------------------------------------------
+
+-- Bambuszaun von a nach b: dicht stehende grüne Stangen mit Querlatte
+function Deko.bambusZaun(a, b, eltern, hoehe)
+	local m = modell("Bambuszaun", eltern)
+	hoehe = hoehe or 4
+	local laenge = (b - a).Magnitude
+	local richtung = CFrame.lookAt(a, b)
+	for d = 0.3, laenge, 0.75 do
+		local h = hoehe + zufall:NextNumber(-0.3, 0.3)
+		teil("Stange", Vector3.new(0.4, h, 0.4), richtung * CFrame.new(0, h / 2, -d), F.Bambus:Lerp(Color3.fromRGB(190, 180, 110), zufall:NextNumber(0, 0.5)), Enum.Material.SmoothPlastic, m)
+	end
+	for _, y in { hoehe * 0.3, hoehe * 0.75 } do
+		teil("Querlatte", Vector3.new(0.25, 0.25, laenge), richtung * CFrame.new(0.3, y, -laenge / 2), F.HolzDunkel, Enum.Material.Wood, m)
+	end
+	return m
+end
+
+-- Großer Tonkrug (Wasser oder Reiswein)
+function Deko.krug(boden, eltern, groesse)
+	local m = modell("Krug", eltern)
+	local g = groesse or 1
+	local farbe = ({ Color3.fromRGB(90, 60, 40), Color3.fromRGB(60, 50, 45), Color3.fromRGB(130, 80, 50) })[zufall:NextInteger(1, 3)]
+	kugel("Bauch", 2.4 * g, boden + Vector3.new(0, 1.2 * g, 0), farbe, Enum.Material.Slate, m)
+	saeule("Hals", 1.3 * g, 0.6 * g, boden + Vector3.new(0, 2.2 * g, 0), farbe, Enum.Material.Slate, m)
+	saeule("Deckel", 1.5 * g, 0.2 * g, boden + Vector3.new(0, 2.8 * g, 0), F.Holz, Enum.Material.Wood, m).CanCollide = false
+	return m
+end
+
+-- Brennholz-Stapel an der Hauswand. cf schaut von der Wand weg.
+function Deko.brennholz(cf, eltern)
+	local m = modell("Brennholz", eltern)
+	for reihe = 0, 3 do
+		for i = 0, 4 - (reihe % 2) do
+			local x = -2 + i * 1 + (reihe % 2) * 0.5
+			local scheit = teil("Scheit", Vector3.new(2, 0.9, 0.9), cf * CFrame.new(x, 0.45 + reihe * 0.8, 0) * CFrame.Angles(0, math.rad(90), 0), F.HolzHell:Lerp(F.Holz, zufall:NextNumber(0, 1)), Enum.Material.Wood, m)
+			scheit.Shape = Enum.PartType.Cylinder
+		end
+	end
+	teil("Holzdach", Vector3.new(5.6, 0.3, 2.6), cf * CFrame.new(0, 3.6, 0.2) * CFrame.Angles(math.rad(-15), 0, 0), F.Stroh, Enum.Material.Fabric, m)
+	return m
+end
+
+-- Kette aus getrockneten Chilis oder Maiskolben, die von oben herabhängt
+function Deko.trockenKette(oben, eltern, mais)
+	local m = modell(if mais then "Maiskette" else "Chilikette", eltern)
+	deko("Schnur", Vector3.new(0.1, 3.2, 0.1), CFrame.new(oben - Vector3.new(0, 1.6, 0)), F.HolzDunkel, Enum.Material.Fabric, m)
+	for i = 1, if mais then 4 else 9 do
+		local y = -0.35 * i * (if mais then 2 else 1)
+		if mais then
+			deko("Mais", Vector3.new(0.6, 1.3, 0.6), CFrame.new(oben + Vector3.new(0, y, 0)) * CFrame.Angles(0, i, math.rad(10)), Color3.fromRGB(240, 190, 60), Enum.Material.SmoothPlastic, m)
+		else
+			deko("Chili", Vector3.new(0.3, 0.7, 0.3), CFrame.new(oben + Vector3.new(math.sin(i * 2) * 0.2, y, math.cos(i * 2) * 0.2)) * CFrame.Angles(0, 0, math.sin(i) * 0.4), Color3.fromRGB(200, 30, 25), Enum.Material.SmoothPlastic, m)
+		end
+	end
+	return m
+end
+
+-- Kleine Bambus-Gruppe direkt am Haus (3 bis 5 Halme)
+function Deko.bambusEcke(boden, eltern)
+	return Deko.bambus(boden, eltern, zufall:NextInteger(3, 5))
 end
 
 ----------------------------------------------------------------------
@@ -451,7 +597,7 @@ function Deko.brunnen(boden, eltern)
 	walze.Shape = Enum.PartType.Cylinder
 	deko("Seil", Vector3.new(0.12, 1.6, 0.12), CFrame.new(boden + Vector3.new(0, 3.5, 0)), Color3.fromRGB(190, 170, 120), Enum.Material.Fabric, m)
 	saeule("Eimer", 0.8, 0.8, boden + Vector3.new(0, 2.4, 0), F.Holz, Enum.Material.Wood, m).CanCollide = false
-	Deko.dach(m, CFrame.new(boden + Vector3.new(0, 5.5, 0)), 4.4, 3, 1.4, F.DachGrau, { ueberstand = 0.8, ohneEcken = true })
+	Deko.dach(m, CFrame.new(boden + Vector3.new(0, 5.5, 0)), 4.4, 3, 1.4, F.DachGrau, { ueberstand = 0.8, ohneEcken = true, ohneDetails = true })
 	return m
 end
 

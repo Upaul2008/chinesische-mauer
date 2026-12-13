@@ -8,7 +8,8 @@
 --   3. Fluss: Weiden, Schilf, Seerosen, Steg mit Boot und Fischerhütte
 --   4. Steinbruch: Arbeiterlager mit Zelten, Lagerfeuer, Holzkran, Steinquader, Loren
 --   5. Mauer-Baustelle: Ziegelstapel, Gerüst, Zelt, Kran und Fahnen an der Straße
---   6. Bauernhof mit Feldern, Heuhaufen und Vogelscheuche
+--   6. Bauernhof mit Feldern, Heuhaufen und Vogelscheuche, dazu Reisfelder und
+--      Reisterrassen überall rund um die Stadt
 --   7. Garten mit Teich, Pavillon und Zickzack-Brücke
 --   8. Natur: Kirschbäume, Kiefern, Bambus, Felsen, Gras und sanfte Hügel
 --   9. Berge rund um die Karte, damit man nicht ins Leere schaut
@@ -262,7 +263,7 @@ local function stadttor(cf, text, eltern)
 		teil("Pfeiler", Vector3.new(1.4, hoehe - 4, 1.4), cf * CFrame.new(seite * aussen, (hoehe - 4) / 2, 0), F.Rot, Enum.Material.Wood, m)
 		teil("Seitenbalken", Vector3.new(aussen - innen + 1.4, 1.2, 1.4), cf * CFrame.new(seite * (innen + aussen) / 2, hoehe - 5, 0), F.Rot, Enum.Material.Wood, m)
 		deko("Fries", Vector3.new(aussen - innen - 1, 1.6, 1.5), cf * CFrame.new(seite * (innen + aussen) / 2, hoehe - 6.4, 0), F.DachGruen, Enum.Material.Wood, m)
-		Deko.dach(m, cf * CFrame.new(seite * (innen + aussen) / 2, hoehe - 4.4, 0) * CFrame.Angles(0, math.pi / 2, 0), 1.6, aussen - innen + 2, 1.4, F.DachBlau, { ueberstand = 1, ohneEcken = true })
+		Deko.dach(m, cf * CFrame.new(seite * (innen + aussen) / 2, hoehe - 4.4, 0) * CFrame.Angles(0, math.pi / 2, 0), 1.6, aussen - innen + 2, 1.4, F.DachBlau, { ueberstand = 1, ohneEcken = true, ohneDetails = true })
 		-- Steinlöwe außen vor dem Seitenpfeiler
 		Deko.loewe(cf * CFrame.new(seite * (aussen + 3.5), 0, -2.5), m, 0.8)
 		Deko.lampion((cf * CFrame.new(seite * (innen - 3), hoehe - 0.8, -1)).Position, m, true)
@@ -391,7 +392,7 @@ local function fluss(eltern)
 	teil("Ruder", Vector3.new(0.3, 0.3, 6), bootCf * CFrame.new(0.8, 1.2, 5.5) * CFrame.Angles(math.rad(-20), 0, 0), F.HolzDunkel, Enum.Material.Wood, boot)
 
 	-- Fischerhütte am Ufer, Netz zum Trocknen
-	local huette = HausBau.haus(ordner, blick(Vector3.new(westUfer - 22, 0, sz), Vector3.new(westUfer, 0, sz)), 18, 16, "Wohnhaus")
+	local huette = HausBau.haus(ordner, blick(Vector3.new(westUfer - 22, 0, sz), Vector3.new(westUfer, 0, sz)), 18, 22, "Bauernhaus")
 	huette.Name = "Fischerhuette"
 	for _, dz in { -4, 4 } do
 		teil("Netzpfahl", Vector3.new(0.4, 5, 0.4), CFrame.new(westUfer - 8, 2.5, sz + 12 + dz), F.Holz, Enum.Material.Wood, ordner)
@@ -610,7 +611,7 @@ local function mauerBaustelle(eltern)
 			teil("Pfosten", Vector3.new(0.5, 7, 0.5), zeltCf * CFrame.new(x, 3.5, z), F.Rot, Enum.Material.Wood, m)
 		end
 	end
-	Deko.dach(m, zeltCf * CFrame.new(0, 7, 0), 10, 8, 3, F.Stoff, { material = Enum.Material.Fabric, ueberstand = 1 })
+	Deko.dach(m, zeltCf * CFrame.new(0, 7, 0), 10, 8, 3, F.Stoff, { material = Enum.Material.Fabric, ueberstand = 1, ohneDetails = true })
 	teil("Tisch", Vector3.new(6, 0.4, 3), zeltCf * CFrame.new(0, 3, 0), F.HolzHell, Enum.Material.WoodPlanks, m)
 	for _, x in { -2.6, 2.6 } do
 		teil("Tischbein", Vector3.new(0.4, 2.8, 2.4), zeltCf * CFrame.new(x, 1.4, 0), F.Holz, Enum.Material.Wood, m)
@@ -647,6 +648,86 @@ local function mauerBaustelle(eltern)
 end
 
 ----------------------------------------------------------------------
+-- Reisfelder (überall rund um die Stadt)
+----------------------------------------------------------------------
+
+local REIS_GRUEN = Color3.fromRGB(110, 175, 70)
+local REIS_WASSER = Color3.fromRGB(105, 145, 135)
+
+-- Ein rechteckiges Reisfeld: Schlamm, flaches Wasser, Reihen aus Reispflanzen, Erdwall rundherum
+local function reisfeld(mitte, breite, tiefe, eltern, drehung)
+	local feld = Deko.modell("Reisfeld", eltern)
+	local cf = CFrame.new(mitte) * CFrame.Angles(0, drehung or 0, 0)
+	teil("Schlamm", Vector3.new(breite, 0.3, tiefe), cf * CFrame.new(0, 0.15, 0), Color3.fromRGB(100, 75, 50), Enum.Material.Mud, feld)
+	local wasser = deko("Wasser", Vector3.new(breite - 1.6, 0.1, tiefe - 1.6), cf * CFrame.new(0, 0.35, 0), REIS_WASSER, Enum.Material.Glass, feld)
+	wasser.Transparency = 0.2
+	for i = 0, 3 do
+		local quer = i % 2 == 0
+		local laenge = if quer then breite else tiefe
+		local abstand = if quer then tiefe / 2 - 0.5 else breite / 2 - 0.5
+		teil("Erdwall", Vector3.new(laenge, 0.8, 1.2), cf * CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(0, 0.5, -abstand), Color3.fromRGB(120, 95, 60), Enum.Material.Ground, feld)
+	end
+	for x = -breite / 2 + 2.4, breite / 2 - 2.4, 2.4 do
+		deko("Reis", Vector3.new(0.6, zufall:NextNumber(0.7, 1.1), tiefe - 3), cf * CFrame.new(x, 0.75, 0), REIS_GRUEN:Lerp(Color3.fromRGB(150, 190, 80), zufall:NextNumber(0, 0.4)), Enum.Material.LeafyGrass, feld)
+	end
+	return feld
+end
+
+-- Reisterrassen: runde Stufen am Hang, jede Stufe ist ein kleines Reisfeld mit Wasser
+local function reisterrassen(mitte, radius, eltern)
+	local m = Deko.modell("Reisterrassen", eltern)
+	local stufen = 4
+	for stufe = 1, stufen do
+		local r = radius * (1 - (stufe - 1) * 0.22)
+		local y = (stufe - 1) * 1.3
+		Deko.saeule("Terrasse", r * 2, 1.3, mitte + Vector3.new(0, y - 0.1, 0), Color3.fromRGB(120, 95, 60), Enum.Material.Ground, m)
+		local wasser = Deko.saeule("Wasser", r * 2 - 2.4, 0.1, mitte + Vector3.new(0, y + 1.2, 0), REIS_WASSER, Enum.Material.Glass, m)
+		wasser.Transparency = 0.2
+		wasser.CanCollide = false
+		-- Reispflanzen in geraden Reihen, die in den Kreis passen
+		local innen = r - 1.6
+		local naechste = radius * (1 - stufe * 0.22) + 0.5 -- hier fängt die nächste Stufe an
+		for x = -innen + 1.2, innen - 1.2, 2.6 do
+			local halb = math.sqrt(math.max(0, innen * innen - x * x)) - 0.6
+			if stufe == stufen then
+				deko("Reis", Vector3.new(0.6, 0.9, halb * 2), CFrame.new(mitte + Vector3.new(x, y + 1.6, 0)), REIS_GRUEN, Enum.Material.LeafyGrass, m)
+			elseif math.abs(x) < naechste then
+				-- Mitte ist von der nächsten Stufe belegt: nur die zwei Enden
+				local innenHalb = math.sqrt(math.max(0, naechste * naechste - x * x))
+				local laenge = halb - innenHalb
+				if laenge > 1 then
+					for _, sz in { -1, 1 } do
+						deko("Reis", Vector3.new(0.6, 0.9, laenge), CFrame.new(mitte + Vector3.new(x, y + 1.6, sz * (innenHalb + laenge / 2))), REIS_GRUEN, Enum.Material.LeafyGrass, m)
+					end
+				end
+			elseif halb > 0.5 then
+				deko("Reis", Vector3.new(0.6, 0.9, halb * 2), CFrame.new(mitte + Vector3.new(x, y + 1.6, 0)), REIS_GRUEN, Enum.Material.LeafyGrass, m)
+			end
+		end
+	end
+	return m
+end
+
+-- Gruppe aus 2x2 oder 3x2 Reisfeldern mit Weg dazwischen und einer Strohhütte
+local function reisGruppe(mitte, eltern, mitHuette)
+	local ordner = Deko.modell("Reisfelder", eltern)
+	local spalten = zufall:NextInteger(2, 3)
+	local drehung = if zufall:NextNumber() < 0.5 then 0 else math.pi / 2
+	local cf = CFrame.new(mitte) * CFrame.Angles(0, drehung, 0)
+	for sx = 1, spalten do
+		for sz = 1, 2 do
+			local p = cf * CFrame.new((sx - (spalten + 1) / 2) * 23, 0, (sz - 1.5) * 23)
+			reisfeld(p.Position, 22, 22, ordner, drehung)
+		end
+	end
+	if mitHuette then
+		local huettenOrt = (cf * CFrame.new(spalten * 11.5 + 8, 0, 0)).Position
+		HausBau.haus(ordner, blick(huettenOrt, mitte), 16, 20, "Bauernhaus")
+	end
+	return ordner
+end
+
+----------------------------------------------------------------------
 -- 6. Bauernhof
 ----------------------------------------------------------------------
 
@@ -656,7 +737,7 @@ local function bauernhof(eltern)
 	weg(Vector3.new(mitte.X, 0, STRASSE / 2), Vector3.new(mitte.X, 0, mitte.Z - 20), 6, ordner)
 
 	-- Bauernhaus mit Blick zur Straße
-	HausBau.haus(ordner, blick(Vector3.new(mitte.X + 26, 0, mitte.Z - 60), Vector3.new(mitte.X + 26, 0, 0)), 24, 22, "Wohnhaus")
+	HausBau.haus(ordner, blick(Vector3.new(mitte.X + 26, 0, mitte.Z - 60), Vector3.new(mitte.X + 26, 0, 0)), 24, 22, "Bauernhaus")
 
 	-- Felder: Erde mit Reihen aus grünen oder gelben Pflanzen
 	local feldFarben = { Color3.fromRGB(90, 150, 60), Color3.fromRGB(210, 185, 80), Color3.fromRGB(70, 130, 70), Color3.fromRGB(120, 170, 70) }
@@ -668,18 +749,8 @@ local function bauernhof(eltern)
 			local feld = Deko.modell("Feld", ordner)
 			teil("Erde", Vector3.new(30, 0.3, 30), CFrame.new(p + Vector3.new(0, 0.15, 0)), Color3.fromRGB(110, 80, 55), Enum.Material.Mud, feld)
 			if nummer % 2 == 0 then
-				-- Reisfeld: flaches Wasser mit kleinen Reispflanzen in Reihen, Erdwall rundherum
-				feld.Name = "Reisfeld"
-				local wasser = deko("Wasser", Vector3.new(28, 0.1, 28), CFrame.new(p + Vector3.new(0, 0.35, 0)), Color3.fromRGB(105, 145, 135), Enum.Material.Glass, feld)
-				wasser.Transparency = 0.2
-				for i = 0, 3 do
-					local quer = i % 2 == 0
-					local cf = CFrame.new(p) * CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(0, 0.5, -14.5)
-					teil("Erdwall", Vector3.new(if quer then 30 else 30, 0.8, 1.2), cf, Color3.fromRGB(120, 95, 60), Enum.Material.Ground, feld)
-				end
-				for r = -12, 12, 2.4 do
-					deko("Reis", Vector3.new(0.6, 0.9, 26), CFrame.new(p + Vector3.new(r, 0.75, 0)), Color3.fromRGB(110, 175, 70), Enum.Material.LeafyGrass, feld)
-				end
+				feld:Destroy()
+				feld = reisfeld(p, 30, 30, ordner)
 			else
 				local farbe = feldFarben[(nummer % #feldFarben) + 1]
 				for r = -13, 13, 3.25 do
@@ -877,6 +948,28 @@ local function natur(eltern)
 				Deko.saeule("Huegel", r * 2, 1.3, ort + Vector3.new(zufall:NextNumber(-2, 2), (stufe - 1) * 1.3 - 0.1, zufall:NextNumber(-2, 2)), farbe, Enum.Material.Grass, ordner)
 			end
 			table.insert(liste, rechteck(ort, radius * 2.2, radius * 2.2))
+			table.insert(eigeneBereiche, rechteck(ort, radius * 2.2, radius * 2.2))
+		end
+	end
+
+	-- Reisfelder überall rund um die Stadt, manche mit Bauernhütte
+	local reisOrdner = neuerOrdner("Reisfelder", ordner)
+	for i = 1, 12 do
+		local ort = freierPlatz(liste, 42)
+		if ort then
+			reisGruppe(ort, reisOrdner, i % 2 == 1)
+			table.insert(liste, rechteck(ort, 110, 110))
+			table.insert(eigeneBereiche, rechteck(ort, 110, 110))
+		end
+	end
+	-- Reisterrassen an runden Hügeln
+	for _ = 1, 6 do
+		local radius = zufall:NextNumber(22, 34)
+		local ort = freierPlatz(liste, radius + 4)
+		if ort then
+			reisterrassen(ort, radius, reisOrdner)
+			table.insert(liste, rechteck(ort, radius * 2.4, radius * 2.4))
+			table.insert(eigeneBereiche, rechteck(ort, radius * 2.4, radius * 2.4))
 		end
 	end
 

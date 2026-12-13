@@ -5,12 +5,13 @@
 --   x = quer (links/rechts), y = hoch, z = von der Vorderseite (0) nach hinten.
 --   Die Vorderseite (-Z) zeigt zur Straße.
 --
--- Es gibt 5 Haustypen. Jeder bekommt zufällig Größe, Wand- und Dachfarbe:
+-- Es gibt 6 Haustypen. Jeder bekommt zufällig Größe, Wand- und Dachfarbe:
 --   1. Wohnhaus        (1 Stockwerk, Veranda mit roten Säulen, geschwungenes Dach)
 --   2. Teehaus         (2 Stockwerke, Balkon, zwei Dächer übereinander, viele Lampions)
 --   3. Kaufmannshaus   (unten offener Laden mit Theke und Waren, oben Wohnung)
 --   4. Hofhaus         (Mauer mit Tor, dahinter Haupthalle und Hof mit Baum)
 --   5. Pagode          (Turm mit 3 bis 5 Stockwerken, selten)
+--   6. Bauernhaus      (Lehmwände, Strohdach, Bambuszaun, Brennholz, Chili-Ketten)
 --
 -- Wie oft welcher Typ vorkommt, steht unten in TYPEN (Gewicht = wie häufig).
 
@@ -61,6 +62,22 @@ local function fenster(m, cf, b, h)
 		deko("Sprosse", Vector3.new(0.15, h, 0.1), cf * CFrame.new(x, 0, -0.27), F.HolzDunkel, Enum.Material.Wood, m)
 	end
 	deko("Sprosse", Vector3.new(b, 0.15, 0.1), cf * CFrame.new(0, 0, -0.27), F.HolzDunkel, Enum.Material.Wood, m)
+	-- Fensterbank
+	teil("Fensterbank", Vector3.new(b + 1, 0.3, 0.6), cf * CFrame.new(0, -h / 2 - 0.45, -0.3), F.HolzDunkel, Enum.Material.Wood, m)
+	local wurf = zufall:NextNumber()
+	if wurf < 0.3 then
+		-- Bambusrollo: halb heruntergelassen, oben aufgerollt
+		local rolle = deko("Rollo", Vector3.new(b + 0.6, 0.5, 0.5), cf * CFrame.new(0, h / 2 + 0.35, -0.45), F.Bambus:Lerp(F.Stroh, 0.6), Enum.Material.Wood, m)
+		rolle.Shape = Enum.PartType.Cylinder
+		deko("Rollo", Vector3.new(b + 0.2, h * 0.45, 0.08), cf * CFrame.new(0, h * 0.27, -0.4), F.Stroh, Enum.Material.Fabric, m)
+	elseif wurf < 0.55 then
+		-- Blumenkasten unter dem Fenster
+		deko("Blumenkasten", Vector3.new(b, 0.7, 0.8), cf * CFrame.new(0, -h / 2 - 0.9, -0.7), F.Holz, Enum.Material.WoodPlanks, m)
+		local farben = { Color3.fromRGB(230, 60, 70), Color3.fromRGB(250, 200, 60), Color3.fromRGB(245, 170, 200), Color3.fromRGB(240, 240, 240) }
+		for x = -b / 2 + 0.5, b / 2 - 0.4, 0.8 do
+			Deko.kugel("Bluete", 0.6, (cf * CFrame.new(x, -h / 2 - 0.35, -0.7)).Position, zufallsAuswahl(farben), Enum.Material.SmoothPlastic, m).CanCollide = false
+		end
+	end
 end
 
 -- Doppeltür mit Rahmen, Türknöpfen, Namenstafel und roten Spruchbändern. cf = unten Mitte, -Z = draußen.
@@ -71,7 +88,18 @@ local function tuer(m, cf, saeulenFarbe)
 		Deko.kugel("Tuerknopf", 0.35, (cf * CFrame.new(x * 0.4, 3.6, -0.45)).Position, F.Gold, Enum.Material.Metal, m).CanCollide = false
 		-- Spruchbänder links und rechts der Tür (rot mit goldenem Rand)
 		deko("Spruchband", Vector3.new(0.8, 5, 0.12), cf * CFrame.new(x * 2.55, 3.6, -0.2), Color3.fromRGB(200, 30, 30), Enum.Material.Fabric, m)
+		-- Glückszeichen: rote Raute mit goldenem Rand auf jedem Türflügel
+		deko("Glueckszeichen", Vector3.new(1.1, 1.1, 0.1), cf * CFrame.new(x, 4.6, -0.4) * CFrame.Angles(0, 0, math.rad(45)), F.Gold, Enum.Material.SmoothPlastic, m)
+		deko("Glueckszeichen", Vector3.new(0.85, 0.85, 0.1), cf * CFrame.new(x, 4.6, -0.45) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(200, 30, 30), Enum.Material.SmoothPlastic, m)
+		-- Türnägel (goldene Knöpfe in Reihen)
+		for _, y in { 1.6, 2.6 } do
+			for _, dx in { -0.6, 0, 0.6 } do
+				deko("Tuernagel", Vector3.new(0.25, 0.25, 0.12), cf * CFrame.new(x + dx, y, -0.4), F.Gold, Enum.Material.Metal, m)
+			end
+		end
 	end
+	-- Querband über der Tür
+	deko("Querband", Vector3.new(5.2, 0.7, 0.12), cf * CFrame.new(0, 7.2, -0.25), Color3.fromRGB(200, 30, 30), Enum.Material.Fabric, m)
 	deko("Tafel", Vector3.new(3.2, 1, 0.2), cf * CFrame.new(0, 8.1, -0.2), Color3.fromRGB(35, 30, 30), Enum.Material.Wood, m)
 	deko("Tafelrand", Vector3.new(3.5, 1.3, 0.12), cf * CFrame.new(0, 8.1, -0.1), F.Gold, Enum.Material.SmoothPlastic, m)
 end
@@ -140,7 +168,19 @@ local function veranda(m, basis, breite, tiefe, unten, hoehe, saeulenFarbe)
 	end
 	teil("Querbalken", Vector3.new(breite, 0.8, 0.7), basis * CFrame.new(0, unten + hoehe - 0.4, 0.6), saeulenFarbe, Enum.Material.Wood, m)
 	-- Holzverzierung unter dem Querbalken (Gitterfries)
-	deko("Fries", Vector3.new(breite - 1.2, 0.7, 0.2), basis * CFrame.new(0, unten + hoehe - 1.15, 0.6), F.Gold:Lerp(F.Holz, 0.5), Enum.Material.Wood, m)
+	-- Bemaltes Fries unter dem Querbalken (blau-grün mit goldenen Streifen) und geschnitzte Eckstützen
+	deko("Fries", Vector3.new(breite - 1.2, 0.9, 0.25), basis * CFrame.new(0, unten + hoehe - 1.25, 0.6), F.Gruenblau, Enum.Material.Wood, m)
+	for _, y in { -0.85, -1.65 } do
+		deko("Goldstreifen", Vector3.new(breite - 1.2, 0.15, 0.3), basis * CFrame.new(0, unten + hoehe + y, 0.6), F.Gold, Enum.Material.SmoothPlastic, m)
+	end
+	for i = 0, anzahl - 1 do
+		local x = -breite / 2 + 0.6 + i * (breite - 1.2) / (anzahl - 1)
+		for _, seite in { -1, 1 } do
+			if math.abs(x + seite * 1) < breite / 2 - 0.3 then
+				deko("Eckstuetze", Vector3.new(1.6, 0.35, 0.3), basis * CFrame.new(x + seite * 0.8, unten + hoehe - 2.2, 0.6) * CFrame.Angles(0, 0, seite * math.rad(-35)), F.Gold:Lerp(F.Rot, 0.4), Enum.Material.Wood, m)
+			end
+		end
+	end
 	teil("Verandaboden", Vector3.new(breite, 0.2, tiefe), basis * CFrame.new(0, unten + 0.1, tiefe / 2), F.HolzHell, Enum.Material.WoodPlanks, m)
 end
 
@@ -156,6 +196,13 @@ local function vorgarten(m, basis, breite)
 	local seite = if zufall:NextNumber() < 0.5 then -1 else 1
 	local wahl = zufall:NextInteger(1, 4)
 	local x = seite * (breite / 2 - 2)
+	-- Bambus an der anderen Hausecke und ein Krug (nicht bei jedem Haus)
+	if zufall:NextNumber() < 0.6 then
+		Deko.bambusEcke((basis * CFrame.new(-seite * (breite / 2 + 0.5), 0, 2)).Position, m)
+	end
+	if zufall:NextNumber() < 0.4 then
+		Deko.krug((basis * CFrame.new(-seite * (breite / 2 - 1.5), 0, -1.6)).Position, m, 0.7)
+	end
 	if wahl == 1 then
 		Deko.topf((basis * CFrame.new(x, 0, -1.2)).Position, m)
 		Deko.topf((basis * CFrame.new(x - seite * 1.6, 0, -1.2)).Position, m)
@@ -221,7 +268,7 @@ function Typen.Teehaus(m, basis, maxBreite, maxTiefe)
 		end
 	end
 
-	Deko.dach(m, basis * CFrame.new(0, oben + STOCKWERK - 1, 4 + obenTiefe / 2), obenBreite, obenTiefe, zufall:NextNumber(4.5, 5.5), dachFarbe)
+	Deko.dach(m, basis * CFrame.new(0, oben + STOCKWERK - 1, 4 + obenTiefe / 2), obenBreite, obenTiefe, zufall:NextNumber(4.5, 5.5), dachFarbe, { perle = true })
 
 	-- Viele Lampions: unter beiden Dächern
 	lampions(m, basis, { -breite / 2 + 1.5, -breite / 6, breite / 6, breite / 2 - 1.5 }, s + STOCKWERK - 0.8, 0.6, true)
@@ -394,7 +441,7 @@ function Typen.Pagode(m, basis, maxBreite, maxTiefe)
 		stockwerk(m, turmBasis, g, g, 0, y, h, F.Putz, F.Rot, stock == 1)
 		y += h
 		-- Jedes Stockwerk bekommt ein ausladendes Walmdach
-		Deko.dach(m, basis * CFrame.new(0, y, mitteZ), g, g, if stock == stockwerke then 5 else 1.6, dachFarbe, { walm = true, ueberstand = 2.4 })
+		Deko.dach(m, basis * CFrame.new(0, y, mitteZ), g, g, if stock == stockwerke then 5 else 1.6, dachFarbe, { walm = true, ueberstand = 2.4, ohneDetails = stock ~= 1 })
 		-- Lampions an den Ecken
 		for _, sx in { -1, 1 } do
 			Deko.lampion((basis * CFrame.new(sx * (g / 2 + 2.6), y + 0.2, mitteZ - g / 2 - 2.6)).Position, m, stock == 1 and sx == 1)
@@ -413,13 +460,54 @@ function Typen.Pagode(m, basis, maxBreite, maxTiefe)
 	Deko.steinLaterne((basis * CFrame.new(groesse / 2 + 0.5, 0, 0)).Position, m)
 end
 
+-- 6. Bauernhaus: Lehmwände, Holzpfosten, Strohdach, Bambuszaun, Brennholz und Chili-Ketten
+function Typen.Bauernhaus(m, basis, maxBreite, maxTiefe)
+	local breite = zufall:NextInteger(14, math.min(20, maxBreite))
+	local tiefe = zufall:NextInteger(12, math.min(16, maxTiefe - 6))
+	local hinten = math.min(maxTiefe - tiefe, 6) -- Vorgarten vor dem Haus
+	local hausBasis = basis * CFrame.new(0, 0, hinten)
+	local hoehe = 8
+	teil("Sockel", Vector3.new(breite, 0.6, tiefe), hausBasis * CFrame.new(0, 0.3, tiefe / 2), F.SteinDunkel, Enum.Material.Cobblestone, m)
+	stockwerk(m, hausBasis, breite - 0.6, tiefe - 0.6, 0.3, 0.6, hoehe, F.Lehm, F.Holz, true)
+	-- Holzbalken quer über die Lehmwand vorne (Fachwerk-Look)
+	for _, x in { -breite / 2 + 3, breite / 2 - 3 } do
+		teil("Wandbalken", Vector3.new(0.5, hoehe, 0.3), hausBasis * CFrame.new(x, 0.6 + hoehe / 2, 0.1), F.Holz, Enum.Material.Wood, m)
+	end
+	Deko.dach(m, hausBasis * CFrame.new(0, 0.6 + hoehe, tiefe / 2), breite, tiefe, zufall:NextNumber(5, 6.5), F.Stroh, { stroh = true })
+
+	-- Vorgarten mit Bambuszaun und Tor-Lücke in der Mitte
+	local function p(x, z)
+		return (basis * CFrame.new(x, 0, z)).Position
+	end
+	local hb = breite / 2 + 1
+	Deko.bambusZaun(p(-hb, 0), p(-2.5, 0), m, 3.5)
+	Deko.bambusZaun(p(2.5, 0), p(hb, 0), m, 3.5)
+	Deko.bambusZaun(p(-hb, 0), p(-hb, hinten), m, 3.5)
+	Deko.bambusZaun(p(hb, 0), p(hb, hinten), m, 3.5)
+	-- Brennholz an der Seite, Krüge, Chili- und Maisketten unter dem Dach
+	Deko.brennholz(hausBasis * CFrame.new(breite / 2 + 1.6, 0, tiefe / 2) * CFrame.Angles(0, math.rad(-90), 0), m)
+	Deko.krug(p(-hb + 2, hinten - 2), m, 0.8)
+	Deko.krug(p(-hb + 3.8, hinten - 1.5), m, 0.6)
+	Deko.trockenKette((hausBasis * CFrame.new(-3.6, 0.6 + hoehe + 0.3, -1.2)).Position, m, false)
+	Deko.trockenKette((hausBasis * CFrame.new(3.6, 0.6 + hoehe + 0.3, -1.2)).Position, m, true)
+	-- Gemüsebeet im Vorgarten
+	teil("Beet", Vector3.new(4, 0.3, hinten - 2.5), basis * CFrame.new(hb - 3.5, 0.15, hinten / 2), Color3.fromRGB(110, 80, 55), Enum.Material.Mud, m)
+	for z = 1.6, hinten - 1.6, 1.2 do
+		Deko.kugel("Kohl", 0.9, p(hb - 3.5, z) + Vector3.new(0, 0.5, 0), Color3.fromRGB(120, 175, 80), Enum.Material.LeafyGrass, m).CanCollide = false
+	end
+	if zufall:NextNumber() < 0.5 then
+		Deko.bambusEcke(p(-hb - 1.5, hinten + tiefe - 2), m)
+	end
+end
+
 ----------------------------------------------------------------------
 -- Zufälliges Haus
 ----------------------------------------------------------------------
 
 -- Gewicht = wie oft der Typ vorkommt (höher = häufiger)
 local TYPEN = {
-	{ Name = "Wohnhaus", Gewicht = 30 },
+	{ Name = "Wohnhaus", Gewicht = 26 },
+	{ Name = "Bauernhaus", Gewicht = 14 },
 	{ Name = "Teehaus", Gewicht = 18 },
 	{ Name = "Kaufmannshaus", Gewicht = 24 },
 	{ Name = "Hofhaus", Gewicht = 18 },
