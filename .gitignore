@@ -1,0 +1,11 @@
+# Roblox-Dateien, die Rojo erzeugt
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+*.lock
+sourcemap.json
+
+# System
+.DS_Store
+Thumbs.db
