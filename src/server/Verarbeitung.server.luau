@@ -36,6 +36,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Fortschritt = require(script.Parent.Fortschritt)
+local Statistik = require(script.Parent.Statistik)
 local Verarbeitung = GameConfig.Verarbeitung
 
 ----------------------------------------------------------------------
@@ -226,6 +227,11 @@ local function ziegelAusgeben(spieler, veredelungId)
 		local ziegel = anzahl * GameConfig.ziegelProStein(artId)
 		wert.Value += ziegel
 		ziegelGesamt += ziegel
+	end
+
+	Statistik.zaehlen(spieler, "Ziegel", ladung.Anzahl)
+	if veredelungId then
+		Statistik.zaehlen(spieler, veredelungId, ladung.Anzahl) -- "Poliert" oder "Verzaubert"
 	end
 
 	local veredelung = veredelungId and GameConfig.veredelung(veredelungId)

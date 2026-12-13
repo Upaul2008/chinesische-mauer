@@ -25,6 +25,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
 local WerkzeugModelle = require(script.Parent.WerkzeugModelle)
 
 local Fortschritt = {}
@@ -338,6 +339,7 @@ function Fortschritt.werkzeugKaufen(spieler, werkzeugId)
 	if schonFrei then
 		return true, werkzeug.Name .. " ist wieder wie neu!"
 	end
+	Statistik.zaehlen(spieler, "Werkzeuge", 1)
 	return true, werkzeug.Name .. " freigeschaltet und gleich in der Hand!"
 end
 
@@ -412,6 +414,7 @@ function Fortschritt.werkzeugUpgraden(spieler, werkzeugId)
 		w.Haltbarkeit[werkzeugId] += Fortschritt.maxHaltbarkeit(spieler, werkzeug) - vorher
 	end
 	Fortschritt.aktualisieren(spieler)
+	Statistik.zaehlen(spieler, "WerkzeugUpgrades", 1)
 	return true, werkzeug.Name .. " ist jetzt auf Stufe " .. stufe + 1 .. "!"
 end
 
@@ -441,6 +444,7 @@ function Fortschritt.dynamitNehmen(spieler)
 	end
 	w.Dynamit -= 1
 	spieler:SetAttribute("Dynamit", w.Dynamit)
+	Statistik.zaehlen(spieler, "Dynamit", 1)
 	return true
 end
 
@@ -462,6 +466,7 @@ function Fortschritt.skillpunktKaufen(spieler)
 	baum.Gekauft += 1
 	baum.Punkte += 1
 	Fortschritt.aktualisieren(spieler)
+	Statistik.zaehlen(spieler, "Skillpunkte", 1)
 	return true, "Skillpunkt gekauft! Du hast jetzt " .. baum.Punkte .. "."
 end
 
@@ -496,6 +501,7 @@ function Fortschritt.faehigkeitLernen(spieler, faehigkeitId)
 	baum.Punkte -= faehigkeit.Kosten
 	baum.Gelernt[faehigkeit.Id] = true
 	Fortschritt.aktualisieren(spieler)
+	Statistik.zaehlen(spieler, "Faehigkeiten", 1)
 	return true, faehigkeit.Name .. " gelernt!"
 end
 
@@ -521,6 +527,7 @@ function Fortschritt.upgradeKaufen(spieler, upgradeId)
 	gold.Value -= preis
 	stufen[upgrade.Id] = stufe + 1
 	Fortschritt.aktualisieren(spieler)
+	Statistik.zaehlen(spieler, "Upgrades", 1)
 	return true, upgrade.Name .. " ist jetzt auf Stufe " .. stufe + 1 .. "!"
 end
 
