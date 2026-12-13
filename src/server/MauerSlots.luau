@@ -25,7 +25,7 @@ local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
-local Deko = require(script.Parent.Deko)
+local Landschaften = require(script.Parent.Landschaften)
 
 local S = GameConfig.MauerStrecke
 local ZIEGEL_LANG = GameConfig.ZiegelGroesse.Z -- entlang der Mauer
@@ -45,6 +45,10 @@ local MauerSlots = {}
 -- Feuert, wenn die Mauer neu aufgebaut wurde (Spielstand geladen, Rebirth).
 -- Mauer.server.luau hört darauf und sucht dann den nächsten freien Platz.
 MauerSlots.Geladen = Instance.new("BindableEvent")
+
+-- Feuert mit (spieler, nummer), wenn ein Spieler einen Abschnitt fertig gebaut hat
+-- (Mauer.server.luau feuert es). Meilensteine.luau feiert dann, falls dort einer steht.
+MauerSlots.AbschnittFertig = Instance.new("BindableEvent")
 
 MauerSlots.ProAbschnitt = PRO_ABSCHNITT
 
@@ -83,6 +87,9 @@ local function abschnittEndeX(nummer)
 	return abschnittStartX(nummer) + ABSCHNITT_LAENGE
 end
 
+MauerSlots.abschnittStartX = abschnittStartX
+MauerSlots.abschnittEndeX = abschnittEndeX
+
 -- Leicht hellere oder dunklere Farbe, damit die Mauer lebendig aussieht
 local function zufallsFarbe(farbe)
 	local helligkeit = (math.random() - 0.5) * 0.16
@@ -105,24 +112,18 @@ end
 -- Landschaft vor der Mauer: Wiese, Straße und Bäume
 ----------------------------------------------------------------------
 
-local WIESE_STUECK = 200 -- so lang ist ein Stück Wiese (Studs)
-local KARTEN_TIEFE = 600 -- wie in MapSetup (Nord-Süd)
+local WIESE_STUECK = 200 -- so lang ist ein Stück Landschaft (Studs)
 local wieseBisX = GameConfig.Zonen.Mauer.Position.X + 100 -- bis hier reicht die Wiese von MapSetup
 local strasseBisX = GameConfig.Zonen.Mauer.Position.X - 20 -- bis hier reicht die Straße von MapSetup
 local landNummer = 0
 
-local function baum(ort, zufall, eltern)
-	local modell = Instance.new("Model")
-	modell.Name = "Baum"
-	modell.Parent = eltern
-	local hoehe = zufall:NextNumber(6, 11)
-	local stamm = BauHelfer.neuesTeil("Stamm", Vector3.new(hoehe, 1.4, 1.4), ort + Vector3.new(0, hoehe / 2, 0), Color3.fromRGB(100, 70, 45), Enum.Material.Wood, modell)
-	stamm.Shape = Enum.PartType.Cylinder
-	stamm.Orientation = Vector3.new(0, 0, 90)
-	local groesse = zufall:NextNumber(7, 11)
-	local gruen = ({ Color3.fromRGB(60, 120, 50), Color3.fromRGB(80, 140, 60), Color3.fromRGB(45, 100, 45) })[zufall:NextInteger(1, 3)]
-	local krone = BauHelfer.neuesTeil("Krone", Vector3.new(groesse, groesse, groesse), ort + Vector3.new(0, hoehe + 1, 0), gruen, Enum.Material.Grass, modell)
-	krone.Shape = Enum.PartType.Ball
+-- Feuert mit (von, bis), wenn ein neues Stück Landschaft gebaut wurde.
+-- Meilensteine.luau baut dann Tore, Dörfer usw., die in diesem Stück stehen.
+MauerSlots.LandschaftGebaut = Instance.new("BindableEvent")
+
+-- Bis zu welcher X-Stelle die Landschaft schon gebaut ist
+function MauerSlots.landschaftBisX()
+	return wieseBisX
 end
 
 local function landschaftBis(zielX)
@@ -130,26 +131,10 @@ local function landschaftBis(zielX)
 		landNummer += 1
 		local von, bis = wieseBisX, wieseBisX + WIESE_STUECK
 		local stueck = BauHelfer.neuerOrdner("Land" .. landNummer, landOrdner)
-		BauHelfer.neuesTeil("Wiese", Vector3.new(WIESE_STUECK, 10, KARTEN_TIEFE), Vector3.new((von + bis) / 2, -5, 0), Color3.fromRGB(106, 140, 72), Enum.Material.Grass, stueck)
-		-- Ein paar Bäume links und rechts, aber nicht auf Straße oder Mauer
-		local zufall = Random.new(1000 + landNummer)
-		for _ = 1, 10 do
-			local z = if zufall:NextNumber() < 0.5 then zufall:NextNumber(-280, -32) else zufall:NextNumber(16, 280)
-			baum(Vector3.new(zufall:NextNumber(von + 4, bis - 4), 0, z), zufall, stueck)
-		end
-		-- Etwas Abwechslung: Felsen, Kiefern und Bambus wie in der übrigen Landschaft
-		for i = 1, 6 do
-			local z = if zufall:NextNumber() < 0.5 then zufall:NextNumber(-280, -40) else zufall:NextNumber(24, 280)
-			local ort = Vector3.new(zufall:NextNumber(von + 4, bis - 4), 0, z)
-			if i <= 3 then
-				Deko.felsen(ort, zufall:NextNumber(2, 5), stueck)
-			elseif i <= 5 then
-				Deko.kiefer(ort, stueck)
-			else
-				Deko.bambus(ort, stueck)
-			end
-		end
+		-- Boden und Pflanzen je nach Landschaft (Wiese, Steppe, Berge ...), siehe Landschaften.luau
+		Landschaften.stueck(von, bis, stueck, landNummer)
 		wieseBisX = bis
+		MauerSlots.LandschaftGebaut:Fire(von, bis)
 	end
 	while strasseBisX < zielX do
 		local von, bis = strasseBisX, strasseBisX + WIESE_STUECK

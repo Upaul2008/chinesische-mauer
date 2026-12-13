@@ -44,6 +44,7 @@ local Fortschritt = require(script.Parent.Fortschritt)
 local FahrzeugBesitz = require(script.Parent.FahrzeugBesitz)
 local MauerSlots = require(script.Parent.MauerSlots)
 local Ziele = require(script.Parent.Ziele)
+local Meilensteine = require(script.Parent.Meilensteine)
 local Einstellungen = GameConfig.DataStore
 
 ----------------------------------------------------------------------
@@ -132,6 +133,7 @@ local function spielstandSammeln(spieler)
 		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
 		Mauer = MauerSlots.speichern(),
 		Ziele = Ziele.speichern(spieler), -- Statistiken, Tutorial, Aufträge, Erfolge
+		Meilensteine = Meilensteine.speichern(spieler), -- weitester je gebauter Abschnitt
 	}
 
 	-- Steine, die noch in der Werkbank liegen, kommen als Rohsteine zurück ins Inventar
@@ -273,6 +275,7 @@ local function laden(spieler)
 
 	-- Mauer
 	mauerAufbauen(stand.Mauer)
+	Meilensteine.laden(spieler, stand.Meilensteine)
 
 	-- Tutorial, Aufträge und Erfolge (alte Spielstände ohne diesen Eintrag bekommen das Tutorial)
 	Ziele.laden(spieler, stand.Ziele)

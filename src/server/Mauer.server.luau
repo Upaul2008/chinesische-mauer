@@ -338,6 +338,26 @@ zumEndePrompt.Triggered:Connect(function(spieler)
 	meldung(spieler, "Willkommen am Bauende! Zurück geht's am Wegweiser.")
 end)
 
+-- Knopf "Zum Bauende" im Bild (Taste M, auf dem Handy ein runder Knopf): von überall aus reisen.
+-- Siehe src/client/Meilensteine.client.luau. Kurze Abklingzeit, damit niemand dauernd springt.
+local MeilensteinConfig = require(ReplicatedStorage.Shared.MeilensteinConfig)
+local knopfReiseEvent = neuesRemoteEvent(MeilensteinConfig.ReiseRemote)
+local letzteKnopfReise = {} -- [spieler] = os.clock()
+knopfReiseEvent.OnServerEvent:Connect(function(spieler)
+	local jetzt = os.clock()
+	local rest = MeilensteinConfig.ReiseAbklingzeit - (jetzt - (letzteKnopfReise[spieler] or -math.huge))
+	if rest > 0 then
+		meldung(spieler, "Gleich wieder! Noch " .. math.ceil(rest) .. " Sekunden.")
+		return
+	end
+	letzteKnopfReise[spieler] = jetzt
+	reisen(spieler, strassenPunkt(MauerSlots.bauEnde().X - 8))
+	meldung(spieler, "Willkommen am Bauende!")
+end)
+Players.PlayerRemoving:Connect(function(spieler)
+	letzteKnopfReise[spieler] = nil
+end)
+
 zumAnfangPrompt.Triggered:Connect(function(spieler)
 	reisen(spieler, strassenPunkt(Strecke.StartX - 24))
 end)
@@ -443,6 +463,7 @@ local function einenZiegelSetzen(spieler)
 			text = "Abschnitt " .. abschnittFertig .. " ist fertig, ein Wachturm steht! Weiter geht's."
 		end
 		meldung(spieler, text)
+		MauerSlots.AbschnittFertig:Fire(spieler, abschnittFertig) -- Meilensteine feiern
 	end
 	zielAktualisieren()
 	if abschnittFertig then
