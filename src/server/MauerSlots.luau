@@ -25,6 +25,7 @@ local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
+local Deko = require(script.Parent.Deko)
 
 local S = GameConfig.MauerStrecke
 local ZIEGEL_LANG = GameConfig.ZiegelGroesse.Z -- entlang der Mauer
@@ -135,6 +136,18 @@ local function landschaftBis(zielX)
 		for _ = 1, 10 do
 			local z = if zufall:NextNumber() < 0.5 then zufall:NextNumber(-280, -32) else zufall:NextNumber(16, 280)
 			baum(Vector3.new(zufall:NextNumber(von + 4, bis - 4), 0, z), zufall, stueck)
+		end
+		-- Etwas Abwechslung: Felsen, Kiefern und Bambus wie in der übrigen Landschaft
+		for i = 1, 6 do
+			local z = if zufall:NextNumber() < 0.5 then zufall:NextNumber(-280, -40) else zufall:NextNumber(24, 280)
+			local ort = Vector3.new(zufall:NextNumber(von + 4, bis - 4), 0, z)
+			if i <= 3 then
+				Deko.felsen(ort, zufall:NextNumber(2, 5), stueck)
+			elseif i <= 5 then
+				Deko.kiefer(ort, stueck)
+			else
+				Deko.bambus(ort, stueck)
+			end
 		end
 		wieseBisX = bis
 	end
