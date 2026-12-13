@@ -2,12 +2,14 @@
 --
 -- Was dieses Skript macht:
 --   1. Drückst du vor dem Werkzeugladen E ("Einkaufen"), geht das Werkzeug-Fenster auf.
---      Dort schaltest du Hacken frei, kaufst neue, wenn eine kaputt ist, und nimmst eine in die Hand.
+--      Dort schaltest du Werkzeuge frei, verbesserst sie einzeln, kaufst Ersatz, wenn eins
+--      kaputt ist, nimmst eins in die Hand und kaufst Dynamit.
 --   2. Vor dem Laden "Fähigkeiten" geht der Skilltree auf. Oben kaufst du Skillpunkte mit Gold,
 --      darunter klickst du eine Fähigkeit an und lernst sie mit "Lernen".
 --   3. Im Laden "Upgrades" baust du Rucksack, Griff, Schuhe, Werkbank und Kelle Stufe für Stufe aus.
 --   4. Im Antiquitätenladen verkaufst du deine Funde aus der Grube.
---   5. Unten links steht immer, welche Hacke du in der Hand hast und wie lange sie noch hält.
+--   5. Unten links steht immer, welches Werkzeug du in der Hand hast, wie lange es noch hält
+--      und wie viel Dynamit du hast.
 --   6. Nur in Studio: Taste H gibt 1000 Gold zum Testen.
 --
 -- Was wirklich passiert (Gold abziehen usw.), entscheidet der Server
@@ -169,7 +171,7 @@ end
 -- Werkzeugladen-Fenster
 ----------------------------------------------------------------------
 
-local werkzeugFenster = neuesFenster("WerkzeugladenFenster", 540, 470, "Werkzeugladen")
+local werkzeugFenster = neuesFenster("WerkzeugladenFenster", 600, 540, "Werkzeugladen")
 
 local werkzeugInfo = label(werkzeugFenster, 15, false)
 werkzeugInfo.Position = UDim2.fromOffset(16, 44)
@@ -177,7 +179,7 @@ werkzeugInfo.Size = UDim2.new(1, -32, 0, 36)
 werkzeugInfo.TextColor3 = GRAU
 werkzeugInfo.TextWrapped = true
 werkzeugInfo.TextYAlignment = Enum.TextYAlignment.Top
-werkzeugInfo.Text = "Bessere Hacken graben größere Kuhlen. Einmal freischalten, und wenn sie kaputt ist, kaufst du billig eine neue."
+werkzeugInfo.Text = "Jedes Werkzeug gräbt anders. Einmal freischalten, dann einzeln verbessern. Ist es kaputt, kaufst du billig Ersatz."
 
 local werkzeugListe = Instance.new("ScrollingFrame")
 werkzeugListe.Position = UDim2.fromOffset(12, 86)
@@ -200,24 +202,49 @@ local function zahl(wert)
 	return (text:gsub("%.", ","))
 end
 
+local function faehigkeitName(id)
+	local faehigkeit = GameConfig.faehigkeit(id)
+	return if faehigkeit then faehigkeit.Name else id
+end
+
+-- Was das Werkzeug besonders macht (eine kurze Zeile)
+local BESONDERS = {
+	Faust = "Deine Hände. Gehen nie kaputt.",
+	Schraubenzieher = "Kratzt etwas mehr Stein ab als die Faust.",
+	Schaufel = "Gräbt deutlich größere Kuhlen.",
+	Spitzhacke = "Große Kuhlen, kräftige Schläge.",
+	Bohrer = "Kleinere Kuhle, aber fast keine Pause: Maustaste gedrückt halten!",
+	Maschine = "Du sitzt in einer Kabine mit Riesenbohrer. Gedrückt halten, große Reichweite.",
+}
+
+local UP = GameConfig.WerkzeugUpgrade
 local werkzeugZeilen = {} -- [Id] = { Teile der Zeile }
+
+local function zeilenKnopf(zeile, y, farbe)
+	local k = knopf(zeile, 13)
+	k.AnchorPoint = Vector2.new(1, 0)
+	k.Position = UDim2.new(1, -10, 0, y)
+	k.Size = UDim2.fromOffset(150, 26)
+	k.BackgroundColor3 = farbe
+	return k
+end
 
 for nummer, werkzeug in GameConfig.Werkzeuge do
 	local zeile = Instance.new("Frame")
 	zeile.Name = werkzeug.Id
-	zeile.Size = UDim2.new(1, -8, 0, 76)
+	zeile.Size = UDim2.new(1, -8, 0, 100)
 	zeile.BackgroundColor3 = MITTEL
 	zeile.LayoutOrder = nummer
 	zeile.Parent = werkzeugListe
 	ecken(zeile, 8)
 
-	-- Farbiges Kästchen mit der Stufe
+	-- Farbiges Kästchen mit der Nummer
 	local bild = Instance.new("TextLabel")
-	bild.Position = UDim2.fromOffset(10, 14)
-	bild.Size = UDim2.fromOffset(48, 48)
+	bild.Position = UDim2.fromOffset(10, 10)
+	bild.Size = UDim2.fromOffset(44, 44)
 	bild.BackgroundColor3 = werkzeug.Farbe
 	bild.Font = Enum.Font.GothamBold
-	bild.TextSize = 22
+	bild.TextSize = 20
 	bild.TextColor3 = Color3.new(1, 1, 1)
 	bild.TextStrokeTransparency = 0.4
 	bild.Text = tostring(nummer)
@@ -225,24 +252,28 @@ for nummer, werkzeug in GameConfig.Werkzeuge do
 	ecken(bild, 8)
 
 	local name = label(zeile, 18, true)
-	name.Position = UDim2.fromOffset(70, 6)
-	name.Size = UDim2.new(1, -230, 0, 22)
-	name.Text = werkzeug.Name
+	name.Position = UDim2.fromOffset(64, 4)
+	name.Size = UDim2.new(1, -240, 0, 22)
+
+	local besonders = label(zeile, 12, false)
+	besonders.Position = UDim2.fromOffset(64, 25)
+	besonders.Size = UDim2.new(1, -240, 0, 16)
+	besonders.TextColor3 = Color3.fromRGB(210, 200, 180)
+	besonders.TextWrapped = true
+	besonders.Text = BESONDERS[werkzeug.Art] or ""
 
 	local werte = label(zeile, 13, false)
-	werte.Position = UDim2.fromOffset(70, 29)
-	werte.Size = UDim2.new(1, -230, 0, 18)
+	werte.Position = UDim2.fromOffset(64, 44)
+	werte.Size = UDim2.new(1, -240, 0, 18)
 	werte.TextColor3 = GRAU
-	werte.Text = "Kraft " .. werkzeug.Kraft .. "  ·  Pause " .. zahl(werkzeug.Abklingzeit) .. " s  ·  "
-		.. (if werkzeug.Haltbarkeit == 0 then "hält ewig" else "hält " .. werkzeug.Haltbarkeit .. " Schläge")
 
 	local zustand = label(zeile, 13, false)
-	zustand.Position = UDim2.fromOffset(70, 50)
-	zustand.Size = UDim2.new(1, -230, 0, 18)
+	zustand.Position = UDim2.fromOffset(64, 76)
+	zustand.Size = UDim2.new(1, -240, 0, 18)
 
-	-- Haltbarkeits-Balken (nur bei freigeschalteten Hacken, die kaputtgehen können)
+	-- Haltbarkeits-Balken (nur bei freigeschalteten Werkzeugen, die kaputtgehen können)
 	local balken = Instance.new("Frame")
-	balken.Position = UDim2.fromOffset(70, 54)
+	balken.Position = UDim2.fromOffset(64, 80)
 	balken.Size = UDim2.new(1, -330, 0, 10)
 	balken.BackgroundColor3 = Color3.fromRGB(20, 18, 15)
 	balken.Parent = zeile
@@ -253,22 +284,23 @@ for nummer, werkzeug in GameConfig.Werkzeuge do
 	fuellung.Parent = balken
 	ecken(fuellung, 5)
 
-	local kaufen = knopf(zeile, 14)
-	kaufen.Name = "Kaufen"
-	kaufen.AnchorPoint = Vector2.new(1, 0)
-	kaufen.Position = UDim2.new(1, -10, 0, 6)
-	kaufen.Size = UDim2.fromOffset(140, 30)
+	local stufenText = label(zeile, 13, true)
+	stufenText.Position = UDim2.fromOffset(64, 60)
+	stufenText.Size = UDim2.new(1, -240, 0, 16)
+	stufenText.TextColor3 = Color3.fromRGB(150, 210, 150)
 
-	local ausruesten = knopf(zeile, 14)
-	ausruesten.Name = "Ausruesten"
-	ausruesten.AnchorPoint = Vector2.new(1, 0)
-	ausruesten.Position = UDim2.new(1, -10, 0, 40)
-	ausruesten.Size = UDim2.fromOffset(140, 30)
-	ausruesten.BackgroundColor3 = Color3.fromRGB(70, 110, 180)
+	local kaufen = zeilenKnopf(zeile, 6, Color3.fromRGB(200, 150, 40))
+	local upgraden = zeilenKnopf(zeile, 37, GRUEN)
+	local ausruesten = zeilenKnopf(zeile, 68, Color3.fromRGB(70, 110, 180))
 
 	kaufen.Activated:Connect(function()
 		if kaufen.Active then
 			ladenAktionEvent:FireServer("WerkzeugKaufen", werkzeug.Id)
+		end
+	end)
+	upgraden.Activated:Connect(function()
+		if upgraden.Active then
+			ladenAktionEvent:FireServer("WerkzeugUpgraden", werkzeug.Id)
 		end
 	end)
 	ausruesten.Activated:Connect(function()
@@ -279,18 +311,61 @@ for nummer, werkzeug in GameConfig.Werkzeuge do
 
 	werkzeugZeilen[werkzeug.Id] = {
 		Zeile = zeile,
+		Name = name,
+		Werte = werte,
 		Zustand = zustand,
+		Stufe = stufenText,
 		Balken = balken,
 		Fuellung = fuellung,
 		Kaufen = kaufen,
+		Upgraden = upgraden,
 		Ausruesten = ausruesten,
 	}
 end
 
-local function faehigkeitName(id)
-	local faehigkeit = GameConfig.faehigkeit(id)
-	return if faehigkeit then faehigkeit.Name else id
-end
+-- Ganz unten: Dynamit (immer kaufbar)
+local dynamitZeile = Instance.new("Frame")
+dynamitZeile.Size = UDim2.new(1, -8, 0, 70)
+dynamitZeile.BackgroundColor3 = Color3.fromRGB(75, 45, 40)
+dynamitZeile.LayoutOrder = 1000
+dynamitZeile.Parent = werkzeugListe
+ecken(dynamitZeile, 8)
+
+local dynamitBild = Instance.new("TextLabel")
+dynamitBild.Position = UDim2.fromOffset(10, 13)
+dynamitBild.Size = UDim2.fromOffset(44, 44)
+dynamitBild.BackgroundColor3 = Color3.fromRGB(200, 40, 35)
+dynamitBild.Font = Enum.Font.GothamBold
+dynamitBild.TextSize = 13
+dynamitBild.TextColor3 = Color3.new(1, 1, 1)
+dynamitBild.Text = "TNT"
+dynamitBild.Parent = dynamitZeile
+ecken(dynamitBild, 8)
+
+local dynamitName = label(dynamitZeile, 18, true)
+dynamitName.Position = UDim2.fromOffset(64, 6)
+dynamitName.Size = UDim2.new(1, -240, 0, 22)
+dynamitName.Text = "Dynamit"
+
+local dynamitText = label(dynamitZeile, 13, false)
+dynamitText.Position = UDim2.fromOffset(64, 28)
+dynamitText.Size = UDim2.new(1, -240, 0, 36)
+dynamitText.TextWrapped = true
+dynamitText.TextYAlignment = Enum.TextYAlignment.Top
+dynamitText.TextColor3 = GRAU
+
+local dynamitEins = zeilenKnopf(dynamitZeile, 6, Color3.fromRGB(200, 60, 40))
+local dynamitZehn = zeilenKnopf(dynamitZeile, 37, Color3.fromRGB(200, 60, 40))
+dynamitEins.Activated:Connect(function()
+	if dynamitEins.Active then
+		ladenAktionEvent:FireServer("DynamitKaufen", "1")
+	end
+end)
+dynamitZehn.Activated:Connect(function()
+	if dynamitZehn.Active then
+		ladenAktionEvent:FireServer("DynamitKaufen", "10")
+	end
+end)
 
 local function werkzeugFensterAktualisieren()
 	if not daten then
@@ -299,33 +374,44 @@ local function werkzeugFensterAktualisieren()
 	local w = daten.Werkzeuge
 	local gold = goldWert()
 	local gelernt = daten.Skilltree.Gelernt
+	local stufen = w.Stufen or {}
 
 	for _, werkzeug in GameConfig.Werkzeuge do
 		local z = werkzeugZeilen[werkzeug.Id]
 		local frei = w.Freigeschaltet[werkzeug.Id] == true
 		local rest = w.Haltbarkeit[werkzeug.Id] or 0
+		local stufe = stufen[werkzeug.Id] or 0
+		local voll = GameConfig.werkzeugHaltbarkeit(werkzeug, stufe)
 		local ewig = werkzeug.Haltbarkeit == 0
 		local heil = frei and (ewig or rest > 0)
 		local inDerHand = w.Ausgeruestet == werkzeug.Id
 		local gesperrt = werkzeug.BrauchtFaehigkeit ~= nil and not gelernt[werkzeug.BrauchtFaehigkeit]
 		local nachkauf = (daten.NachkaufPreise and daten.NachkaufPreise[werkzeug.Id]) or werkzeug.NachkaufPreis
 
+		-- Werte mit der aktuellen Stufe (ohne Skilltree, damit man die Werkzeuge vergleichen kann)
+		local radius = werkzeug.Radius * (1 + UP.Radius * stufe)
+		local pause = werkzeug.Abklingzeit * math.max(0.3, 1 + UP.Abklingzeit * stufe)
+		z.Name.Text = werkzeug.Name .. (if stufe > 0 then "  +" .. stufe else "")
+		z.Werte.Text = "Kuhle " .. zahl(radius) .. "  ·  Pause " .. zahl(pause) .. " s  ·  "
+			.. (if ewig then "hält ewig" else "hält " .. voll .. " Schläge")
+
 		z.Zeile.BackgroundColor3 = if inDerHand then Color3.fromRGB(70, 82, 60) else MITTEL
 		z.Balken.Visible = frei and not ewig
 		z.Zustand.Visible = not z.Balken.Visible
+		z.Stufe.Visible = frei
+		z.Stufe.Text = "Stufe " .. stufe .. " / " .. UP.MaxStufe .. "   " .. string.rep("■", stufe) .. string.rep("□", UP.MaxStufe - stufe)
 
 		if z.Balken.Visible then
-			local anteil = math.clamp(rest / werkzeug.Haltbarkeit, 0, 1)
+			local anteil = math.clamp(rest / math.max(1, voll), 0, 1)
 			z.Fuellung.Size = UDim2.fromScale(anteil, 1)
 			z.Fuellung.BackgroundColor3 = if anteil > 0.5 then GRUEN elseif anteil > 0.2 then GOLD else ROT
 			z.Fuellung.Visible = anteil > 0
 		end
 
-		-- Oberer Knopf: freischalten oder neu kaufen
+		-- Knopf 1: freischalten oder Ersatz kaufen
 		if ewig then
 			z.Kaufen.Visible = false
-			z.Zustand.Text = "Deine erste Hacke. Geht nie kaputt."
-			z.Zustand.TextColor3 = GRAU
+			z.Zustand.Text = ""
 		elseif not frei and gesperrt then
 			z.Kaufen.Visible = true
 			z.Kaufen.Text = "Gesperrt"
@@ -339,12 +425,23 @@ local function werkzeugFensterAktualisieren()
 			z.Zustand.Text = "Noch nicht freigeschaltet"
 			z.Zustand.TextColor3 = GRAU
 		else
-			z.Kaufen.Visible = rest < werkzeug.Haltbarkeit
-			z.Kaufen.Text = (if rest <= 0 then "Neu kaufen: " else "Neue: ") .. nachkauf .. " Gold"
+			z.Kaufen.Visible = rest < voll
+			z.Kaufen.Text = (if rest <= 0 then "Ersatz: " else "Wie neu: ") .. nachkauf .. " Gold"
 			knopfAktiv(z.Kaufen, gold >= nachkauf, Color3.fromRGB(200, 150, 40))
 		end
 
-		-- Unterer Knopf: in die Hand nehmen
+		-- Knopf 2: verbessern
+		z.Upgraden.Visible = frei
+		if stufe >= UP.MaxStufe then
+			z.Upgraden.Text = "Ganz verbessert"
+			knopfAktiv(z.Upgraden, false, GRUEN)
+		else
+			local preis = GameConfig.werkzeugUpgradePreis(werkzeug, stufe)
+			z.Upgraden.Text = "Verbessern: " .. preis .. " Gold"
+			knopfAktiv(z.Upgraden, gold >= preis, GRUEN)
+		end
+
+		-- Knopf 3: in die Hand nehmen
 		z.Ausruesten.Visible = frei
 		if inDerHand then
 			z.Ausruesten.Text = "In der Hand"
@@ -357,6 +454,13 @@ local function werkzeugFensterAktualisieren()
 			knopfAktiv(z.Ausruesten, false, GRUEN)
 		end
 	end
+
+	local preis = GameConfig.Dynamit.Preis
+	dynamitText.Text = "Sprengt ein riesiges Loch. In der Grube mit T werfen. Du hast: " .. (w.Dynamit or 0) .. " Stangen."
+	dynamitEins.Text = "1 Stange: " .. preis .. " Gold"
+	knopfAktiv(dynamitEins, gold >= preis, Color3.fromRGB(200, 60, 40))
+	dynamitZehn.Text = "10 Stangen: " .. preis * 10 .. " Gold"
+	knopfAktiv(dynamitZehn, gold >= preis * 10, Color3.fromRGB(200, 60, 40))
 end
 
 ----------------------------------------------------------------------
@@ -852,7 +956,7 @@ hud.Parent = spieler:WaitForChild("PlayerGui")
 local hudKasten = Instance.new("Frame")
 hudKasten.AnchorPoint = Vector2.new(0, 1)
 hudKasten.Position = UDim2.new(0, 16, 1, -16)
-hudKasten.Size = UDim2.fromOffset(200, 50)
+hudKasten.Size = UDim2.fromOffset(230, 50)
 hudKasten.BackgroundColor3 = DUNKEL
 hudKasten.BackgroundTransparency = 0.2
 hudKasten.Parent = hud
@@ -861,6 +965,14 @@ ecken(hudKasten, 10)
 local hudName = label(hudKasten, 16, true)
 hudName.Position = UDim2.fromOffset(12, 5)
 hudName.Size = UDim2.new(1, -24, 0, 20)
+
+-- Rechts oben im Kasten: wie viel Dynamit man hat
+local hudDynamit = label(hudKasten, 13, true)
+hudDynamit.AnchorPoint = Vector2.new(1, 0)
+hudDynamit.Position = UDim2.new(1, -12, 0, 7)
+hudDynamit.Size = UDim2.fromOffset(90, 18)
+hudDynamit.TextXAlignment = Enum.TextXAlignment.Right
+hudDynamit.TextColor3 = Color3.fromRGB(255, 130, 110)
 
 local hudBalken = Instance.new("Frame")
 hudBalken.Position = UDim2.fromOffset(12, 30)
@@ -883,7 +995,11 @@ hudZahl.ZIndex = 2
 
 local function hudAktualisieren()
 	local werkzeug = GameConfig.werkzeug(spieler:GetAttribute("Werkzeug") or "") or GameConfig.Werkzeuge[1]
-	hudName.Text = werkzeug.Name
+	local stufe = spieler:GetAttribute("WerkzeugStufe") or 0
+	hudName.Text = werkzeug.Name .. (if stufe > 0 then " +" .. stufe else "")
+	local dynamit = spieler:GetAttribute("Dynamit") or 0
+	hudDynamit.Visible = dynamit > 0
+	hudDynamit.Text = "TNT " .. dynamit .. " (T)"
 	hudName.TextColor3 = werkzeug.Farbe:Lerp(Color3.new(1, 1, 1), 0.4)
 	if werkzeug.Haltbarkeit == 0 then
 		hudFuellung.Size = UDim2.fromScale(1, 1)
@@ -892,15 +1008,18 @@ local function hudAktualisieren()
 		return
 	end
 	local rest = spieler:GetAttribute("WerkzeugHaltbarkeit") or 0
-	local anteil = math.clamp(rest / werkzeug.Haltbarkeit, 0, 1)
+	local voll = GameConfig.werkzeugHaltbarkeit(werkzeug, stufe)
+	local anteil = math.clamp(rest / math.max(1, voll), 0, 1)
 	hudFuellung.Size = UDim2.fromScale(anteil, 1)
 	hudFuellung.Visible = anteil > 0
 	hudFuellung.BackgroundColor3 = if anteil > 0.5 then GRUEN elseif anteil > 0.2 then GOLD else ROT
-	hudZahl.Text = math.ceil(rest) .. " / " .. werkzeug.Haltbarkeit
+	hudZahl.Text = math.ceil(rest) .. " / " .. voll
 end
 
 spieler:GetAttributeChangedSignal("Werkzeug"):Connect(hudAktualisieren)
 spieler:GetAttributeChangedSignal("WerkzeugHaltbarkeit"):Connect(hudAktualisieren)
+spieler:GetAttributeChangedSignal("WerkzeugStufe"):Connect(hudAktualisieren)
+spieler:GetAttributeChangedSignal("Dynamit"):Connect(hudAktualisieren)
 hudAktualisieren()
 
 ----------------------------------------------------------------------

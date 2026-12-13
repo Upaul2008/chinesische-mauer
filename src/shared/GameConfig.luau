@@ -271,26 +271,64 @@ GameConfig.Mauer = {
 	SpielerlisteZeigen = false, -- false = die Roblox-Spielerliste oben rechts ausblenden (sonst verdeckt sie das Inventar)
 }
 
--- Werkzeuge: Spitzhacken aus dem Werkzeugladen in der Stadt.
--- Wie in Mining-Simulatoren: Jede Hacke ist eine Stufe besser als die davor.
---   Preis         = einmal zahlen, dann ist die Hacke freigeschaltet
---   NachkaufPreis = eine neue Hacke derselben Sorte, wenn die alte kaputt ist (viel billiger)
---   Haltbarkeit   = so viele Schläge hält eine Hacke (0 = hält ewig, nur die Holzhacke)
---   Kraft         = Größe der Kuhle (wie GameConfig.Abbau.Kraft)
+-- Werkzeuge aus dem Werkzeugladen in der Stadt, vom schwächsten zum stärksten.
+-- Jedes Werkzeug fühlt sich anders an:
+--   Faust bis Spitzhacke: Die Kuhle wird mit jedem Werkzeug deutlich größer.
+--   Bohrer: kleinere Kuhle, aber fast keine Pause. Maustaste gedrückt halten = Dauerbohren.
+--   Grabmaschine: Du sitzt in einer Kabine mit großem Bohrer. Große Kuhle, kaum Pause, weite Reichweite.
+--
+--   Art           = wie das Werkzeug aussieht (Faust, Schraubenzieher, Schaufel, Spitzhacke, Bohrer, Maschine)
+--   Preis         = einmal zahlen, dann ist das Werkzeug freigeschaltet
+--   NachkaufPreis = ein neues Werkzeug derselben Sorte, wenn das alte kaputt ist (viel billiger)
+--   Haltbarkeit   = so viele Schläge hält es (0 = hält ewig, nur die Faust)
+--   Radius        = Größe der Kuhle in Studs (unter 2,5 nimmt Terrain kaum etwas weg!)
 --   Abklingzeit   = Sekunden Pause zwischen zwei Schlägen
+--   Halten        = true: Maustaste gedrückt halten gräbt immer weiter
+--   Reichweite    = so weit weg (in Studs) darf die Stelle sein
+--   UpgradePreis  = Preis für die erste Upgrade-Stufe dieses Werkzeugs (siehe GameConfig.WerkzeugUpgrade)
 --   BrauchtFaehigkeit = erst kaufbar, wenn diese Fähigkeit im Skilltree gelernt ist
--- Ist eine Hacke kaputt, nimmt man automatisch die beste andere, die man noch hat.
--- Die Holzhacke geht nie kaputt, damit man nie ohne Werkzeug dasteht.
+-- Ist ein Werkzeug kaputt, nimmt man automatisch das beste andere, das man noch hat.
 GameConfig.Werkzeuge = {
-	{ Id = "Holzhacke", Name = "Holzhacke", Preis = 0, NachkaufPreis = 0, Haltbarkeit = 0, Kraft = 1, Abklingzeit = 0.7, Farbe = Color3.fromRGB(150, 110, 70) },
-	{ Id = "Steinhacke", Name = "Steinhacke", Preis = 40, NachkaufPreis = 8, Haltbarkeit = 150, Kraft = 2, Abklingzeit = 0.65, Farbe = Color3.fromRGB(140, 140, 135) },
-	{ Id = "Eisenhacke", Name = "Eisenhacke", Preis = 200, NachkaufPreis = 30, Haltbarkeit = 250, Kraft = 3, Abklingzeit = 0.6, Farbe = Color3.fromRGB(190, 195, 200) },
-	{ Id = "Stahlhacke", Name = "Stahlhacke", Preis = 900, NachkaufPreis = 120, Haltbarkeit = 350, Kraft = 5, Abklingzeit = 0.55, Farbe = Color3.fromRGB(90, 120, 160) },
-	{ Id = "Jadehacke", Name = "Jadehacke", Preis = 4000, NachkaufPreis = 450, Haltbarkeit = 500, Kraft = 8, Abklingzeit = 0.5, Farbe = Color3.fromRGB(80, 170, 110), BrauchtFaehigkeit = "Meisterschmied" },
-	{ Id = "Drachenhacke", Name = "Drachenhacke", Preis = 15000, NachkaufPreis = 1500, Haltbarkeit = 700, Kraft = 12, Abklingzeit = 0.45, Farbe = Color3.fromRGB(200, 60, 40), BrauchtFaehigkeit = "Drachenschmiede" },
+	{ Id = "Faust", Name = "Faust", Art = "Faust", Preis = 0, NachkaufPreis = 0, Haltbarkeit = 0, Radius = 2.5, Abklingzeit = 0.8, Reichweite = 14, UpgradePreis = 10, Farbe = Color3.fromRGB(230, 180, 140) },
+	{ Id = "Schraubenzieher", Name = "Schraubenzieher", Art = "Schraubenzieher", Preis = 30, NachkaufPreis = 6, Haltbarkeit = 200, Radius = 2.9, Abklingzeit = 0.7, Reichweite = 16, UpgradePreis = 20, Farbe = Color3.fromRGB(220, 60, 50) },
+	{ Id = "Schaufel", Name = "Schaufel", Art = "Schaufel", Preis = 150, NachkaufPreis = 25, Haltbarkeit = 300, Radius = 3.5, Abklingzeit = 0.7, Reichweite = 18, UpgradePreis = 60, Farbe = Color3.fromRGB(150, 155, 160) },
+	{ Id = "Spitzhacke", Name = "Spitzhacke", Art = "Spitzhacke", Preis = 700, NachkaufPreis = 100, Haltbarkeit = 400, Radius = 4.3, Abklingzeit = 0.6, Reichweite = 18, UpgradePreis = 250, Farbe = Color3.fromRGB(90, 120, 160) },
+	{ Id = "Bohrer", Name = "Bohrer", Art = "Bohrer", Preis = 3500, NachkaufPreis = 400, Haltbarkeit = 3000, Radius = 3.0, Abklingzeit = 0.12, Halten = true, Reichweite = 16, UpgradePreis = 1000, Farbe = Color3.fromRGB(240, 170, 30), BrauchtFaehigkeit = "Meisterschmied" },
+	{ Id = "Grabmaschine", Name = "Grabmaschine", Art = "Maschine", Preis = 15000, NachkaufPreis = 1500, Haltbarkeit = 5000, Radius = 5.0, Abklingzeit = 0.15, Halten = true, Reichweite = 26, UpgradePreis = 4000, Farbe = Color3.fromRGB(245, 200, 40), BrauchtFaehigkeit = "Drachenschmiede" },
 }
 
--- Werkzeug über seine Id finden, z. B. GameConfig.werkzeug("Eisenhacke").Kraft
+-- Jedes Werkzeug kann man im Werkzeugladen einzeln verbessern (Stufe 0 bis MaxStufe).
+-- Pro Stufe: größere Kuhle, kürzere Pause, hält länger. Der Preis steigt mit jeder Stufe.
+-- Preis einer Stufe = UpgradePreis des Werkzeugs * PreisFaktor ^ (schon gekaufte Stufen)
+GameConfig.WerkzeugUpgrade = {
+	MaxStufe = 5,
+	PreisFaktor = 1.8,
+	Radius = 0.06, -- +6 % Kuhlengröße pro Stufe
+	Abklingzeit = -0.06, -- 6 % kürzere Pause pro Stufe
+	Haltbarkeit = 0.25, -- hält 25 % länger pro Stufe
+}
+
+-- Dynamit: kann man im Werkzeugladen immer kaufen, Stange für Stange.
+-- In der Grube mit der Taste T auf die Stelle werfen, auf die die Maus zeigt.
+GameConfig.Dynamit = {
+	Preis = 20, -- Gold pro Stange
+	Radius = 8, -- so groß ist das Loch nach der Explosion
+	Zuendzeit = 2, -- Sekunden bis zum Knall
+	Wurfweite = 45, -- so weit weg darf die Stelle sein
+	Taste = Enum.KeyCode.T,
+}
+
+-- Was kostet die nächste Upgrade-Stufe dieses Werkzeugs?
+function GameConfig.werkzeugUpgradePreis(werkzeug, stufe)
+	return math.floor(werkzeug.UpgradePreis * GameConfig.WerkzeugUpgrade.PreisFaktor ^ stufe + 0.5)
+end
+
+-- So viele Schläge hält ein Werkzeug auf dieser Upgrade-Stufe (0 = ewig)
+function GameConfig.werkzeugHaltbarkeit(werkzeug, stufe)
+	return math.floor(werkzeug.Haltbarkeit * (1 + GameConfig.WerkzeugUpgrade.Haltbarkeit * (stufe or 0)) + 0.5)
+end
+
+-- Werkzeug über seine Id finden, z. B. GameConfig.werkzeug("Schaufel").Radius
 function GameConfig.werkzeug(id)
 	for _, werkzeug in GameConfig.Werkzeuge do
 		if werkzeug.Id == id then
@@ -338,9 +376,9 @@ GameConfig.Skilltree = {
 		{ Id = "StarkeArme1", Platz = { 0.5, 0 }, Zweig = "Abbau", Name = "Starke Arme I", Kosten = 1, Wirkung = { Kraft = 0.2 } },
 		{ Id = "SchnellerSchlag1", Platz = { 0, 1 }, Zweig = "Abbau", Name = "Schneller Schlag I", Kosten = 1, Braucht = { "StarkeArme1" }, Wirkung = { Abklingzeit = -0.1 } },
 		{ Id = "StarkeArme2", Platz = { 1, 1 }, Zweig = "Abbau", Name = "Starke Arme II", Kosten = 2, Braucht = { "StarkeArme1" }, Wirkung = { Kraft = 0.3 } },
-		{ Id = "Meisterschmied", Platz = { 1, 2 }, Zweig = "Abbau", Name = "Meisterschmied", Kosten = 3, Braucht = { "StarkeArme2" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Jadehacke." },
+		{ Id = "Meisterschmied", Platz = { 1, 2 }, Zweig = "Abbau", Name = "Meisterschmied", Kosten = 3, Braucht = { "StarkeArme2" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir den Bohrer." },
 		{ Id = "SchnellerSchlag2", Platz = { 0, 2 }, Zweig = "Abbau", Name = "Schneller Schlag II", Kosten = 3, Braucht = { "SchnellerSchlag1", "StarkeArme2" }, Wirkung = { Abklingzeit = -0.15 } },
-		{ Id = "Drachenschmiede", Platz = { 1, 3 }, Zweig = "Abbau", Name = "Drachenschmiede", Kosten = 5, Braucht = { "Meisterschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Drachenhacke." },
+		{ Id = "Drachenschmiede", Platz = { 1, 3 }, Zweig = "Abbau", Name = "Ingenieur", Kosten = 5, Braucht = { "Meisterschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Grabmaschine." },
 
 		{ Id = "Rucksack1", Platz = { 0.5, 0 }, Zweig = "Tragen", Name = "Großer Rucksack I", Kosten = 1, Wirkung = { Tragkraft = 10 } },
 		{ Id = "FlinkeFuesse1", Platz = { 0, 1 }, Zweig = "Tragen", Name = "Flinke Füße I", Kosten = 1, Braucht = { "Rucksack1" }, Wirkung = { Laufen = 3 } },
@@ -459,6 +497,7 @@ GameConfig.Remotes = {
 	FortschrittDaten = "FortschrittDaten", -- Server -> Client: deine Werkzeuge und dein Skilltree
 	LadenAktion = "LadenAktion", -- Client -> Server: "Ich will das kaufen / ausrüsten / lernen / verkaufen"
 	TestGold = "TestGold", -- Client -> Server: nur in Studio, 1000 Gold zum Testen
+	DynamitWerfen = "DynamitWerfen", -- Client -> Server: "Wirf eine Stange Dynamit an diese Stelle"
 	RebirthFenster = "RebirthFenster", -- Server -> Client: "Zeig das Rebirth-Fenster" (mit: ist die Mauer lang genug? wie viele Abschnitte?)
 	RebirthBestaetigen = "RebirthBestaetigen", -- Client -> Server: "Ja, ich will neu anfangen"
 }

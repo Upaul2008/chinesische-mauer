@@ -196,7 +196,7 @@ anzeigeAktualisieren()
 
 -- Hinweise vom Server ein paar Sekunden lang zeigen
 local meldungNummer = 0
-abbauMeldungEvent.OnClientEvent:Connect(function(text)
+local function zeigeMeldung(text)
 	meldungNummer += 1
 	local dieseMeldung = meldungNummer
 	meldungText.Text = text
@@ -206,7 +206,8 @@ abbauMeldungEvent.OnClientEvent:Connect(function(text)
 			meldungText.Text = ""
 		end
 	end)
-end)
+end
+abbauMeldungEvent.OnClientEvent:Connect(zeigeMeldung)
 
 ----------------------------------------------------------------------
 -- Klicken, Vorschau-Kugel und Splitter
@@ -227,8 +228,8 @@ local function inDerGrube(punkt)
 end
 
 local function aktuellerRadius()
-	local kraft = spieler:GetAttribute("Kraft") or Abbau.Kraft
-	return Abbau.Radius * kraft ^ (1 / 3)
+	-- Den Radius rechnet der Server aus dem Werkzeug aus (siehe src/server/Fortschritt.luau)
+	return spieler:GetAttribute("Radius") or Abbau.Radius
 end
 
 -- Halb durchsichtige Kugel: zeigt, wo und wie groß die Kuhle wird
@@ -259,7 +260,7 @@ local function zielInReichweite()
 		return nil
 	end
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-	if not wurzel or (wurzel.Position - punkt).Magnitude > Abbau.Reichweite then
+	if not wurzel or (wurzel.Position - punkt).Magnitude > (spieler:GetAttribute("Reichweite") or Abbau.Reichweite) then
 		return nil
 	end
 	return punkt
@@ -385,7 +386,8 @@ local function hackeSchwingen()
 	end)
 end
 
-maus.Button1Down:Connect(function()
+-- Ein Schlag (oder beim Bohrer: ein kurzer Bohr-Stoß)
+local function schlagen()
 	local punkt = zielInReichweite()
 	if not punkt then
 		return
@@ -403,10 +405,64 @@ maus.Button1Down:Connect(function()
 	local farbe = materialFarbe(material)
 
 	local oberflaeche = maus.Hit.Position -- Splitter und Staub kommen aus der Oberfläche
-	splitter(oberflaeche, material, farbe)
-	staubwolke(oberflaeche, farbe)
-	kameraWackeln()
+	if spieler:GetAttribute("Halten") then
+		-- Bohrer und Grabmaschine schlagen sehr oft: weniger Splitter, kein Wackeln bei jedem Stoß
+		if math.random() < 0.35 then
+			splitter(oberflaeche, material, farbe)
+			staubwolke(oberflaeche, farbe)
+		end
+	else
+		splitter(oberflaeche, material, farbe)
+		staubwolke(oberflaeche, farbe)
+		kameraWackeln()
+		hackeSchwingen()
+	end
 	kugelPulsieren()
-	hackeSchwingen()
 	steinAbbauenEvent:FireServer(punkt)
+end
+
+-- Gedrückt halten: Bohrer und Grabmaschine graben weiter, solange die Maustaste unten ist
+local gedrueckt = false
+maus.Button1Down:Connect(function()
+	gedrueckt = true
+	schlagen()
+	if spieler:GetAttribute("Halten") then
+		task.spawn(function()
+			while gedrueckt and spieler:GetAttribute("Halten") do
+				task.wait(0.03)
+				schlagen()
+			end
+		end)
+	end
+end)
+maus.Button1Up:Connect(function()
+	gedrueckt = false
+end)
+
+----------------------------------------------------------------------
+-- Dynamit werfen (Taste T): fliegt auf die Stelle in der Grube, auf die die Maus zeigt
+----------------------------------------------------------------------
+
+local dynamitEvent = remotesOrdner:WaitForChild(GameConfig.Remotes.DynamitWerfen)
+local Dynamit = GameConfig.Dynamit
+
+game:GetService("UserInputService").InputBegan:Connect(function(eingabe, vomSpielBenutzt)
+	if vomSpielBenutzt or eingabe.KeyCode ~= Dynamit.Taste then
+		return
+	end
+	if (spieler:GetAttribute("Dynamit") or 0) <= 0 then
+		zeigeMeldung("Du hast kein Dynamit. Kauf welches im Werkzeugladen!")
+		return
+	end
+	local punkt = maus.Hit.Position
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	if not inDerGrube(punkt) then
+		zeigeMeldung("Zeig mit der Maus in die Grube, um Dynamit zu werfen.")
+		return
+	end
+	if wurzel and (wurzel.Position - punkt).Magnitude > Dynamit.Wurfweite then
+		zeigeMeldung("Zu weit weg zum Werfen!")
+		return
+	end
+	dynamitEvent:FireServer(punkt)
 end)

@@ -1,14 +1,14 @@
 -- Fortschritt: Welche Werkzeuge und Fähigkeiten hat ein Spieler, und was folgt daraus?
 --
 -- Dieses Modul merkt sich pro Spieler:
---   Werkzeuge: welche Hacken freigeschaltet sind, wie viele Schläge jede noch hält,
---              und welche Hacke man gerade in der Hand hat.
+--   Werkzeuge: welche Werkzeuge freigeschaltet sind, wie viele Schläge jedes noch hält,
+--              welche Upgrade-Stufe jedes hat, welches man in der Hand hat, wie viel Dynamit.
 --   Skilltree: wie viele Skillpunkte man hat, wie viele man schon gekauft hat,
 --              und welche Fähigkeiten gelernt sind.
 --   Upgrades:  welche Stufe jedes Upgrade aus dem Upgrades-Laden hat.
 --
 -- Daraus berechnet es die Spieler-Werte, die die anderen Skripte lesen (als Attribute):
---   Kraft, Abklingzeit, Tragkraft     -> Abbau.server.luau
+--   Radius, Abklingzeit, Reichweite, Halten, Tragkraft -> Abbau.server.luau
 --   ZeitProStein                      -> Verarbeitung.server.luau
 --   ZeitProZiegel, GoldFaktor         -> Mauer.server.luau
 --   FundFaktor                        -> Abbau.server.luau (Chance auf Funde)
@@ -25,6 +25,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local WerkzeugModelle = require(script.Parent.WerkzeugModelle)
 
 local Fortschritt = {}
 
@@ -52,14 +53,16 @@ end
 -- Leere Daten für einen neuen Spieler
 ----------------------------------------------------------------------
 
-local ERSTES_WERKZEUG = GameConfig.Werkzeuge[1].Id -- die Holzhacke
+local ERSTES_WERKZEUG = GameConfig.Werkzeuge[1].Id -- die Faust
 
 local function neueDaten()
 	return {
 		Werkzeuge = {
 			Freigeschaltet = { [ERSTES_WERKZEUG] = true },
-			Haltbarkeit = {}, -- [WerkzeugId] = so viele Schläge hält die aktuelle Hacke noch
+			Haltbarkeit = {}, -- [WerkzeugId] = so viele Schläge hält das Werkzeug noch
+			Stufen = {}, -- [WerkzeugId] = Upgrade-Stufe dieses Werkzeugs
 			Ausgeruestet = ERSTES_WERKZEUG,
+			Dynamit = 0, -- so viele Stangen Dynamit hat der Spieler
 		},
 		Skilltree = {
 			Punkte = 0, -- noch nicht ausgegebene Skillpunkte
@@ -115,7 +118,7 @@ function Fortschritt.upgradeWirkung(spieler)
 	return summe
 end
 
--- Hat die Hacke noch Schläge übrig? (Die Holzhacke hält immer.)
+-- Hat die Hacke noch Schläge übrig? (Die Faust hält immer.)
 function Fortschritt.werkzeugHeil(spieler, werkzeugId)
 	local werkzeug = GameConfig.werkzeug(werkzeugId)
 	local w = Fortschritt.holen(spieler).Werkzeuge
@@ -125,6 +128,16 @@ function Fortschritt.werkzeugHeil(spieler, werkzeugId)
 	return werkzeug.Haltbarkeit == 0 or (w.Haltbarkeit[werkzeugId] or 0) > 0
 end
 
+-- Upgrade-Stufe eines Werkzeugs (0 = nicht verbessert)
+function Fortschritt.stufe(spieler, werkzeugId)
+	return Fortschritt.holen(spieler).Werkzeuge.Stufen[werkzeugId] or 0
+end
+
+-- So viele Schläge hält ein neues Werkzeug dieser Sorte für diesen Spieler (mit Upgrades)
+function Fortschritt.maxHaltbarkeit(spieler, werkzeug)
+	return GameConfig.werkzeugHaltbarkeit(werkzeug, Fortschritt.stufe(spieler, werkzeug.Id))
+end
+
 -- Was kostet eine neue Hacke dieser Sorte für diesen Spieler? (Fähigkeit "Feilschen" macht's billiger)
 function Fortschritt.nachkaufPreis(spieler, werkzeug)
 	local rabatt = Fortschritt.wirkung(spieler).Nachkauf or 0
@@ -132,87 +145,27 @@ function Fortschritt.nachkaufPreis(spieler, werkzeug)
 end
 
 ----------------------------------------------------------------------
--- Die Hacke in der Hand (nur zum Anschauen, das Graben läuft über die Maus)
+-- Das Werkzeug in der Hand (nur zum Anschauen, das Graben läuft über die Maus)
 ----------------------------------------------------------------------
 
--- Baut eine einfache Spitzhacke als Roblox-"Tool". Liegt ein Tool direkt in der Spielfigur,
--- hält die Figur es in der rechten Hand.
-local function hackeBauen(werkzeug)
-	local tool = Instance.new("Tool")
-	tool.Name = werkzeug.Name
-	tool.CanBeDropped = false -- mit Rücktaste nicht fallen lassen
-	tool.RequiresHandle = true
-	tool.ManualActivationOnly = true
-	tool:SetAttribute("Spitzhacke", werkzeug.Id)
-	-- Die Hand hält den Stiel kurz vor dem unteren Ende, der Kopf zeigt nach oben
-	tool.Grip = CFrame.new(0, 0, 1.2)
-
-	local stiel = Instance.new("Part")
-	stiel.Name = "Handle"
-	stiel.Size = Vector3.new(0.3, 0.3, 3.4)
-	stiel.Color = Color3.fromRGB(110, 75, 45)
-	stiel.Material = Enum.Material.Wood
-	stiel.CanCollide = false
-	stiel.Massless = true
-	stiel.Parent = tool
-
-	-- Der Kopf der Hacke: quer am oberen Ende, in der Farbe des Werkzeugs
-	local kopf = Instance.new("Part")
-	kopf.Name = "Kopf"
-	kopf.Size = Vector3.new(0.35, 2.6, 0.45)
-	kopf.Color = werkzeug.Farbe
-	kopf.Material = if werkzeug.Id == "Holzhacke" then Enum.Material.Wood else Enum.Material.Metal
-	kopf.CanCollide = false
-	kopf.Massless = true
-	kopf.CFrame = stiel.CFrame * CFrame.new(0, 0, -1.5)
-	kopf.Parent = tool
-
-	-- Spitzen an beiden Enden des Kopfes
-	for _, seite in { 1, -1 } do
-		local spitze = Instance.new("WedgePart")
-		spitze.Name = "Spitze"
-		spitze.Size = Vector3.new(0.3, 0.5, 0.4)
-		spitze.Color = werkzeug.Farbe
-		spitze.Material = kopf.Material
-		spitze.CanCollide = false
-		spitze.Massless = true
-		spitze.CFrame = kopf.CFrame * CFrame.new(0, seite * 1.55, 0) * CFrame.Angles(if seite == 1 then 0 else math.pi, 0, 0)
-		spitze.Parent = tool
-		local halt = Instance.new("WeldConstraint")
-		halt.Part0 = kopf
-		halt.Part1 = spitze
-		halt.Parent = spitze
-	end
-
-	local halt = Instance.new("WeldConstraint")
-	halt.Part0 = stiel
-	halt.Part1 = kopf
-	halt.Parent = kopf
-
-	return tool
-end
-
-local function hackeInDieHand(spieler)
+local function werkzeugInDieHand(spieler)
 	local figur = spieler.Character
-	if not figur then
+	local wurzel = figur and figur:FindFirstChild("HumanoidRootPart")
+	if not wurzel then
 		return
 	end
-	local id = Fortschritt.holen(spieler).Werkzeuge.Ausgeruestet
-	local alte = nil
-	for _, kind in figur:GetChildren() do
-		if kind:IsA("Tool") and kind:GetAttribute("Spitzhacke") then
-			alte = kind
+	local werkzeug = GameConfig.werkzeug(Fortschritt.holen(spieler).Werkzeuge.Ausgeruestet) or GameConfig.Werkzeuge[1]
+	if WerkzeugModelle.hatSchon(figur, werkzeug.Id) then
+		return
+	end
+	WerkzeugModelle.entfernen(figur)
+	if werkzeug.Art == "Maschine" then
+		WerkzeugModelle.maschineBauen(werkzeug, wurzel)
+	else
+		local tool = WerkzeugModelle.toolBauen(werkzeug) -- die Faust hat kein Modell
+		if tool then
+			tool.Parent = figur
 		end
-	end
-	if alte and alte:GetAttribute("Spitzhacke") == id then
-		return -- hat schon die richtige
-	end
-	if alte then
-		alte:Destroy()
-	end
-	local werkzeug = GameConfig.werkzeug(id)
-	if werkzeug then
-		hackeBauen(werkzeug).Parent = figur
 	end
 end
 
@@ -256,8 +209,19 @@ function Fortschritt.aktualisieren(spieler)
 
 	spieler:SetAttribute("Werkzeug", werkzeug.Id)
 	spieler:SetAttribute("WerkzeugHaltbarkeit", if werkzeug.Haltbarkeit > 0 then d.Werkzeuge.Haltbarkeit[werkzeug.Id] or 0 else nil)
-	spieler:SetAttribute("Kraft", werkzeug.Kraft * faktor("Kraft"))
-	spieler:SetAttribute("Abklingzeit", math.max(0.2, werkzeug.Abklingzeit * faktor("Abklingzeit")))
+	-- Werkzeug-Werte mit seiner Upgrade-Stufe
+	local stufe = d.Werkzeuge.Stufen[werkzeug.Id] or 0
+	local up = GameConfig.WerkzeugUpgrade
+	-- "Kraft" aus Skilltree und Upgrades heißt: so viel mehr Stein pro Schlag (Volumen).
+	-- Doppeltes Volumen = Radius mal Kubikwurzel aus 2.
+	local radius = werkzeug.Radius * (1 + up.Radius * stufe) * faktor("Kraft") ^ (1 / 3)
+	spieler:SetAttribute("Radius", radius)
+	spieler:SetAttribute("Kraft", (radius / GameConfig.Abbau.Radius) ^ 3) -- für die Anzeige und ältere Skripte
+	spieler:SetAttribute("Abklingzeit", math.max(0.08, werkzeug.Abklingzeit * math.max(0.3, 1 + up.Abklingzeit * stufe) * faktor("Abklingzeit")))
+	spieler:SetAttribute("Reichweite", werkzeug.Reichweite)
+	spieler:SetAttribute("Halten", werkzeug.Halten == true)
+	spieler:SetAttribute("WerkzeugStufe", stufe)
+	spieler:SetAttribute("Dynamit", d.Werkzeuge.Dynamit)
 
 	local tragkraft = GameConfig.Abbau.Tragkraft + plus("Tragkraft")
 	-- Ladefläche des besten Fahrzeugs (setzt FahrzeugBesitz.luau)
@@ -284,7 +248,7 @@ function Fortschritt.aktualisieren(spieler)
 		humanoid.WalkSpeed = spieler:GetAttribute("Laufen")
 	end
 
-	hackeInDieHand(spieler)
+	werkzeugInDieHand(spieler)
 	datenSenden(spieler)
 end
 
@@ -308,8 +272,9 @@ function Fortschritt.werkzeugKaufen(spieler, werkzeugId)
 
 	local schonFrei = w.Freigeschaltet[werkzeugId] == true
 	local preis = if schonFrei then Fortschritt.nachkaufPreis(spieler, werkzeug) else werkzeug.Preis
-	if schonFrei and (w.Haltbarkeit[werkzeugId] or 0) >= werkzeug.Haltbarkeit then
-		return false, "Deine " .. werkzeug.Name .. " ist noch ganz neu."
+	local voll = Fortschritt.maxHaltbarkeit(spieler, werkzeug)
+	if schonFrei and (w.Haltbarkeit[werkzeugId] or 0) >= voll then
+		return false, werkzeug.Name .. ": noch ganz neu."
 	end
 	if gold.Value < preis then
 		return false, "Zu wenig Gold! Du brauchst " .. preis .. " Gold."
@@ -317,13 +282,13 @@ function Fortschritt.werkzeugKaufen(spieler, werkzeugId)
 
 	gold.Value -= preis
 	w.Freigeschaltet[werkzeugId] = true
-	w.Haltbarkeit[werkzeugId] = werkzeug.Haltbarkeit
-	w.Ausgeruestet = werkzeugId -- neue Hacke gleich in die Hand
+	w.Haltbarkeit[werkzeugId] = voll
+	w.Ausgeruestet = werkzeugId -- neues Werkzeug gleich in die Hand
 	Fortschritt.aktualisieren(spieler)
 	if schonFrei then
-		return true, "Neue " .. werkzeug.Name .. " gekauft!"
+		return true, werkzeug.Name .. " ist wieder wie neu!"
 	end
-	return true, werkzeug.Name .. " freigeschaltet! Du hast sie jetzt in der Hand."
+	return true, werkzeug.Name .. " freigeschaltet und gleich in der Hand!"
 end
 
 function Fortschritt.werkzeugAusruesten(spieler, werkzeugId)
@@ -352,7 +317,7 @@ function Fortschritt.abnutzen(spieler)
 	local w = Fortschritt.holen(spieler).Werkzeuge
 	local werkzeug = GameConfig.werkzeug(w.Ausgeruestet)
 	if not werkzeug or werkzeug.Haltbarkeit == 0 then
-		return nil -- die Holzhacke hält ewig
+		return nil -- die Faust hält ewig
 	end
 	local rest = (w.Haltbarkeit[werkzeug.Id] or 0) - (spieler:GetAttribute("Abnutzung") or 1)
 	w.Haltbarkeit[werkzeug.Id] = math.max(0, rest)
@@ -366,8 +331,67 @@ function Fortschritt.abnutzen(spieler)
 	w.Ausgeruestet = besteHeileHacke(spieler)
 	Fortschritt.aktualisieren(spieler)
 	local ersatz = GameConfig.werkzeug(w.Ausgeruestet)
-	return "Deine " .. werkzeug.Name .. " ist kaputt! Du nimmst jetzt die " .. ersatz.Name
-		.. ". Eine neue gibt's im Werkzeugladen."
+	return werkzeug.Name .. " ist kaputt! Du nimmst jetzt: " .. ersatz.Name
+		.. ". Ersatz gibt's im Werkzeugladen."
+end
+
+-- Ein Werkzeug eine Upgrade-Stufe höher (Werkzeugladen)
+function Fortschritt.werkzeugUpgraden(spieler, werkzeugId)
+	local werkzeug = GameConfig.werkzeug(werkzeugId)
+	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
+	local w = Fortschritt.holen(spieler).Werkzeuge
+	if not werkzeug or not gold then
+		return false, nil
+	end
+	if not w.Freigeschaltet[werkzeugId] then
+		return false, "Schalte " .. werkzeug.Name .. " erst frei."
+	end
+	local stufe = w.Stufen[werkzeugId] or 0
+	if stufe >= GameConfig.WerkzeugUpgrade.MaxStufe then
+		return false, werkzeug.Name .. " ist schon ganz verbessert."
+	end
+	local preis = GameConfig.werkzeugUpgradePreis(werkzeug, stufe)
+	if gold.Value < preis then
+		return false, "Zu wenig Gold! Du brauchst " .. preis .. " Gold."
+	end
+	gold.Value -= preis
+	-- Das Werkzeug hält danach auch länger: Der Unterschied kommt gleich dazu
+	local vorher = Fortschritt.maxHaltbarkeit(spieler, werkzeug)
+	w.Stufen[werkzeugId] = stufe + 1
+	if werkzeug.Haltbarkeit > 0 and (w.Haltbarkeit[werkzeugId] or 0) > 0 then
+		w.Haltbarkeit[werkzeugId] += Fortschritt.maxHaltbarkeit(spieler, werkzeug) - vorher
+	end
+	Fortschritt.aktualisieren(spieler)
+	return true, werkzeug.Name .. " ist jetzt auf Stufe " .. stufe + 1 .. "!"
+end
+
+-- Dynamit kaufen (anzahl Stangen)
+function Fortschritt.dynamitKaufen(spieler, anzahl)
+	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
+	if not gold or type(anzahl) ~= "number" or anzahl < 1 or anzahl > 100 then
+		return false, nil
+	end
+	anzahl = math.floor(anzahl)
+	local preis = GameConfig.Dynamit.Preis * anzahl
+	if gold.Value < preis then
+		return false, "Zu wenig Gold! " .. anzahl .. " Dynamit kosten " .. preis .. " Gold."
+	end
+	gold.Value -= preis
+	local w = Fortschritt.holen(spieler).Werkzeuge
+	w.Dynamit += anzahl
+	Fortschritt.aktualisieren(spieler)
+	return true, anzahl .. " Dynamit gekauft! Wirf es in der Grube mit T."
+end
+
+-- Eine Stange Dynamit verbrauchen. Gibt true zurück, wenn noch eine da war.
+function Fortschritt.dynamitNehmen(spieler)
+	local w = Fortschritt.holen(spieler).Werkzeuge
+	if w.Dynamit <= 0 then
+		return false
+	end
+	w.Dynamit -= 1
+	spieler:SetAttribute("Dynamit", w.Dynamit)
+	return true
 end
 
 ----------------------------------------------------------------------
@@ -494,7 +518,13 @@ function Fortschritt.werkzeugeSpeichern(spieler)
 	for id, rest in w.Haltbarkeit do
 		haltbarkeit[id] = math.floor(rest * 10 + 0.5) / 10
 	end
-	return { Freigeschaltet = frei, Haltbarkeit = haltbarkeit, Ausgeruestet = w.Ausgeruestet }
+	return {
+		Freigeschaltet = frei,
+		Haltbarkeit = haltbarkeit,
+		Stufen = table.clone(w.Stufen),
+		Ausgeruestet = w.Ausgeruestet,
+		Dynamit = w.Dynamit,
+	}
 end
 
 -- Skilltree-Daten zum Speichern (bleiben bei einem Rebirth erhalten)
@@ -536,6 +566,14 @@ function Fortschritt.laden(spieler, werkzeuge, skilltree, upgrades)
 			if GameConfig.werkzeug(id) and type(rest) == "number" then
 				d.Werkzeuge.Haltbarkeit[id] = rest
 			end
+		end
+		for id, stufe in if type(werkzeuge.Stufen) == "table" then werkzeuge.Stufen else {} do
+			if GameConfig.werkzeug(id) and type(stufe) == "number" then
+				d.Werkzeuge.Stufen[id] = math.clamp(math.floor(stufe), 0, GameConfig.WerkzeugUpgrade.MaxStufe)
+			end
+		end
+		if type(werkzeuge.Dynamit) == "number" and werkzeuge.Dynamit >= 0 then
+			d.Werkzeuge.Dynamit = math.floor(werkzeuge.Dynamit)
 		end
 		if Fortschritt.werkzeugHeil(spieler, werkzeuge.Ausgeruestet) then
 			d.Werkzeuge.Ausgeruestet = werkzeuge.Ausgeruestet
