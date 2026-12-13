@@ -1,10 +1,11 @@
--- Grube: ein Loch im Steinbruch, gefüllt mit Steinblöcken zum Abbauen.
+-- Grube: ein Loch im Steinbruch, gefüllt mit Stein aus Roblox-Terrain.
 -- Wird von MapSetup aufgerufen: Grube.bauen(steinbruchOrdner)
 --
--- Wie die Grube aussieht, steht in GameConfig.Grube (Größe, Tiefe, Blockgröße).
--- Was beim Abbauen passiert, steht in src/server/Abbau.server.luau.
+-- Warum Terrain und keine Parts? Terrain kann man "weich" weggraben: Ein Klick schneidet
+-- eine runde Kuhle hinein (siehe src/server/Abbau.server.luau).
+--
+-- Wie die Grube aussieht, steht in GameConfig.Grube (Größe, Lagen, seltene Steine).
 
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -12,14 +13,13 @@ local BauHelfer = require(script.Parent.BauHelfer)
 
 local Grube = {}
 
+local VOXEL = 4 -- Terrain-Würfel sind immer 4 Studs groß
 local WAND_DICKE = 0.5 -- so dick ist die Felswand rund um die Grube
 
--- Wie groß ist das Loch? (ohne Wand) Die runde Grube sitzt in einem quadratischen Loch,
--- die Ecken außerhalb des Kreises werden mit festem Fels aufgefüllt.
+-- Wie groß ist das Loch? (ohne Wand)
 function Grube.lochGroesse()
 	local g = GameConfig.Grube
-	local durchmesser = g.Radius * 2 * g.BlockGroesse
-	return Vector3.new(durchmesser, #g.Lagen * g.BlockGroesse, durchmesser)
+	return Vector3.new(g.Breite, #g.Lagen * VOXEL, g.Laenge)
 end
 
 -- Wie groß muss das Loch im Boden sein? (mit Wand rundherum)
@@ -27,8 +27,29 @@ function Grube.lochMitWand()
 	return Grube.lochGroesse() + Vector3.new(WAND_DICKE * 2, 0, WAND_DICKE * 2)
 end
 
--- Würfelt aus, aus welcher Steinart ein Block in dieser Lage ist.
-local function steinartAuswuerfeln(lage)
+-- Der Bereich der Grube als Region3 (unten links bis oben rechts)
+function Grube.bereich()
+	local mitte = GameConfig.Zonen.Steinbruch.Position
+	local loch = Grube.lochGroesse()
+	local min = Vector3.new(mitte.X - loch.X / 2, -loch.Y, mitte.Z - loch.Z / 2)
+	local max = Vector3.new(mitte.X + loch.X / 2, 0, mitte.Z + loch.Z / 2)
+	return Region3.new(min, max)
+end
+
+-- Liegt ein Punkt in der Grube? (mit etwas Spielraum nach oben)
+function Grube.enthaelt(punkt)
+	local bereich = Grube.bereich()
+	local min = bereich.CFrame.Position - bereich.Size / 2
+	local max = bereich.CFrame.Position + bereich.Size / 2
+	return punkt.X >= min.X and punkt.X <= max.X and punkt.Z >= min.Z and punkt.Z <= max.Z and punkt.Y >= min.Y - 1 and punkt.Y <= max.Y + 2
+end
+
+-- Der Originalzustand der Grube (welches Material wo liegt).
+-- Damit lässt Abbau.server.luau abgegrabene Stellen wieder nachwachsen.
+Grube.original = nil -- { Materialien = {...}, Fuellung = {...} }, Indizes [x][y][z]
+
+-- Würfelt aus, welches Material ein Stück der Lage bekommt.
+local function materialAuswuerfeln(lage)
 	local wurf = BauHelfer.zufall:NextNumber()
 	local summe = 0
 	for _, art in GameConfig.Steinarten do
@@ -36,11 +57,11 @@ local function steinartAuswuerfeln(lage)
 		if chance then
 			summe += chance
 			if wurf < summe then
-				return art
+				return art.Materialien[1]
 			end
 		end
 	end
-	return GameConfig.steinart("Rohstein")
+	return lage.Material
 end
 
 function Grube.bauen(eltern)
@@ -73,7 +94,7 @@ function Grube.bauen(eltern)
 		)
 	end
 
-	-- Ganz unten: Grundgestein, das man nicht abbauen kann
+	-- Ganz unten: Grundgestein, das man nicht abbauen kann (ist ein Part, kein Terrain)
 	BauHelfer.neuesTeil(
 		"Grundgestein",
 		Vector3.new(loch.X + WAND_DICKE * 2, 1, loch.Z + WAND_DICKE * 2),
@@ -83,76 +104,90 @@ function Grube.bauen(eltern)
 		ordner
 	)
 
-	local b = g.BlockGroesse
-
-	-- Liegt der Platz (ix, iz) innerhalb des Kreises?
-	local function imKreis(ix, iz)
-		local dx = ix - 0.5 - g.Radius
-		local dz = iz - 0.5 - g.Radius
-		return dx * dx + dz * dz <= g.Radius * g.Radius
-	end
-
-	-- Fester Fels in den Ecken außerhalb des Kreises (kann man nicht abbauen).
-	-- Er reicht bis zur Höhe des Felsbodens, so sieht die Grube von oben rund aus.
-	local felsOrdner = BauHelfer.neuerOrdner("Fels", ordner)
-	for ix = 1, g.Radius * 2 do
-		for iz = 1, g.Radius * 2 do
-			if not imKreis(ix, iz) then
-				BauHelfer.neuesTeil(
-					"Fels",
-					Vector3.new(b, tiefe + 0.3, b),
-					mitte + Vector3.new(-loch.X / 2 + (ix - 0.5) * b, 0.3 - (tiefe + 0.3) / 2, -loch.Z / 2 + (iz - 0.5) * b),
-					Color3.fromRGB(110, 108, 104),
-					Enum.Material.Slate,
-					felsOrdner
-				)
+	-- Farben der seltenen Steine einstellen (gilt für das ganze Terrain)
+	for _, art in GameConfig.Steinarten do
+		if art.Id ~= "Rohstein" then
+			for _, material in art.Materialien do
+				workspace.Terrain:SetMaterialColor(material, art.Farbe)
 			end
 		end
 	end
 
-	-- Die Steinblöcke, Lage für Lage
-	local blockOrdner = BauHelfer.neuerOrdner("Bloecke", ordner)
-	for ebene, lage in g.Lagen do
-		for ix = 1, g.Radius * 2 do
-			for iz = 1, g.Radius * 2 do
-				if not imKreis(ix, iz) then
-					continue -- außerhalb des Kreises: dort steht fester Fels (siehe unten)
-				end
-				local position = mitte
-					+ Vector3.new(
-						-loch.X / 2 + (ix - 0.5) * b,
-						-(ebene - 0.5) * b, -- Lage 1 schließt oben mit dem Boden ab
-						-loch.Z / 2 + (iz - 0.5) * b
-					)
-				local art = steinartAuswuerfeln(lage)
-
-				-- Normaler Rohstein wird nach unten dunkler. Jeder Block bekommt außerdem
-				-- eine leicht andere Farbe, damit es natürlicher aussieht.
-				local helligkeit = BauHelfer.zufall:NextNumber(-0.05, 0.05)
-				if art.Id == "Rohstein" then
-					helligkeit -= lage.Abdunkeln
-				end
-				local farbe = Color3.new(
-					math.clamp(art.Farbe.R + helligkeit, 0, 1),
-					math.clamp(art.Farbe.G + helligkeit, 0, 1),
-					math.clamp(art.Farbe.B + helligkeit, 0, 1)
-				)
-				local block = BauHelfer.neuesTeil(art.Name, Vector3.new(b, b, b), position, farbe, art.Material, blockOrdner)
-				block:SetAttribute("Ebene", ebene)
-				block:SetAttribute("Steinart", art.Id)
-
-				-- Klick-Erkennung: Der Mauszeiger wird zur Hand, wenn man auf den Block zeigt.
-				local klick = Instance.new("ClickDetector")
-				klick.MaxActivationDistance = GameConfig.Abbau.Reichweite
-				klick.Parent = block
-
-				CollectionService:AddTag(block, GameConfig.Tags.Steinvorkommen)
+	-- Die Grube mit Stein füllen: Lage für Lage, Würfel für Würfel
+	local anzahlX = loch.X / VOXEL
+	local anzahlY = #g.Lagen
+	local anzahlZ = loch.Z / VOXEL
+	local materialien, fuellung = {}, {}
+	for x = 1, anzahlX do
+		materialien[x], fuellung[x] = {}, {}
+		for y = 1, anzahlY do
+			materialien[x][y], fuellung[x][y] = {}, {}
+			local lage = g.Lagen[anzahlY - y + 1] -- y = 1 ist ganz unten, Lage 1 ganz oben
+			for z = 1, anzahlZ do
+				materialien[x][y][z] = materialAuswuerfeln(lage)
+				fuellung[x][y][z] = 1 -- ganz voll
 			end
 		end
 	end
+	workspace.Terrain:WriteVoxels(Grube.bereich(), VOXEL, materialien, fuellung)
+	Grube.original = { Materialien = materialien, Fuellung = fuellung }
 
 	-- Schild über der Grube
 	BauHelfer.neuesSchild("Grube", mitte + Vector3.new(0, 12, 0), ordner)
+end
+
+-- In welcher Lage (1 = oben) liegt diese Höhe?
+function Grube.lageBei(y)
+	local lage = math.floor(-y / VOXEL) + 1
+	return math.clamp(lage, 1, #GameConfig.Grube.Lagen)
+end
+
+-- Einen Teil der Grube wieder in den Originalzustand bringen (nachwachsen lassen).
+-- bereich muss am 4er-Raster ausgerichtet sein und in der Grube liegen.
+function Grube.wiederherstellen(bereich)
+	if not Grube.original then
+		return
+	end
+	local grube = Grube.bereich()
+	local grubeMin = grube.CFrame.Position - grube.Size / 2
+	local min = bereich.CFrame.Position - bereich.Size / 2
+	-- Wo fängt der Bereich im Original an? (Index-Verschiebung)
+	local ox = math.round((min.X - grubeMin.X) / VOXEL)
+	local oy = math.round((min.Y - grubeMin.Y) / VOXEL)
+	local oz = math.round((min.Z - grubeMin.Z) / VOXEL)
+	local nx = math.round(bereich.Size.X / VOXEL)
+	local ny = math.round(bereich.Size.Y / VOXEL)
+	local nz = math.round(bereich.Size.Z / VOXEL)
+
+	local materialien, fuellung = {}, {}
+	for x = 1, nx do
+		materialien[x], fuellung[x] = {}, {}
+		for y = 1, ny do
+			materialien[x][y], fuellung[x][y] = {}, {}
+			for z = 1, nz do
+				materialien[x][y][z] = Grube.original.Materialien[ox + x][oy + y][oz + z]
+				fuellung[x][y][z] = Grube.original.Fuellung[ox + x][oy + y][oz + z]
+			end
+		end
+	end
+	workspace.Terrain:WriteVoxels(bereich, VOXEL, materialien, fuellung)
+end
+
+-- Rechteck um eine Kugel, am 4er-Raster ausgerichtet und auf die Grube begrenzt.
+function Grube.bereichUm(mitte, radius)
+	local grube = Grube.bereich()
+	local gMin = grube.CFrame.Position - grube.Size / 2
+	local gMax = grube.CFrame.Position + grube.Size / 2
+	local r = Vector3.new(radius, radius, radius) + Vector3.new(VOXEL, VOXEL, VOXEL) -- etwas Rand
+	local function rasterAb(v)
+		return Vector3.new(math.floor(v.X / VOXEL) * VOXEL, math.floor(v.Y / VOXEL) * VOXEL, math.floor(v.Z / VOXEL) * VOXEL)
+	end
+	local function rasterAuf(v)
+		return Vector3.new(math.ceil(v.X / VOXEL) * VOXEL, math.ceil(v.Y / VOXEL) * VOXEL, math.ceil(v.Z / VOXEL) * VOXEL)
+	end
+	local min = rasterAb((mitte - r):Max(gMin))
+	local max = rasterAuf((mitte + r):Min(gMax))
+	return Region3.new(min, max)
 end
 
 return Grube

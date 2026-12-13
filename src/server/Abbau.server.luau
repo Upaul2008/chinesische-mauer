@@ -1,13 +1,14 @@
--- Abbau: Der Server entscheidet, ob ein Schlag auf einen Block in der Grube zählt.
+-- Abbau: Der Server entscheidet, ob ein Schlag in der Grube zählt, und gräbt die Kuhle.
 --
 -- Ablauf:
---   1. Der Client meldet über das RemoteEvent "SteinAbbauen": "Ich habe auf diesen Block geklickt."
---   2. Der Server prüft: Ist es ein echter Block? Steht der Spieler nah genug dran?
+--   1. Der Client meldet über das RemoteEvent "SteinAbbauen": "Ich habe auf diese Stelle geklickt."
+--   2. Der Server prüft: Liegt die Stelle in der Grube? Steht der Spieler nah genug dran?
 --      Ist die kurze Pause (Abklingzeit) vorbei? Ist im Inventar noch Platz?
---   3. Wenn alles passt: Der Schlag schlägt so viel Stein ab, wie der Spieler "Kraft" hat.
---      Genau so viele Steine kommen ins Inventar, und der Block wird sichtbar niedriger.
---   4. Ist der Block leer, verschwindet er. Manchmal liegt dann ein Fund an seiner Stelle.
---   5. Nach einer Weile wächst der Block wieder nach (aber nie, während jemand drin steht).
+--   3. Wenn alles passt: Eine runde Kuhle wird aus dem Terrain gegraben. Je mehr "Kraft"
+--      der Spieler hat, desto größer ist sie.
+--   4. Der Server misst, wie viel Stein (und welche Steinart) weggegraben wurde, und
+--      legt entsprechend viele Steine ins Inventar. Manchmal kommt dabei ein Fund zum Vorschein.
+--   5. Nach einer Weile wächst die Stelle wieder zu (aber nie, während jemand drin steht).
 --
 -- Warum prüft der Server und nicht der Client? Was auf dem Client läuft, könnte ein
 -- Schummler verändern. Was der Server entscheidet, gilt.
@@ -24,6 +25,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local FundModelle = require(script.Parent.FundModelle)
+local GrubeBau = require(script.Parent.Grube)
 
 local Abbau = GameConfig.Abbau
 local Grube = GameConfig.Grube
@@ -115,101 +117,47 @@ local function steineImInventar(inventar)
 end
 
 ----------------------------------------------------------------------
--- Blöcke: Größe merken, kleiner machen, verstecken, nachwachsen lassen
+-- Nachwachsen: abgegrabene Stellen füllen sich nach einer Weile wieder
 ----------------------------------------------------------------------
 
--- Für jeden Block merken wir uns die volle Größe und Position.
-local volleForm = {} -- [block] = { Groesse = ..., CFrame = ... }
--- Liegt in einem leeren Block-Platz gerade ein Fund? Dann wächst dort nichts nach.
-local fundImPlatz = {} -- [block] = Fund-Modell
+local VOXEL = 4
+local fundeOrdner -- wird weiter unten angelegt
 
-local function maxLeben(block)
-	local art = GameConfig.steinart(block:GetAttribute("Steinart") or "Rohstein")
-	return if art then art.Leben else 3
-end
-
-local function blockVorbereiten(block)
-	if not block:IsA("BasePart") then
-		return
+-- Steht gerade ein Spieler dort, oder liegt dort ein Fund?
+local function bereichIstFrei(bereich)
+	local mitte = bereich.CFrame.Position
+	local halb = bereich.Size / 2 + Vector3.new(2, 3, 2) -- etwas Abstand zum Körper
+	local function drin(punkt)
+		local d = punkt - mitte
+		return math.abs(d.X) < halb.X and math.abs(d.Y) < halb.Y and math.abs(d.Z) < halb.Z
 	end
-	volleForm[block] = { Groesse = block.Size, CFrame = block.CFrame }
-	block:SetAttribute("Leben", maxLeben(block))
-	block:SetAttribute("Abgebaut", false)
-end
-
--- Je weniger Stein übrig ist, desto niedriger wird der Block. Die Unterseite bleibt liegen,
--- so sieht es aus, als würde man von oben in den Stein hineingraben.
-local function blockFormAnpassen(block)
-	local form = volleForm[block]
-	local anteil = block:GetAttribute("Leben") / maxLeben(block)
-	local hoehe = math.max(form.Groesse.Y * anteil, 0.2)
-	local unten = form.CFrame * CFrame.new(0, -form.Groesse.Y / 2, 0)
-	block.Size = Vector3.new(form.Groesse.X, hoehe, form.Groesse.Z)
-	block.CFrame = unten * CFrame.new(0, hoehe / 2, 0)
-end
-
-local function blockVerstecken(block)
-	block:SetAttribute("Abgebaut", true)
-	block.Transparency = 1
-	block.CanCollide = false
-	block.CanQuery = false -- Maus und Klicks gehen jetzt durch den Block hindurch
-	local klick = block:FindFirstChildOfClass("ClickDetector")
-	if klick then
-		klick.MaxActivationDistance = 0 -- nicht mehr anklickbar
-	end
-end
-
--- Steht gerade ein Spieler (oder liegt ein Fund) dort, wo der Block nachwachsen soll?
-local function platzIstFrei(block)
-	if fundImPlatz[block] and fundImPlatz[block].Parent then
-		return false
-	end
-	local form = volleForm[block]
 	for _, spieler in Players:GetPlayers() do
 		local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-		if wurzel then
-			local lokal = form.CFrame:PointToObjectSpace(wurzel.Position)
-			local halb = form.Groesse / 2 + Vector3.new(2, 3, 2) -- etwas Abstand zum Körper
-			if math.abs(lokal.X) < halb.X and math.abs(lokal.Y) < halb.Y and math.abs(lokal.Z) < halb.Z then
-				return false
-			end
+		if wurzel and drin(wurzel.Position) then
+			return false
+		end
+	end
+	for _, fund in fundeOrdner:GetChildren() do
+		if fund:IsA("Model") and drin(fund:GetPivot().Position) then
+			return false
 		end
 	end
 	return true
 end
 
-local function blockNachwachsen(block)
-	-- Warten, bis der Platz frei ist, dann den Block wieder voll machen
-	while block.Parent and not platzIstFrei(block) do
+local function nachwachsen(bereich)
+	task.wait(Grube.NachwachsZeit)
+	while not bereichIstFrei(bereich) do
 		task.wait(3)
 	end
-	if not block.Parent then
-		return
-	end
-	block:SetAttribute("Leben", maxLeben(block))
-	blockFormAnpassen(block)
-	block.Transparency = 0
-	block.CanCollide = true
-	block.CanQuery = true
-	local klick = block:FindFirstChildOfClass("ClickDetector")
-	if klick then
-		klick.MaxActivationDistance = Abbau.Reichweite
-	end
-	block:SetAttribute("Abgebaut", false)
+	GrubeBau.wiederherstellen(bereich)
 end
-
--- Die Grube wird von MapSetup gebaut. Je nachdem, welches Skript zuerst startet,
--- gibt es die Blöcke schon oder sie kommen gleich. Wir fangen beide Fälle ab.
-for _, block in CollectionService:GetTagged(GameConfig.Tags.Steinvorkommen) do
-	blockVorbereiten(block)
-end
-CollectionService:GetInstanceAddedSignal(GameConfig.Tags.Steinvorkommen):Connect(blockVorbereiten)
 
 ----------------------------------------------------------------------
 -- Funde
 ----------------------------------------------------------------------
 
-local fundeOrdner = Instance.new("Folder")
+fundeOrdner = Instance.new("Folder")
 fundeOrdner.Name = "Funde"
 fundeOrdner.Parent = workspace
 
@@ -249,13 +197,10 @@ local function fundAufheben(spieler, modell, fund)
 	meldung(spieler, fund.Name .. " eingesammelt! Verkaufen kannst du das später im Antiquitätenladen.")
 end
 
-local function fundErscheinen(spieler, block)
+local function fundErscheinen(spieler, position)
 	local fund = fundAuswuerfeln()
-	local form = volleForm[block]
-	local boden = form.CFrame.Position - Vector3.new(0, form.Groesse.Y / 2, 0)
-	local modell = FundModelle.erstellen(fund.Id, boden, fundeOrdner)
+	local modell = FundModelle.erstellen(fund.Id, position, fundeOrdner)
 	CollectionService:AddTag(modell, GameConfig.Tags.Fund)
-	fundImPlatz[block] = modell
 
 	modell:FindFirstChildOfClass("ClickDetector").MouseClick:Connect(function(werKlickt)
 		fundAufheben(werKlickt, modell, fund)
@@ -275,24 +220,26 @@ end
 -- Der eigentliche Abbau
 ----------------------------------------------------------------------
 
-steinAbbauenEvent.OnServerEvent:Connect(function(spieler, block)
-	-- 1. Ist das wirklich ein Block aus der Grube? (Der Client könnte irgendwas schicken.)
-	if typeof(block) ~= "Instance" or not CollectionService:HasTag(block, GameConfig.Tags.Steinvorkommen) then
-		return
-	end
-	if block:GetAttribute("Abgebaut") or not volleForm[block] then
+-- Angefangene Steine: Bruchteile, die noch keinen ganzen Stein ergeben, werden gemerkt.
+local angefangen = {} -- [spieler] = { Rohstein = 0.4, ... }
+
+Players.PlayerRemoving:Connect(function(spieler)
+	angefangen[spieler] = nil
+end)
+
+steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
+	-- 1. Liegt die Stelle wirklich in der Grube? (Der Client könnte irgendwas schicken.)
+	if typeof(punkt) ~= "Vector3" or not GrubeBau.enthaelt(punkt) then
 		return
 	end
 
 	-- 2. Steht der Spieler nah genug dran?
-	-- Wir messen bis zur Mitte des Blocks, der Klick zählt aber schon am Rand.
-	-- Darum geben wir 5 Studs Spielraum dazu.
 	local charakter = spieler.Character
 	local wurzel = charakter and charakter:FindFirstChild("HumanoidRootPart")
 	if not wurzel then
 		return
 	end
-	if (wurzel.Position - block.Position).Magnitude > Abbau.Reichweite + 5 then
+	if (wurzel.Position - punkt).Magnitude > Abbau.Reichweite + 3 then
 		meldung(spieler, "Zu weit weg! Geh näher ran.")
 		return
 	end
@@ -305,9 +252,7 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, block)
 
 	-- 4. Ist im Inventar noch Platz?
 	local inventar = spieler:FindFirstChild("Inventar")
-	local art = GameConfig.steinart(block:GetAttribute("Steinart") or "Rohstein")
-	local zaehler = inventar and art and inventar:FindFirstChild(art.Id)
-	if not zaehler then
+	if not inventar then
 		return
 	end
 	local tragkraft = spieler:GetAttribute("Tragkraft") or Abbau.Tragkraft
@@ -316,30 +261,59 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, block)
 		meldung(spieler, "Inventar voll! Bring die Steine zur Werkbank.")
 		return
 	end
-
-	-- Alles in Ordnung: zuschlagen!
 	letzterSchlag[spieler] = jetzt
+
+	-- Kuhle graben. Doppelte Kraft = doppeltes Volumen, darum die Kubikwurzel beim Radius.
 	local kraft = spieler:GetAttribute("Kraft") or Abbau.Kraft
-	local leben = block:GetAttribute("Leben")
-	-- Man bekommt nie mehr, als im Block steckt oder ins Inventar passt
-	local abgeschlagen = math.min(kraft, leben, platz)
+	local radius = Abbau.Radius * kraft ^ (1 / 3)
+	local bereich = GrubeBau.bereichUm(punkt, radius)
 
-	zaehler.Value += abgeschlagen
-	leben -= abgeschlagen
-	block:SetAttribute("Leben", leben)
+	local terrain = workspace.Terrain
+	local materialVorher, fuellungVorher = terrain:ReadVoxels(bereich, VOXEL)
+	terrain:FillBall(punkt, radius, Enum.Material.Air)
+	local _, fuellungNachher = terrain:ReadVoxels(bereich, VOXEL)
 
-	if leben > 0 then
-		blockFormAnpassen(block)
-		return
+	-- Messen, wie viel Stein von welcher Art weggegraben wurde
+	local volumen = {} -- [Steinart-Id] = Kubik-Studs
+	for x = 1, #fuellungVorher do
+		for y = 1, #fuellungVorher[x] do
+			for z = 1, #fuellungVorher[x][y] do
+				local weg = fuellungVorher[x][y][z] - fuellungNachher[x][y][z]
+				if weg > 0 then
+					local art = GameConfig.steinartVonMaterial(materialVorher[x][y][z])
+					if art then
+						volumen[art.Id] = (volumen[art.Id] or 0) + weg * VOXEL ^ 3
+					end
+				end
+			end
+		end
 	end
 
-	-- Block ist leer: weg damit, vielleicht ein Fund, und später nachwachsen lassen
-	blockVerstecken(block)
-	local lage = Grube.Lagen[block:GetAttribute("Ebene") or 1]
-	if lage and math.random() < lage.FundChance then
-		fundErscheinen(spieler, block)
+	-- Volumen in Steine umrechnen und ins Inventar legen (nie mehr, als hineinpasst)
+	angefangen[spieler] = angefangen[spieler] or {}
+	local rest = angefangen[spieler]
+	local bekommen = 0
+	for _, art in GameConfig.Steinarten do
+		if volumen[art.Id] then
+			rest[art.Id] = (rest[art.Id] or 0) + volumen[art.Id] / Abbau.VolumenProStein
+			local ganze = math.min(math.floor(rest[art.Id]), platz)
+			rest[art.Id] -= ganze
+			platz -= ganze
+			bekommen += ganze
+			inventar[art.Id].Value += ganze
+		end
 	end
-	task.delay(Grube.NachwachsZeit, blockNachwachsen, block)
+
+	-- Wurde überhaupt etwas weggegraben? Dann wächst die Stelle später wieder zu.
+	if next(volumen) then
+		task.spawn(nachwachsen, bereich)
+	end
+
+	-- Vielleicht kommt ein Fund zum Vorschein: pro Stein eine Chance, tiefer = öfter
+	local lage = Grube.Lagen[GrubeBau.lageBei(punkt.Y)]
+	if bekommen > 0 and math.random() < lage.FundChance * bekommen then
+		fundErscheinen(spieler, punkt - Vector3.new(0, radius * 0.5, 0))
+	end
 end)
 
 print("[Server] Abbau bereit")

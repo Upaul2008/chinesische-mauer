@@ -83,23 +83,34 @@ GameConfig.AnzahlBuesche = 140
 GameConfig.AnzahlBlumen = 220
 
 -- Abbauen in der Grube.
+-- Ein Klick gräbt eine runde Kuhle in den Stein. Je mehr Kraft, desto größer die Kuhle
+-- und desto mehr Steine bekommt man.
 -- Spätere Upgrades und Werkzeuge verändern diese Werte pro Spieler.
 -- Jeder Spieler bekommt beim Beitreten eine eigene Kopie als "Attribut"
 -- (Tragkraft, Kraft), die Upgrades und Werkzeuge dann erhöhen können.
 GameConfig.Abbau = {
 	Tragkraft = 10, -- so viele Steine (alle Arten zusammen) kann man am Anfang tragen
-	Kraft = 1, -- so viel Stein schlägt ein Schlag ab (= so viele Steine bekommt man)
+	Kraft = 1, -- Stärke eines Schlags: doppelte Kraft = doppelt so viel Stein pro Klick
 	Abklingzeit = 0.7, -- Sekunden Pause zwischen zwei Schlägen
-	Reichweite = 18, -- so nah (in Studs) muss man am Block stehen
+	Reichweite = 18, -- so nah (in Studs) muss man an der Stelle stehen
+	Radius = 3, -- Radius der Kuhle bei Kraft 1 (in Studs)
+	VolumenProStein = 40, -- so viel abgegrabener Stein (in Kubik-Studs) ergibt 1 Stein im Inventar
 }
 
 -- Steinarten: Normaler Rohstein liegt überall, seltenere Steine findet man nur tiefer unten.
 -- Wert = so viel mehr Geld gibt ein Ziegel aus diesem Stein beim Platzieren (kommt später).
--- Leben = so viel Stein steckt in einem Block (bei Kraft 1 = so viele Schläge).
+-- Materialien = aus diesen Terrain-Materialien besteht die Steinart in der Grube.
+-- Farbe = so sieht die Steinart aus (auch in der Anzeige oben rechts).
 GameConfig.Steinarten = {
-	{ Id = "Rohstein", Name = "Rohstein", Wert = 1, Leben = 3, Farbe = Color3.fromRGB(150, 145, 135), Material = Enum.Material.Rock },
-	{ Id = "Granit", Name = "Granit", Wert = 3, Leben = 4, Farbe = Color3.fromRGB(175, 105, 95), Material = Enum.Material.Granite },
-	{ Id = "Marmor", Name = "Marmor", Wert = 8, Leben = 5, Farbe = Color3.fromRGB(235, 235, 228), Material = Enum.Material.Marble },
+	{
+		Id = "Rohstein",
+		Name = "Rohstein",
+		Wert = 1,
+		Farbe = Color3.fromRGB(150, 145, 135),
+		Materialien = { Enum.Material.Rock, Enum.Material.Slate, Enum.Material.Basalt },
+	},
+	{ Id = "Granit", Name = "Granit", Wert = 3, Farbe = Color3.fromRGB(175, 105, 95), Materialien = { Enum.Material.Granite } },
+	{ Id = "Marmor", Name = "Marmor", Wert = 8, Farbe = Color3.fromRGB(235, 235, 228), Materialien = { Enum.Material.Marble } },
 }
 
 -- Steinart über ihre Id finden, z. B. GameConfig.steinart("Granit").Wert
@@ -112,23 +123,34 @@ function GameConfig.steinart(id)
 	return nil
 end
 
--- Die Grube im Steinbruch: ein rundes Loch im Boden, voll mit Steinblöcken.
--- Jeder Schlag macht einen Block niedriger, bis er weg ist. So gräbt man sich nach unten.
+-- Zu welcher Steinart gehört ein Terrain-Material? (z. B. Slate -> Rohstein)
+function GameConfig.steinartVonMaterial(material)
+	for _, art in GameConfig.Steinarten do
+		if table.find(art.Materialien, material) then
+			return art
+		end
+	end
+	return nil
+end
+
+-- Die Grube im Steinbruch: ein Loch im Boden, gefüllt mit Stein (Roblox-Terrain).
+-- Terrain besteht aus Würfeln mit 4 Studs Kantenlänge ("Voxel"), darum sind alle Maße
+-- hier Vielfache von 4.
 GameConfig.Grube = {
-	BlockGroesse = 3, -- jeder Block ist ein Würfel mit dieser Kantenlänge (Studs)
-	Radius = 8, -- die Grube ist rund: so viele Blöcke von der Mitte bis zum Rand
-	NachwachsZeit = 45, -- Sekunden, bis ein abgebauter Block wieder auftaucht
+	Breite = 48, -- Ost-West in Studs (Vielfaches von 4)
+	Laenge = 48, -- Nord-Süd in Studs (Vielfaches von 4)
+	NachwachsZeit = 45, -- Sekunden, bis eine abgegrabene Stelle wieder voll ist
 	FundVerschwindetNach = 120, -- Sekunden, bis ein liegengelassener Fund wieder weg ist
 
-	-- Die Lagen von oben nach unten. Mehr Einträge = tiefere Grube.
-	-- Abdunkeln = wie viel dunkler der normale Rohstein in dieser Lage aussieht.
-	-- Seltene = Chance, dass ein Block aus einer besseren Steinart ist (0.15 = 15 %).
-	-- FundChance = Chance auf einen Fund, wenn ein Block ganz abgebaut ist.
+	-- Die Lagen von oben nach unten, jede 4 Studs dick. Mehr Einträge = tiefere Grube.
+	-- Material = Gestein für normalen Rohstein in dieser Lage (wird nach unten dunkler).
+	-- Seltene = Chance, dass ein Stück der Lage aus einer besseren Steinart ist (0.15 = 15 %).
+	-- FundChance = Chance auf einen Fund pro abgebautem Stein in dieser Lage.
 	Lagen = {
-		{ Abdunkeln = 0, Seltene = {}, FundChance = 0.04 },
-		{ Abdunkeln = 0.12, Seltene = { Granit = 0.15 }, FundChance = 0.06 },
-		{ Abdunkeln = 0.22, Seltene = { Granit = 0.2, Marmor = 0.06 }, FundChance = 0.09 },
-		{ Abdunkeln = 0.3, Seltene = { Granit = 0.2, Marmor = 0.15 }, FundChance = 0.12 },
+		{ Material = Enum.Material.Rock, Seltene = {}, FundChance = 0.02 },
+		{ Material = Enum.Material.Slate, Seltene = { Granit = 0.15 }, FundChance = 0.03 },
+		{ Material = Enum.Material.Basalt, Seltene = { Granit = 0.2, Marmor = 0.06 }, FundChance = 0.05 },
+		{ Material = Enum.Material.Basalt, Seltene = { Granit = 0.2, Marmor = 0.15 }, FundChance = 0.07 },
 	},
 }
 
@@ -149,14 +171,14 @@ GameConfig.Test = {
 -- Namen der RemoteEvents (Nachrichten zwischen Client und Server).
 -- Der Server legt sie in ReplicatedStorage im Ordner "Remotes" an.
 GameConfig.Remotes = {
-	SteinAbbauen = "SteinAbbauen", -- Client -> Server: "Ich habe auf diesen Block geklickt"
+	SteinAbbauen = "SteinAbbauen", -- Client -> Server: "Ich habe auf diese Stelle in der Grube geklickt"
 	AbbauMeldung = "AbbauMeldung", -- Server -> Client: kurzer Hinweis, z. B. "Inventar voll!"
 }
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.
 -- Beispiel: CollectionService:GetTagged(GameConfig.Tags.Steinvorkommen)
 GameConfig.Tags = {
-	Steinvorkommen = "Steinvorkommen", -- die abbaubaren Blöcke in der Grube
+	Steinvorkommen = "Steinvorkommen",
 	Fund = "Fund", -- ein Fund, der zum Aufheben bereitliegt
 	Werkbank = "Werkbank",
 	MauerSlot = "MauerSlot",

@@ -1,19 +1,18 @@
--- Abbau (Client): Klick auf einen Block in der Grube und Anzeige des Inventars.
+-- Abbau (Client): Klick in die Grube und Anzeige des Inventars.
 --
 -- Was dieses Skript macht:
---   1. Wenn du auf einen Block klickst, blitzt er kurz hell auf, ein paar Steinsplitter
---      fliegen weg, und der Server bekommt Bescheid ("SteinAbbauen").
+--   1. Zeigst du mit der Maus auf Stein in der Grube, siehst du eine leuchtende Kugel:
+--      So groß wird die Kuhle. Beim Klicken fliegen Splitter, und der Server bekommt
+--      Bescheid ("SteinAbbauen") und gräbt die Kuhle.
 --   2. Oben rechts steht, wie viele Steine du trägst, z. B. "Steine: 7 / 10",
 --      darunter jede Steinart einzeln und deine Funde.
 --   3. Kurze Hinweise vom Server (z. B. "Inventar voll!") erscheinen darunter.
 --
 -- Ob der Schlag wirklich zählt, entscheidet der Server (siehe src/server/Abbau.server.luau).
 
-local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Abbau = GameConfig.Abbau
@@ -155,67 +154,105 @@ abbauMeldungEvent.OnClientEvent:Connect(function(text)
 end)
 
 ----------------------------------------------------------------------
--- Klicken, Aufblitzen und Splitter
+-- Klicken, Vorschau-Kugel und Splitter
 ----------------------------------------------------------------------
 
-local normaleFarben = {} -- merkt sich die echte Farbe jedes Blocks
+local maus = spieler:GetMouse()
+local terrain = workspace.Terrain
 local letzterKlick = 0
 
-local function aufblitzen(block)
-	if not normaleFarben[block] then
-		normaleFarben[block] = block.Color
-	end
-	local normal = normaleFarben[block]
-	-- Kurz fast weiß, dann zurück zur normalen Farbe
-	block.Color = normal:Lerp(Color3.new(1, 1, 1), 0.6)
-	TweenService:Create(block, TweenInfo.new(0.3), { Color = normal }):Play()
+-- Die Grube: Wo liegt sie? (gleiche Rechnung wie in src/server/Grube.luau)
+local grubenMitte = GameConfig.Zonen.Steinbruch.Position
+local grubenTiefe = #GameConfig.Grube.Lagen * 4
+local function inDerGrube(punkt)
+	return math.abs(punkt.X - grubenMitte.X) <= GameConfig.Grube.Breite / 2
+		and math.abs(punkt.Z - grubenMitte.Z) <= GameConfig.Grube.Laenge / 2
+		and punkt.Y >= -grubenTiefe - 1
+		and punkt.Y <= 2
 end
 
--- Ein paar kleine Steinsplitter fliegen von der Oberseite des Blocks weg
-local function splitter(block)
-	local oben = block.Position + Vector3.new(0, block.Size.Y / 2, 0)
-	for _ = 1, 4 do
+local function aktuellerRadius()
+	local kraft = spieler:GetAttribute("Kraft") or Abbau.Kraft
+	return Abbau.Radius * kraft ^ (1 / 3)
+end
+
+-- Halb durchsichtige Kugel: zeigt, wo und wie groß die Kuhle wird
+local vorschau = Instance.new("Part")
+vorschau.Name = "AbbauVorschau"
+vorschau.Shape = Enum.PartType.Ball
+vorschau.Anchored = true
+vorschau.CanCollide = false
+vorschau.CanQuery = false
+vorschau.CanTouch = false
+vorschau.CastShadow = false
+vorschau.Material = Enum.Material.ForceField
+vorschau.Color = Color3.fromRGB(255, 220, 120)
+vorschau.Transparency = 1
+vorschau.Parent = workspace
+maus.TargetFilter = vorschau -- die Maus soll durch die Kugel hindurch auf den Stein zeigen
+
+-- Zeigt die Maus gerade auf Stein in der Grube, nah genug am Spieler?
+local function zielInReichweite()
+	if maus.Target ~= terrain then
+		return nil
+	end
+	local punkt = maus.Hit.Position
+	if not inDerGrube(punkt) then
+		return nil
+	end
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	if not wurzel or (wurzel.Position - punkt).Magnitude > Abbau.Reichweite then
+		return nil
+	end
+	return punkt
+end
+
+-- Jedes Bild: Vorschau-Kugel an die Mausposition setzen
+game:GetService("RunService").RenderStepped:Connect(function()
+	local punkt = zielInReichweite()
+	if punkt then
+		local d = aktuellerRadius() * 2
+		vorschau.Size = Vector3.new(d, d, d)
+		vorschau.Position = punkt
+		vorschau.Transparency = 0.5
+	else
+		vorschau.Transparency = 1
+	end
+end)
+
+-- Ein paar kleine Steinsplitter fliegen an der Klickstelle weg
+local function splitter(punkt, material)
+	local farbe = terrain:GetMaterialColor(material)
+	for _ = 1, 5 do
 		local stueck = Instance.new("Part")
-		stueck.Size = Vector3.new(0.4, 0.4, 0.4)
-		stueck.Color = normaleFarben[block] or block.Color
-		stueck.Material = block.Material
+		stueck.Size = Vector3.new(0.5, 0.5, 0.5)
+		stueck.Color = farbe
+		stueck.Material = material
 		stueck.CanCollide = false
 		stueck.CanQuery = false
-		stueck.CFrame = CFrame.new(oben) * CFrame.Angles(math.random(), math.random(), math.random())
+		stueck.CFrame = CFrame.new(punkt) * CFrame.Angles(math.random(), math.random(), math.random())
 		stueck.AssemblyLinearVelocity = Vector3.new(math.random(-8, 8), math.random(12, 20), math.random(-8, 8))
 		stueck.Parent = workspace
 		Debris:AddItem(stueck, 1) -- nach 1 Sekunde wieder weg
 	end
 end
 
-local function aufKlick(block)
-	if block:GetAttribute("Abgebaut") then
+maus.Button1Down:Connect(function()
+	local punkt = zielInReichweite()
+	if not punkt then
 		return
 	end
-	-- Abklingzeit schon hier beachten, damit der Block nur bei zählenden Schlägen blitzt
+	-- Abklingzeit schon hier beachten, damit nur zählende Schläge Splitter machen
 	local jetzt = os.clock()
 	if jetzt - letzterKlick < Abbau.Abklingzeit then
 		return
 	end
 	letzterKlick = jetzt
 
-	aufblitzen(block)
-	splitter(block)
-	steinAbbauenEvent:FireServer(block)
-end
+	-- Welches Material liegt an der Klickstelle? (für die Farbe der Splitter)
+	local strahl = workspace:Raycast(maus.UnitRay.Origin, maus.UnitRay.Direction * 500)
+	local material = if strahl then strahl.Material else Enum.Material.Rock
 
-local function blockAnmelden(block)
-	-- Der Klick-Melder (ClickDetector) wird von Grube.luau an jeden Block gehängt
-	local klick = block:FindFirstChildOfClass("ClickDetector") or block:WaitForChild("ClickDetector", 10)
-	if not klick then
-		return
-	end
-	klick.MouseClick:Connect(function()
-		aufKlick(block)
-	end)
-end
-
-for _, block in CollectionService:GetTagged(GameConfig.Tags.Steinvorkommen) do
-	task.spawn(blockAnmelden, block)
-end
-CollectionService:GetInstanceAddedSignal(GameConfig.Tags.Steinvorkommen):Connect(blockAnmelden)
+	splitter(punkt, material)
+	steinAbbauenEvent:FireServer(punkt)
+end)
