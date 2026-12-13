@@ -1,0 +1,489 @@
+-- Automatik: Was gehört dem Spieler an Mitarbeitern, Lagern und Fabrik-Maschinen?
+--
+-- Dieses Modul merkt sich die Daten pro Spieler. Die Arbeit selbst machen zwei Skripte:
+--   Mitarbeiter.server.luau  Arbeiterlager, Steinhauer, Träger, Steinlager am Steinbruch
+--   Fabrik.server.luau       die Fabrik-Halle mit dem Raster, den Maschinen und Fließbändern
+--
+-- Pro Spieler:
+--   Mitarbeiter   = { Steinhauer = 2, Traeger = 1 }   so viele sind eingestellt
+--   Steinlager    = { Rohstein = 40, Granit = 3 }     Steine im Lager am Steinbruch
+--   Fabriklager   = { Rohstein = 120 }                Rohsteine in der Fabrik (warten auf das Band)
+--   Ziegellager   = { Rohstein = 30, Granit_Poliert = 4 }   fertige Ziegel in der Fabrik
+--   Fabrik        = { Gekauft = true, Besitz = { Band = 12, Ofen = 1 }, Platziert = { { "Band", x, z, richtung }, ... } }
+--                   Besitz zählt ALLE gekauften Maschinen (aufgestellte und nicht aufgestellte).
+--
+-- Das Spiel ist (im Moment) für einen Spieler gedacht. Es gibt nur ein Arbeiterlager und eine
+-- Fabrik. Sie arbeiten für den "Besitzer": den ersten Spieler auf dem Server. Geht er, wird
+-- der nächste Spieler Besitzer.
+--
+-- Die Werte der Mitarbeiter und Maschinen kommen aus GameConfig.Mitarbeiter / GameConfig.Fabrik,
+-- verbessert durch Fähigkeiten (Skilltree, Zweig "Betrieb") und Upgrades (Arbeiterlager, Fabrik).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Fortschritt = require(script.Parent.Fortschritt)
+
+local Automatik = {}
+
+local daten = {} -- [spieler] = { ... } wie oben beschrieben
+
+----------------------------------------------------------------------
+-- RemoteEvents
+----------------------------------------------------------------------
+
+local remotesOrdner = ReplicatedStorage:FindFirstChild("Remotes")
+if not remotesOrdner then
+	remotesOrdner = Instance.new("Folder")
+	remotesOrdner.Name = "Remotes"
+	remotesOrdner.Parent = ReplicatedStorage
+end
+
+local function neuesRemoteEvent(name)
+	local event = remotesOrdner:FindFirstChild(name)
+	if not event then
+		event = Instance.new("RemoteEvent")
+		event.Name = name
+		event.Parent = remotesOrdner
+	end
+	return event
+end
+
+Automatik.OeffnenEvent = neuesRemoteEvent(GameConfig.Remotes.AutomatikOeffnen)
+Automatik.AktionEvent = neuesRemoteEvent(GameConfig.Remotes.AutomatikAktion)
+local datenEvent = neuesRemoteEvent(GameConfig.Remotes.AutomatikDaten)
+local meldungEvent = neuesRemoteEvent(GameConfig.Remotes.AbbauMeldung)
+
+function Automatik.meldung(spieler, text)
+	if spieler and spieler.Parent then
+		meldungEvent:FireClient(spieler, text)
+	end
+end
+
+----------------------------------------------------------------------
+-- Daten
+----------------------------------------------------------------------
+
+local function neueDaten()
+	return {
+		Mitarbeiter = {},
+		Steinlager = {},
+		Fabriklager = {},
+		Ziegellager = {},
+		Fabrik = { Gekauft = false, Besitz = {}, Platziert = {} },
+	}
+end
+
+function Automatik.holen(spieler)
+	if not daten[spieler] then
+		daten[spieler] = neueDaten()
+	end
+	return daten[spieler]
+end
+
+-- Feuert, wenn sich etwas Wichtiges geändert hat (z. B. Spielstand geladen, Rebirth).
+-- Argument: spieler. Die Skripte bauen dann ihre Figuren und Maschinen neu auf.
+Automatik.NeuAufbauen = Instance.new("BindableEvent")
+
+----------------------------------------------------------------------
+-- Der Besitzer (der Spieler, für den Arbeiterlager und Fabrik arbeiten)
+----------------------------------------------------------------------
+
+local besitzer = nil
+Automatik.BesitzerGeaendert = Instance.new("BindableEvent")
+
+function Automatik.besitzer()
+	return besitzer
+end
+
+local function besitzerSetzen(spieler)
+	if besitzer == spieler then
+		return
+	end
+	besitzer = spieler
+	Automatik.BesitzerGeaendert:Fire(spieler)
+end
+
+----------------------------------------------------------------------
+-- Werte: Was können die Mitarbeiter und Maschinen dieses Spielers?
+----------------------------------------------------------------------
+
+function Automatik.werte(spieler)
+	local skill = Fortschritt.wirkung(spieler)
+	local upgrade = Fortschritt.upgradeWirkung(spieler)
+	local function faktor(name)
+		return math.max(0.05, (1 + (skill[name] or 0)) * (1 + (upgrade[name] or 0)))
+	end
+	local function plus(name)
+		return (skill[name] or 0) + (upgrade[name] or 0)
+	end
+	local m, f = GameConfig.Mitarbeiter, GameConfig.Fabrik
+	return {
+		SteineProMinute = m.SteineProMinute * faktor("HauerTempo"),
+		HauerLage = math.clamp(1 + math.floor(plus("HauerLage")), 1, #GameConfig.Grube.Lagen),
+		TraegerLadung = m.TraegerLadung + plus("TraegerLadung"),
+		TraegerTempo = m.TraegerTempo * faktor("TraegerTempo"),
+		LagerGroesse = m.LagerGroesse + plus("LagerGroesse"),
+		FabrikLager = f.LagerGroesse + plus("FabrikLager"),
+		BandZeit = math.max(0.25, f.BandZeit * faktor("BandZeit")),
+		MaschinenFaktor = math.max(0.15, faktor("MaschinenZeit")),
+		Stapel = f.Stapel + math.floor(plus("Stapel")),
+	}
+end
+
+----------------------------------------------------------------------
+-- Lager: Zahlen-Tabellen { Steinart = Anzahl }
+----------------------------------------------------------------------
+
+function Automatik.summe(lager)
+	local s = 0
+	for _, anzahl in lager do
+		s += anzahl
+	end
+	return s
+end
+
+function Automatik.dazu(lager, name, anzahl)
+	if anzahl > 0 then
+		lager[name] = (lager[name] or 0) + anzahl
+	end
+end
+
+-- Nimmt bis zu "anzahl" Steine aus dem Lager, die wertvollsten zuerst.
+-- Gibt eine Tabelle { Steinart = Anzahl } und die Gesamtzahl zurück.
+function Automatik.nehmen(lager, anzahl)
+	local genommen, gesamt = {}, 0
+	for i = #GameConfig.Steinarten, 1, -1 do
+		local id = GameConfig.Steinarten[i].Id
+		local da = lager[id] or 0
+		local nimm = math.min(da, anzahl - gesamt)
+		if nimm > 0 then
+			lager[id] = if da - nimm > 0 then da - nimm else nil
+			genommen[id] = nimm
+			gesamt += nimm
+		end
+		if gesamt >= anzahl then
+			break
+		end
+	end
+	return genommen, gesamt
+end
+
+-- Wie viele Rohsteine hat der Spieler gerade dabei?
+function Automatik.steineDabei(spieler)
+	local inventar = spieler:FindFirstChild("Inventar")
+	local s = 0
+	for _, art in GameConfig.Steinarten do
+		local wert = inventar and inventar:FindFirstChild(art.Id)
+		if wert then
+			s += wert.Value
+		end
+	end
+	return s
+end
+
+-- Legt Steine aus einem Lager ins Inventar (so viele, wie in den Rucksack passen)
+function Automatik.insInventar(spieler, lager)
+	local inventar = spieler:FindFirstChild("Inventar")
+	if not inventar then
+		return 0
+	end
+	local platz = math.max(0, (spieler:GetAttribute("Tragkraft") or GameConfig.Abbau.Tragkraft) - Automatik.steineDabei(spieler))
+	local genommen, gesamt = Automatik.nehmen(lager, platz)
+	for id, anzahl in genommen do
+		local wert = inventar:FindFirstChild(id)
+		if wert then
+			wert.Value += anzahl
+		end
+	end
+	return gesamt
+end
+
+----------------------------------------------------------------------
+-- Daten an den Client schicken (für die Fenster). Höchstens ein paar Mal pro Sekunde.
+----------------------------------------------------------------------
+
+local geaendert = {} -- [spieler] = true, wenn neue Daten geschickt werden sollen
+
+function Automatik.geaendert(spieler)
+	if spieler then
+		geaendert[spieler] = true
+	end
+end
+
+-- Wie viele Maschinen dieser Sorte stehen gerade auf dem Raster?
+function Automatik.platziertAnzahl(d, typ)
+	local n = 0
+	for _, eintrag in d.Fabrik.Platziert do
+		if eintrag[1] == typ then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function datenBauen(spieler)
+	local d = Automatik.holen(spieler)
+	local upgradeStufen = Fortschritt.holen(spieler).Upgrades
+	local stufen = {}
+	for _, upgrade in GameConfig.Upgrades do
+		if upgrade.Station == "Arbeiterlager" or upgrade.Station == "Fabrik" then
+			stufen[upgrade.Id] = upgradeStufen[upgrade.Id] or 0
+		end
+	end
+	local platziert = {}
+	for _, maschine in GameConfig.Fabrik.Maschinen do
+		platziert[maschine.Id] = Automatik.platziertAnzahl(d, maschine.Id)
+	end
+	local gelernt = {}
+	for _, id in { GameConfig.Mitarbeiter.BrauchtFaehigkeit, GameConfig.Fabrik.BrauchtFaehigkeit, "Polieren", "Verzaubern" } do
+		gelernt[id] = Fortschritt.hatGelernt(spieler, id)
+	end
+	for _, maschine in GameConfig.Fabrik.Maschinen do
+		if maschine.BrauchtFaehigkeit then
+			gelernt[maschine.BrauchtFaehigkeit] = Fortschritt.hatGelernt(spieler, maschine.BrauchtFaehigkeit)
+		end
+	end
+	return {
+		IstBesitzer = besitzer == spieler,
+		Besitzer = besitzer and besitzer.DisplayName,
+		Gelernt = gelernt,
+		Mitarbeiter = table.clone(d.Mitarbeiter),
+		Steinlager = table.clone(d.Steinlager),
+		Fabriklager = table.clone(d.Fabriklager),
+		Ziegellager = table.clone(d.Ziegellager),
+		Fabrik = { Gekauft = d.Fabrik.Gekauft, Besitz = table.clone(d.Fabrik.Besitz), Platziert = platziert },
+		Stufen = stufen,
+		Werte = Automatik.werte(spieler),
+	}
+end
+
+function Automatik.senden(spieler)
+	if spieler.Parent then
+		datenEvent:FireClient(spieler, datenBauen(spieler))
+	end
+	geaendert[spieler] = nil
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.4)
+		for spieler in geaendert do
+			Automatik.senden(spieler)
+		end
+	end
+end)
+
+-- Wenn der Spieler etwas im Skilltree lernt oder ein Upgrade kauft, ändern sich die Werte
+Fortschritt.RebirthPassiert.Event:Connect(function(spieler)
+	local d = Automatik.holen(spieler)
+	d.Mitarbeiter = {}
+	d.Steinlager = {}
+	d.Fabriklager = {}
+	d.Ziegellager = {}
+	-- Die Fabrik und ihre Maschinen bleiben (die hast du selbst gebaut)
+	Automatik.NeuAufbauen:Fire(spieler)
+	Automatik.geaendert(spieler)
+end)
+
+----------------------------------------------------------------------
+-- Speichern und Laden (benutzt von DataStore.server.luau)
+----------------------------------------------------------------------
+
+-- Paletten, die beim Speichern gerade auf dem Band liegen, setzt Fabrik.server.luau hier ein
+-- (sie kommen als Rohsteine zurück ins Fabriklager). Gibt { Steinart = Anzahl } zurück.
+Automatik.palettenAufBand = function(_spieler)
+	return {}
+end
+-- Dasselbe für die Steine auf den Karren der Träger (setzt Mitarbeiter.server.luau),
+-- die kommen zurück ins Steinlager.
+Automatik.karrenLadung = function(_spieler)
+	return {}
+end
+
+local function zahlenKopie(tabelle, gueltig)
+	local kopie = {}
+	if type(tabelle) == "table" then
+		for name, anzahl in tabelle do
+			if type(name) == "string" and type(anzahl) == "number" and anzahl > 0 and (not gueltig or gueltig(name)) then
+				kopie[name] = math.floor(anzahl)
+			end
+		end
+	end
+	return kopie
+end
+
+local function istSteinart(name)
+	return GameConfig.steinart(name) ~= nil
+end
+
+local function istZiegel(name)
+	local art, veredelung = string.match(name, "^([^_]+)_?(.*)$")
+	return GameConfig.steinart(art or "") ~= nil and (veredelung == "" or GameConfig.veredelung(veredelung) ~= nil)
+end
+
+function Automatik.speichern(spieler)
+	local d = Automatik.holen(spieler)
+	local fabriklager = table.clone(d.Fabriklager)
+	for id, anzahl in Automatik.palettenAufBand(spieler) do
+		Automatik.dazu(fabriklager, id, anzahl)
+	end
+	local steinlager = table.clone(d.Steinlager)
+	for id, anzahl in Automatik.karrenLadung(spieler) do
+		Automatik.dazu(steinlager, id, anzahl)
+	end
+	local platziert = {}
+	for _, eintrag in d.Fabrik.Platziert do
+		table.insert(platziert, { eintrag[1], eintrag[2], eintrag[3], eintrag[4] })
+	end
+	return {
+		Mitarbeiter = table.clone(d.Mitarbeiter),
+		Steinlager = steinlager,
+		Fabriklager = fabriklager,
+		Ziegellager = table.clone(d.Ziegellager),
+		Fabrik = { Gekauft = d.Fabrik.Gekauft, Besitz = table.clone(d.Fabrik.Besitz), Platziert = platziert },
+		Zeit = os.time(), -- für die Arbeit, während der Spieler weg ist
+	}
+end
+
+-- Was die Mitarbeiter geschafft haben, während der Spieler nicht da war.
+-- Grob gerechnet: Steinhauer füllen das Steinlager, Träger bringen davon so viel in die Fabrik,
+-- wie sie in der Zeit schaffen. (Die Maschinen der Fabrik arbeiten offline nicht.)
+-- Die Funktion für die Fahrtdauer der Träger setzt Mitarbeiter.server.luau.
+Automatik.fahrtDauer = function()
+	return 120
+end
+
+local function offlineArbeit(spieler, d, sekunden)
+	local werte = Automatik.werte(spieler)
+	local hauer = d.Mitarbeiter.Steinhauer or 0
+	local traeger = d.Mitarbeiter.Traeger or 0
+	if sekunden < 30 or (hauer == 0 and traeger == 0) then
+		return 0, 0
+	end
+
+	-- Steinhauer: Steine nach den Chancen der Lage, in der sie graben
+	local gehauen = 0
+	if hauer > 0 then
+		local platz = math.max(0, werte.LagerGroesse - Automatik.summe(d.Steinlager))
+		local anzahl = math.min(platz, math.floor(hauer * werte.SteineProMinute / 60 * sekunden))
+		local zaehler = {}
+		for _ = 1, math.min(anzahl, 2000) do
+			local id = Automatik.zufallsStein(werte.HauerLage)
+			zaehler[id] = (zaehler[id] or 0) + 1
+		end
+		-- sehr viele Steine: den Rest wie die ersten 2000 aufteilen
+		local faktor = if anzahl > 2000 then anzahl / 2000 else 1
+		for id, n in zaehler do
+			local menge = math.floor(n * faktor + 0.5)
+			Automatik.dazu(d.Steinlager, id, menge)
+			gehauen += menge
+		end
+	end
+
+	-- Träger: so viele Fahrten, wie in die Zeit passen
+	local getragen = 0
+	if traeger > 0 then
+		local fahrten = sekunden / math.max(10, Automatik.fahrtDauer(werte)) * traeger
+		local platz = math.max(0, werte.FabrikLager - Automatik.summe(d.Fabriklager))
+		local menge = math.min(platz, math.floor(fahrten * werte.TraegerLadung))
+		local genommen, gesamt = Automatik.nehmen(d.Steinlager, menge)
+		for id, n in genommen do
+			Automatik.dazu(d.Fabriklager, id, n)
+		end
+		getragen = gesamt
+	end
+	return gehauen, getragen
+end
+
+-- Würfelt die Steinart für einen Stein aus dieser Lage der Grube (wie beim Graben)
+function Automatik.zufallsStein(lage)
+	local einstellung = GameConfig.Grube.Lagen[lage]
+	local wurf = math.random()
+	for id, chance in einstellung and einstellung.Seltene or {} do
+		if wurf < chance then
+			return id
+		end
+		wurf -= chance
+	end
+	return GameConfig.Steinarten[1].Id
+end
+
+function Automatik.laden(spieler, stand)
+	local d = Automatik.holen(spieler)
+	if type(stand) ~= "table" then
+		return
+	end
+	for name, anzahl in zahlenKopie(stand.Mitarbeiter, GameConfig.mitarbeiterArt) do
+		d.Mitarbeiter[name] = math.min(anzahl, GameConfig.mitarbeiterArt(name).Max)
+	end
+	d.Steinlager = zahlenKopie(stand.Steinlager, istSteinart)
+	d.Fabriklager = zahlenKopie(stand.Fabriklager, istSteinart)
+	d.Ziegellager = zahlenKopie(stand.Ziegellager, istZiegel)
+
+	local fabrik = if type(stand.Fabrik) == "table" then stand.Fabrik else {}
+	d.Fabrik.Gekauft = fabrik.Gekauft == true
+	d.Fabrik.Besitz = zahlenKopie(fabrik.Besitz, GameConfig.maschine)
+	d.Fabrik.Platziert = {}
+	local f = GameConfig.Fabrik
+	local belegt = {}
+	for _, eintrag in if type(fabrik.Platziert) == "table" then fabrik.Platziert else {} do
+		local typ, x, z, r = eintrag[1], eintrag[2], eintrag[3], eintrag[4]
+		if GameConfig.maschine(typ) and type(x) == "number" and type(z) == "number" and type(r) == "number"
+			and x >= 1 and x <= f.Breite and z >= 1 and z <= f.Tiefe and not belegt[x .. "," .. z]
+			and Automatik.platziertAnzahl(d, typ) < (d.Fabrik.Besitz[typ] or 0) then
+			belegt[x .. "," .. z] = true
+			table.insert(d.Fabrik.Platziert, { typ, x, z, r % 4 })
+		end
+	end
+
+	-- Arbeit, während der Spieler weg war
+	if type(stand.Zeit) == "number" then
+		local sekunden = math.clamp(os.time() - stand.Zeit, 0, GameConfig.Mitarbeiter.OfflineMaxSekunden)
+		local gehauen, getragen = offlineArbeit(spieler, d, sekunden)
+		if gehauen > 0 or getragen > 0 then
+			task.delay(4, Automatik.meldung, spieler, "Während du weg warst: " .. gehauen .. " Steine gehauen, " .. getragen .. " zur Fabrik gebracht.")
+		end
+	end
+
+	Automatik.NeuAufbauen:Fire(spieler)
+	Automatik.geaendert(spieler)
+end
+
+----------------------------------------------------------------------
+-- Spieler kommt und geht
+----------------------------------------------------------------------
+
+local function spielerKommt(spieler)
+	Automatik.holen(spieler)
+	if not besitzer then
+		besitzerSetzen(spieler)
+	end
+	Automatik.geaendert(spieler)
+end
+
+Players.PlayerAdded:Connect(spielerKommt)
+for _, spieler in Players:GetPlayers() do
+	spielerKommt(spieler)
+end
+
+Players.PlayerRemoving:Connect(function(spieler)
+	geaendert[spieler] = nil
+	if besitzer == spieler then
+		local naechster = nil
+		for _, anderer in Players:GetPlayers() do
+			if anderer ~= spieler then
+				naechster = anderer
+				break
+			end
+		end
+		besitzerSetzen(naechster)
+	end
+	-- Erst nach dem Speichern vergessen (DataStore liest beim Verlassen noch einmal)
+	task.delay(5, function()
+		daten[spieler] = nil
+	end)
+end)
+
+return Automatik
