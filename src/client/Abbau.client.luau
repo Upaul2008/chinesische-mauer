@@ -125,10 +125,9 @@ local function aufKlick(stein)
 	if stein:GetAttribute("Abgebaut") then
 		return
 	end
-	-- Schon auf dem Client die Pause beachten, damit der Stein nicht bei jedem Klick blitzt
-	local cooldown = spieler:GetAttribute("AbbauCooldown") or Abbau.Cooldown
+	-- Gleicher Klick-Schutz wie auf dem Server (gegen Auto-Klicker)
 	local jetzt = os.clock()
-	if jetzt - letzterKlick < cooldown then
+	if jetzt - letzterKlick < Abbau.KlickSchutz then
 		return
 	end
 	letzterKlick = jetzt

@@ -3,8 +3,9 @@
 -- Ablauf:
 --   1. Der Client meldet über das RemoteEvent "SteinAbbauen": "Ich habe auf diesen Stein geklickt."
 --   2. Der Server prüft: Ist es ein echtes Steinvorkommen? Steht der Spieler nah genug dran?
---      Ist die Pause (Cooldown) vorbei? Ist im Inventar noch Platz?
---   3. Wenn alles passt: +1 Rohstein ins Inventar, der Stein verliert einen "Treffer".
+--      Ist im Inventar noch Platz?
+--   3. Wenn alles passt: Rohsteine ins Inventar (so viele wie der "Ertrag" des Spielers),
+--      der Stein verliert einen "Treffer".
 --   4. Nach allen Treffern verschwindet der Stein und kommt nach ein paar Sekunden wieder.
 --
 -- Warum prüft der Server und nicht der Client? Was auf dem Client läuft, könnte ein
@@ -48,7 +49,7 @@ local abbauMeldungEvent = neuesRemoteEvent(GameConfig.Remotes.AbbauMeldung)
 -- Inventar und Spieler-Werte
 ----------------------------------------------------------------------
 
--- Wann hat welcher Spieler zuletzt geschlagen? (für den Cooldown)
+-- Wann hat welcher Spieler zuletzt geschlagen? (Schutz gegen Auto-Klicker)
 local letzterSchlag = {}
 
 local function spielerVorbereiten(spieler)
@@ -63,7 +64,7 @@ local function spielerVorbereiten(spieler)
 
 	-- Diese Werte gehören dem Spieler, damit Upgrades sie später ändern können.
 	spieler:SetAttribute("Tragkraft", Abbau.Tragkraft)
-	spieler:SetAttribute("AbbauCooldown", Abbau.Cooldown)
+	spieler:SetAttribute("Ertrag", Abbau.Ertrag)
 end
 
 Players.PlayerAdded:Connect(spielerVorbereiten)
@@ -160,11 +161,10 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, stein)
 		return
 	end
 
-	-- 3. Ist die Pause vorbei?
+	-- 3. Nicht schneller als ein Mensch klicken kann (gegen Auto-Klicker)
 	local jetzt = os.clock()
-	local cooldown = spieler:GetAttribute("AbbauCooldown") or Abbau.Cooldown
-	if letzterSchlag[spieler] and jetzt - letzterSchlag[spieler] < cooldown then
-		return -- zu schnell geklickt, einfach ignorieren
+	if letzterSchlag[spieler] and jetzt - letzterSchlag[spieler] < Abbau.KlickSchutz then
+		return
 	end
 
 	-- 4. Ist im Inventar noch Platz?
@@ -180,7 +180,8 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, stein)
 
 	-- Alles in Ordnung: abbauen!
 	letzterSchlag[spieler] = jetzt
-	rohsteine.Value = math.min(rohsteine.Value + Abbau.RohsteinProTreffer, tragkraft)
+	local ertrag = spieler:GetAttribute("Ertrag") or Abbau.Ertrag
+	rohsteine.Value = math.min(rohsteine.Value + ertrag, tragkraft)
 
 	local uebrig = (stein:GetAttribute("TrefferUebrig") or Abbau.TrefferProStein) - 1
 	stein:SetAttribute("TrefferUebrig", uebrig)
