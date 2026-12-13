@@ -18,20 +18,20 @@ GameConfig.Zonen = {
 		Position = Vector3.new(-900, 0, 0),
 		Groesse = Vector3.new(70, 0, 80),
 	},
-	-- Die Werkbank steht auf dem Stadtplatz, nördlich der Hauptstraße.
+	-- Die Werkbank steht auf dem Stadtplatz, einem Häuserblock nördlich der Hauptstraße.
 	Verarbeitung = {
 		Name = "Verarbeitung",
-		Position = Vector3.new(0, 0, -40),
+		Position = Vector3.new(45, 0, -50),
 		Groesse = Vector3.new(40, 0, 40),
 	},
 	Stadt = {
 		Name = "Mauerstadt",
 		Position = Vector3.new(0, 0, 0),
-		Groesse = Vector3.new(280, 0, 160),
+		Groesse = Vector3.new(400, 0, 300),
 	},
 	Mauer = {
 		Name = "Mauer-Baustelle",
-		Position = Vector3.new(350, 0, 0),
+		Position = Vector3.new(450, 0, 0),
 		Groesse = Vector3.new(30, 0, 130),
 	},
 }
@@ -46,13 +46,21 @@ GameConfig.StrassenBreite = 16
 -- Hier erscheint der Spieler (an der Straße neben dem Steinbruch).
 GameConfig.SpawnPosition = Vector3.new(-850, 0, 0)
 
--- Läden in der Stadt. Was man dort kaufen kann, kommt in einem späteren Schritt.
--- Seite = -1: nördlich der Straße, Seite = 1: südlich der Straße.
+-- Straßennetz der Stadt: Hier liegen die Straßen.
+-- Zwischen je zwei Straßen entsteht ein Häuserblock. Die Straße bei Z = 0 ist die Hauptstraße.
+-- Mehr Zahlen eintragen = größere Stadt (Abstand am besten 90 bei X und 100 bei Z lassen).
+GameConfig.StadtStrassenX = { -180, -90, 0, 90, 180 } -- Straßen von Nord nach Süd
+GameConfig.StadtStrassenZ = { -100, 0, 100 } -- Straßen von Ost nach West
+
+-- Läden in der Stadt, alle an der Hauptstraße rund um den Stadtplatz.
+-- Was man dort kaufen kann, kommt in einem späteren Schritt.
+-- X = Mitte des Grundstücks, Seite = -1: nördlich der Hauptstraße, 1: südlich.
+-- Der Fahrzeughändler steht in der Mitte eines Blocks und bekommt die ganze Reihe plus Parkplatz.
 GameConfig.Laeden = {
-	{ Id = "Fahrzeuge", Name = "Fahrzeughändler", X = -110, Seite = -1, Breite = 36, Farbe = Color3.fromRGB(70, 110, 180) },
-	{ Id = "Werkzeuge", Name = "Werkzeugladen", X = -60, Seite = -1, Breite = 24, Farbe = Color3.fromRGB(190, 90, 60) },
-	{ Id = "Upgrades", Name = "Upgrades", X = 60, Seite = -1, Breite = 24, Farbe = Color3.fromRGB(90, 160, 90) },
-	{ Id = "Faehigkeiten", Name = "Fähigkeiten", X = -80, Seite = 1, Breite = 28, Farbe = Color3.fromRGB(150, 90, 170) },
+	{ Id = "Fahrzeuge", Name = "Fahrzeughändler", X = -135, Seite = -1, Farbe = Color3.fromRGB(70, 110, 180) },
+	{ Id = "Werkzeuge", Name = "Werkzeugladen", X = -26.5, Seite = -1, Farbe = Color3.fromRGB(190, 90, 60) },
+	{ Id = "Upgrades", Name = "Upgrades", X = 26.5, Seite = 1, Farbe = Color3.fromRGB(90, 160, 90) },
+	{ Id = "Faehigkeiten", Name = "Fähigkeiten", X = 63.5, Seite = 1, Farbe = Color3.fromRGB(150, 90, 170) },
 }
 
 -- Steinbruch: so viele abbaubare Steine gibt es.

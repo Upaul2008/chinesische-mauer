@@ -15,58 +15,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Zonen = GameConfig.Zonen
 
--- Feste Zufallszahlen: Die Steine sehen jedes Mal gleich aus.
-local zufall = Random.new(42)
+local BauHelfer = require(script.Parent.BauHelfer)
+local Stadt = require(script.Parent.Stadt)
 
-----------------------------------------------------------------------
--- Hilfsfunktionen
-----------------------------------------------------------------------
-
--- Erstellt ein festes (verankertes) Teil mit Größe, Position, Farbe und Material.
-local function neuesTeil(name, groesse, position, farbe, material, eltern)
-	local teil = Instance.new("Part")
-	teil.Name = name
-	teil.Size = groesse
-	teil.Position = position
-	teil.Color = farbe
-	teil.Material = material
-	teil.Anchored = true -- fällt nicht runter
-	teil.TopSurface = Enum.SurfaceType.Smooth
-	teil.BottomSurface = Enum.SurfaceType.Smooth
-	teil.Parent = eltern
-	return teil
-end
-
--- Erstellt einen Ordner, damit im Explorer alles ordentlich sortiert ist.
-local function neuerOrdner(name, eltern)
-	local ordner = Instance.new("Folder")
-	ordner.Name = name
-	ordner.Parent = eltern
-	return ordner
-end
-
--- Erstellt ein schwebendes Namensschild über einem Bereich.
-local function neuesSchild(text, position, eltern)
-	-- Unsichtbares Teil, an dem das Schild hängt
-	local halter = neuesTeil("Schild", Vector3.new(1, 1, 1), position, Color3.new(1, 1, 1), Enum.Material.Plastic, eltern)
-	halter.Transparency = 1
-	halter.CanCollide = false
-
-	local schild = Instance.new("BillboardGui")
-	schild.Size = UDim2.fromScale(16, 4) -- Größe in Studs, wächst mit der Entfernung mit
-	schild.MaxDistance = 300
-	schild.Parent = halter
-
-	local beschriftung = Instance.new("TextLabel")
-	beschriftung.Size = UDim2.fromScale(1, 1)
-	beschriftung.BackgroundTransparency = 1
-	beschriftung.Text = text
-	beschriftung.TextScaled = true
-	beschriftung.Font = Enum.Font.GothamBold
-	beschriftung.TextColor3 = Color3.new(1, 1, 1)
-	beschriftung.TextStrokeTransparency = 0 -- schwarzer Rand, damit man es gut lesen kann
-	beschriftung.Parent = schild
-end
+-- Werkzeuge zum Bauen (siehe BauHelfer.luau)
+local zufall = BauHelfer.zufall
+local neuesTeil = BauHelfer.neuesTeil
+local neuerOrdner = BauHelfer.neuerOrdner
+local neuesSchild = BauHelfer.neuesSchild
+local zufallsAuswahl = BauHelfer.zufallsAuswahl
 
 -- Grautöne und Gesteinsarten, aus denen zufällig gewählt wird
 local steinFarben = {
@@ -84,11 +41,6 @@ local steinMaterialien = {
 	Enum.Material.Limestone,
 	Enum.Material.Granite,
 }
-
--- Wählt einen zufälligen Eintrag aus einer Liste
-local function zufallsAuswahl(liste)
-	return liste[zufall:NextInteger(1, #liste)]
-end
 
 -- Baut einen unregelmäßigen Stein aus 1 bis 3 schräg gedrehten Klötzen.
 -- So sieht jeder Stein anders aus (Größe, Form, Farbe, Material).
@@ -162,7 +114,7 @@ local flussBreite = GameConfig.FlussBreite
 local strassenBreite = GameConfig.StrassenBreite
 local westRand = Zonen.Steinbruch.Position.X - 100 -- westliches Ende der Karte
 local ostRand = Zonen.Mauer.Position.X + 100 -- östliches Ende der Karte
-local kartenTiefe = 400 -- Ausdehnung von Nord nach Süd (Z)
+local kartenTiefe = 600 -- Ausdehnung von Nord nach Süd (Z)
 local grasFarbe = Color3.fromRGB(106, 140, 72)
 
 -- Erstellt ein Stück Wiese zwischen zwei X-Werten. Oberkante liegt bei Y = 0.
@@ -240,26 +192,7 @@ end
 local strasseOrdner = neuerOrdner("Strasse", karte)
 
 local function strasse(vonX, bisX)
-	neuesTeil(
-		"Asphalt",
-		Vector3.new(bisX - vonX, 0.2, strassenBreite),
-		Vector3.new((vonX + bisX) / 2, 0.1, 0),
-		Color3.fromRGB(55, 55, 60),
-		Enum.Material.Asphalt,
-		strasseOrdner
-	)
-	-- Gestrichelter Mittelstreifen: alle 12 Studs ein 6 Studs langer Strich
-	for x = vonX + 6, bisX - 6, 12 do
-		local strich = neuesTeil(
-			"Mittelstreifen",
-			Vector3.new(6, 0.05, 0.6),
-			Vector3.new(x, 0.22, 0),
-			Color3.new(1, 1, 1),
-			Enum.Material.SmoothPlastic,
-			strasseOrdner
-		)
-		strich.CanCollide = false
-	end
+	BauHelfer.strasse(Vector3.new((vonX + bisX) / 2, 0, 0), bisX - vonX, strassenBreite, true, strasseOrdner)
 end
 
 local strassenStart = Zonen.Steinbruch.Position.X + Zonen.Steinbruch.Groesse.X / 2
@@ -410,154 +343,11 @@ CollectionService:AddTag(werkbank, GameConfig.Tags.Werkbank)
 neuesSchild("Verarbeitung", verarbeitung.Position + Vector3.new(0, 14, -8), verarbeitungOrdner)
 
 ----------------------------------------------------------------------
--- Die Stadt: Häuser und Läden links und rechts der Hauptstraße.
--- In den Läden kann man später Fahrzeuge, Werkzeuge, Upgrades und Fähigkeiten kaufen.
+-- Die Stadt mit Straßennetz, Häusern und Läden (siehe Stadt.luau)
 ----------------------------------------------------------------------
 
+Stadt.bauen(karte)
 local stadt = Zonen.Stadt
-local stadtOrdner = neuerOrdner("Stadt", karte)
-local gehwegAbstand = strassenBreite / 2 + 6 -- Häuser stehen 6 Studs neben der Straße
-
--- Baut ein einfaches Haus: Wände als Block, ein Dach, eine Tür zur Straße.
--- seite = -1: Haus steht nördlich der Straße, seite = 1: südlich.
--- Wenn ladenText gesetzt ist, kommt ein Schild über die Tür.
-local function haus(name, x, seite, breite, tiefe, hoehe, wandFarbe, dachFarbe, ladenText)
-	local modell = Instance.new("Model")
-	modell.Name = name
-	modell.Parent = stadtOrdner
-
-	local mitteZ = seite * (gehwegAbstand + tiefe / 2)
-	local vorderZ = seite * gehwegAbstand -- Hauswand, die zur Straße zeigt
-
-	local waende = neuesTeil(
-		"Waende",
-		Vector3.new(breite, hoehe, tiefe),
-		Vector3.new(x, hoehe / 2, mitteZ),
-		wandFarbe,
-		Enum.Material.Brick,
-		modell
-	)
-	modell.PrimaryPart = waende
-
-	-- Flaches Dach, etwas größer als das Haus
-	neuesTeil(
-		"Dach",
-		Vector3.new(breite + 2, 1, tiefe + 2),
-		Vector3.new(x, hoehe + 0.5, mitteZ),
-		dachFarbe,
-		Enum.Material.Slate,
-		modell
-	)
-
-	-- Tür (dunkles Rechteck an der Vorderseite)
-	neuesTeil(
-		"Tuer",
-		Vector3.new(5, 7, 0.4),
-		Vector3.new(x, 3.5, vorderZ),
-		Color3.fromRGB(60, 40, 25),
-		Enum.Material.Wood,
-		modell
-	)
-
-	if ladenText then
-		-- Schild über der Tür, mit Text auf der Seite zur Straße
-		local schildTafel = neuesTeil(
-			"Ladenschild",
-			Vector3.new(math.min(breite - 2, 18), 3, 0.5),
-			Vector3.new(x, 9.5, vorderZ - seite * 0.3),
-			Color3.fromRGB(240, 230, 200),
-			Enum.Material.SmoothPlastic,
-			modell
-		)
-		local oberflaeche = Instance.new("SurfaceGui")
-		-- Front = Seite Richtung -Z, Back = Seite Richtung +Z
-		oberflaeche.Face = if seite == -1 then Enum.NormalId.Back else Enum.NormalId.Front
-		oberflaeche.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		oberflaeche.PixelsPerStud = 40
-		oberflaeche.Parent = schildTafel
-
-		local text = Instance.new("TextLabel")
-		text.Size = UDim2.fromScale(1, 1)
-		text.BackgroundTransparency = 1
-		text.Text = ladenText
-		text.TextScaled = true
-		text.Font = Enum.Font.GothamBold
-		text.TextColor3 = Color3.fromRGB(40, 30, 20)
-		text.Parent = oberflaeche
-	end
-
-	return modell, vorderZ
-end
-
--- Die Läden aus der GameConfig
-for _, laden in GameConfig.Laeden do
-	local tiefe = 24
-	local modell, vorderZ = haus(laden.Id, laden.X, laden.Seite, laden.Breite, tiefe, 12, laden.Farbe, Color3.fromRGB(60, 60, 70), laden.Name)
-
-	-- Unsichtbarer Eingangsbereich vor der Tür: Hier wird später der Laden geöffnet.
-	local eingang = neuesTeil(
-		"Eingang",
-		Vector3.new(6, 6, 4),
-		Vector3.new(laden.X, 3, vorderZ - laden.Seite * 2.5),
-		Color3.new(1, 1, 1),
-		Enum.Material.SmoothPlastic,
-		modell
-	)
-	eingang.Transparency = 1
-	eingang.CanCollide = false
-	eingang:SetAttribute("LadenId", laden.Id)
-	CollectionService:AddTag(eingang, GameConfig.Tags.Laden)
-end
-
--- Normale Wohnhäuser zwischen den Läden, damit es nach Stadt aussieht
-local hausFarben = {
-	Color3.fromRGB(230, 220, 190),
-	Color3.fromRGB(200, 170, 140),
-	Color3.fromRGB(220, 200, 160),
-	Color3.fromRGB(180, 190, 200),
-	Color3.fromRGB(210, 180, 170),
-}
-local wohnhaeuser = {
-	{ x = 105, seite = -1 },
-	{ x = -125, seite = 1 },
-	{ x = -35, seite = 1 },
-	{ x = 10, seite = 1 },
-	{ x = 55, seite = 1 },
-	{ x = 105, seite = 1 },
-}
-for nummer, eintrag in wohnhaeuser do
-	haus(
-		"Wohnhaus" .. nummer,
-		eintrag.x,
-		eintrag.seite,
-		zufall:NextInteger(18, 26),
-		zufall:NextInteger(16, 24),
-		zufall:NextInteger(9, 16),
-		zufallsAuswahl(hausFarben),
-		Color3.fromRGB(140, 60, 50),
-		nil
-	)
-end
-
--- Straßenlaternen an beiden Seiten der Straße
-local laternenOrdner = neuerOrdner("Laternen", stadtOrdner)
-local stadtWest = stadt.Position.X - stadt.Groesse.X / 2
-local stadtOst = stadt.Position.X + stadt.Groesse.X / 2
-for x = stadtWest, stadtOst, 40 do
-	for _, seite in { -1, 1 } do
-		local z = seite * (strassenBreite / 2 + 1.5)
-		neuesTeil("Mast", Vector3.new(0.6, 10, 0.6), Vector3.new(x, 5, z), Color3.fromRGB(40, 40, 40), Enum.Material.Metal, laternenOrdner)
-		local lampe = neuesTeil("Lampe", Vector3.new(1.5, 1.5, 1.5), Vector3.new(x, 10.5, z), Color3.fromRGB(255, 235, 170), Enum.Material.Neon, laternenOrdner)
-		local licht = Instance.new("PointLight")
-		licht.Range = 20
-		licht.Brightness = 1
-		licht.Parent = lampe
-	end
-end
-
--- Ortsschilder an beiden Stadteingängen
-neuesSchild(stadt.Name, Vector3.new(stadtWest - 10, 14, -strassenBreite), stadtOrdner)
-neuesSchild(stadt.Name, Vector3.new(stadtOst + 10, 14, -strassenBreite), stadtOrdner)
 
 ----------------------------------------------------------------------
 -- ZONE 3: Mauer-Baustelle
@@ -669,7 +459,7 @@ local sperrBereiche = {
 	{ strassenStart - 10, strassenEnde + 10, -strassenBreite, strassenBreite }, -- Straße mit Rand
 	{ flussX - flussBreite / 2 - 4, flussX + flussBreite / 2 + 4, -kartenTiefe, kartenTiefe }, -- Fluss
 	{ steinbruch.Position.X - halbeBreite - 10, steinbruch.Position.X + halbeBreite + 10, -halbeLaenge - 10, halbeLaenge + 10 }, -- Steinbruch
-	{ stadtWest - 10, stadtOst + 10, -stadt.Groesse.Z / 2, stadt.Groesse.Z / 2 }, -- Stadt
+	{ stadt.Position.X - stadt.Groesse.X / 2 - 10, stadt.Position.X + stadt.Groesse.X / 2 + 10, -stadt.Groesse.Z / 2 - 10, stadt.Groesse.Z / 2 + 10 }, -- Stadt
 	{ mauer.Position.X - 40, mauer.Position.X + 20, -plattformLaenge / 2 - 10, plattformLaenge / 2 + 10 }, -- Mauer
 }
 

@@ -1,0 +1,78 @@
+-- BauHelfer: kleine Werkzeuge, mit denen die Karten-Skripte Teile bauen.
+-- Wird von MapSetup und Stadt benutzt.
+
+local BauHelfer = {}
+
+-- Feste Zufallszahlen: Die Karte sieht bei jedem Start gleich aus.
+-- Wenn du hier eine andere Zahl einträgst, wird alles anders verteilt.
+BauHelfer.zufall = Random.new(42)
+
+-- Erstellt ein festes (verankertes) Teil mit Größe, Position, Farbe und Material.
+function BauHelfer.neuesTeil(name, groesse, position, farbe, material, eltern)
+	local teil = Instance.new("Part")
+	teil.Name = name
+	teil.Size = groesse
+	teil.Position = position
+	teil.Color = farbe
+	teil.Material = material
+	teil.Anchored = true -- fällt nicht runter
+	teil.TopSurface = Enum.SurfaceType.Smooth
+	teil.BottomSurface = Enum.SurfaceType.Smooth
+	teil.Parent = eltern
+	return teil
+end
+
+-- Erstellt einen Ordner, damit im Explorer alles ordentlich sortiert ist.
+function BauHelfer.neuerOrdner(name, eltern)
+	local ordner = Instance.new("Folder")
+	ordner.Name = name
+	ordner.Parent = eltern
+	return ordner
+end
+
+-- Erstellt ein schwebendes Namensschild an einer Stelle.
+function BauHelfer.neuesSchild(text, position, eltern)
+	-- Unsichtbares Teil, an dem das Schild hängt
+	local halter = BauHelfer.neuesTeil("Schild", Vector3.new(1, 1, 1), position, Color3.new(1, 1, 1), Enum.Material.Plastic, eltern)
+	halter.Transparency = 1
+	halter.CanCollide = false
+
+	local schild = Instance.new("BillboardGui")
+	schild.Size = UDim2.fromScale(16, 4) -- Größe in Studs
+	schild.MaxDistance = 300
+	schild.Parent = halter
+
+	local beschriftung = Instance.new("TextLabel")
+	beschriftung.Size = UDim2.fromScale(1, 1)
+	beschriftung.BackgroundTransparency = 1
+	beschriftung.Text = text
+	beschriftung.TextScaled = true
+	beschriftung.Font = Enum.Font.GothamBold
+	beschriftung.TextColor3 = Color3.new(1, 1, 1)
+	beschriftung.TextStrokeTransparency = 0 -- schwarzer Rand, damit man es gut lesen kann
+	beschriftung.Parent = schild
+end
+
+-- Wählt einen zufälligen Eintrag aus einer Liste
+function BauHelfer.zufallsAuswahl(liste)
+	return liste[BauHelfer.zufall:NextInteger(1, #liste)]
+end
+
+-- Ein Stück Straße mit weißem, gestricheltem Mittelstreifen.
+-- mitte = Mittelpunkt, laenge = wie lang, entlangX = true für Ost-West, false für Nord-Süd.
+function BauHelfer.strasse(mitte, laenge, breite, entlangX, eltern)
+	local groesse = if entlangX then Vector3.new(laenge, 0.2, breite) else Vector3.new(breite, 0.2, laenge)
+	BauHelfer.neuesTeil("Asphalt", groesse, Vector3.new(mitte.X, 0.1, mitte.Z), Color3.fromRGB(55, 55, 60), Enum.Material.Asphalt, eltern)
+
+	-- Alle 12 Studs ein 6 Studs langer Strich
+	for abstand = -laenge / 2 + 6, laenge / 2 - 6, 12 do
+		local position = if entlangX
+			then Vector3.new(mitte.X + abstand, 0.22, mitte.Z)
+			else Vector3.new(mitte.X, 0.22, mitte.Z + abstand)
+		local strichGroesse = if entlangX then Vector3.new(6, 0.05, 0.6) else Vector3.new(0.6, 0.05, 6)
+		local strich = BauHelfer.neuesTeil("Mittelstreifen", strichGroesse, position, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, eltern)
+		strich.CanCollide = false
+	end
+end
+
+return BauHelfer
