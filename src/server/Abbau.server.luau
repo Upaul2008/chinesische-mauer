@@ -364,7 +364,8 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	-- 3. Ist die kurze Pause (Abklingzeit) vorbei?
 	-- (etwas Spielraum, weil Nachrichten übers Internet nicht immer gleich schnell ankommen)
 	local jetzt = os.clock()
-	local abklingzeit = spieler:GetAttribute("Abklingzeit") or Abbau.Abklingzeit
+	-- Bei Regen ist der Stein nass und schwerer abzubauen (siehe src/shared/WetterConfig.luau)
+	local abklingzeit = (spieler:GetAttribute("Abklingzeit") or Abbau.Abklingzeit) * (workspace:GetAttribute("WetterAbbauFaktor") or 1)
 	if letzterSchlag[spieler] and jetzt - letzterSchlag[spieler] < abklingzeit * 0.8 then
 		return
 	end
