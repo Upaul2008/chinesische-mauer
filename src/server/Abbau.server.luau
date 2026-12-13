@@ -224,6 +224,51 @@ local function fundErscheinen(spieler, position)
 end
 
 ----------------------------------------------------------------------
+-- Grube neu füllen, wenn sie zu großen Teilen leer gegraben ist
+----------------------------------------------------------------------
+
+local weggegraben = 0 -- Kubik-Studs, seit die Grube zuletzt gefüllt wurde
+local fuelltGerade = false
+
+local function grubeNeuFuellen()
+	fuelltGerade = true
+	for _, spieler in Players:GetPlayers() do
+		meldung(spieler, "Die Grube wird in " .. Grube.NeuFuellenWarnung .. " Sekunden neu gefüllt!")
+	end
+	task.wait(Grube.NeuFuellenWarnung)
+
+	-- Wer in der Grube steht, kommt nach oben an den Rand (sonst steckt er im Stein fest)
+	local mitte = GameConfig.Zonen.Steinbruch.Position
+	local rand = Vector3.new(mitte.X, 4, mitte.Z + GameConfig.Grube.Laenge / 2 + 6)
+	for _, spieler in Players:GetPlayers() do
+		local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+		if wurzel and GrubeBau.enthaelt(wurzel.Position) and wurzel.Position.Y < 1 then
+			spieler.Character:PivotTo(CFrame.new(rand + Vector3.new(math.random(-8, 8), 0, 0)))
+		end
+	end
+	-- Funde, die noch in der Grube liegen, verschwinden
+	for _, fund in fundeOrdner:GetChildren() do
+		fund:Destroy()
+	end
+
+	GrubeBau.fuellen()
+	weggegraben = 0
+	fuelltGerade = false
+	for _, spieler in Players:GetPlayers() do
+		meldung(spieler, "Die Grube ist wieder voll! Die seltenen Steine liegen jetzt woanders.")
+	end
+end
+
+local function weggegrabenZaehlen(volumen)
+	for _, menge in volumen do
+		weggegraben += menge
+	end
+	if not fuelltGerade and Grube.NeuFuellenAb < 1 and weggegraben >= GrubeBau.steinVolumen() * Grube.NeuFuellenAb then
+		task.spawn(grubeNeuFuellen)
+	end
+end
+
+----------------------------------------------------------------------
 -- Der eigentliche Abbau
 ----------------------------------------------------------------------
 
@@ -317,6 +362,8 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	if next(volumen) and Grube.Nachwachsen then
 		task.spawn(nachwachsen, bereich)
 	end
+
+	weggegrabenZaehlen(volumen)
 
 	-- Die Hacke nutzt sich bei jedem Schlag in den Stein ab
 	if next(volumen) then

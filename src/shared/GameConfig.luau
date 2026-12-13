@@ -149,6 +149,10 @@ GameConfig.Grube = {
 	Nachwachsen = false, -- true = abgegrabene Stellen füllen sich nach einer Weile wieder
 	NachwachsZeit = 45, -- Sekunden, bis eine abgegrabene Stelle wieder voll ist (nur wenn Nachwachsen = true)
 	FundVerschwindetNach = 120, -- Sekunden, bis ein liegengelassener Fund wieder weg ist
+	-- Neu füllen: Ist so viel der Grube weggegraben (0.6 = 60 %), wird sie komplett neu gefüllt.
+	-- Die seltenen Steine liegen danach woanders. Wer in der Grube steht, wird vorher rausgestellt.
+	NeuFuellenAb = 0.6, -- 1 = nie neu füllen
+	NeuFuellenWarnung = 10, -- so viele Sekunden vorher kommt eine Warnung
 
 	-- Die Lagen von oben nach unten, jede 4 Studs dick. Mehr Einträge = tiefere Grube.
 	-- Material = Gestein für normalen Rohstein in dieser Lage (wird nach unten dunkler).
