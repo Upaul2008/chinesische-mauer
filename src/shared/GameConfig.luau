@@ -24,6 +24,12 @@ GameConfig.Zonen = {
 		Position = Vector3.new(45, 0, -50),
 		Groesse = Vector3.new(40, 0, 40),
 	},
+	-- Arbeiterlager mit Steinlager, direkt östlich vom Steinbruch, nördlich der Straße
+	Arbeiterlager = {
+		Name = "Arbeiterlager",
+		Position = Vector3.new(-828, 0, -36),
+		Groesse = Vector3.new(30, 0, 24),
+	},
 	Stadt = {
 		Name = "Mauerstadt",
 		Position = Vector3.new(0, 0, 0),
@@ -403,6 +409,7 @@ GameConfig.Skilltree = {
 		{ Id = "Tragen", Name = "Tragen & Laufen", Farbe = Color3.fromRGB(70, 130, 190) },
 		{ Id = "Handwerk", Name = "Handwerk", Farbe = Color3.fromRGB(90, 160, 90) },
 		{ Id = "Mauer", Name = "Mauer & Gold", Farbe = Color3.fromRGB(220, 170, 50) },
+		{ Id = "Betrieb", Name = "Betrieb", Farbe = Color3.fromRGB(110, 170, 180) },
 	},
 
 	-- Platz = wo die Fähigkeit in ihrer Spalte steht: { links/rechts, Reihe }
@@ -436,6 +443,13 @@ GameConfig.Skilltree = {
 		{ Id = "Haendler", Platz = { 1, 2 }, Zweig = "Mauer", Name = "Feilschen", Kosten = 3, Braucht = { "Maurer2" }, Wirkung = { Nachkauf = -0.3 } },
 		{ Id = "Maurer2", Platz = { 1, 1 }, Zweig = "Mauer", Name = "Flinker Maurer II", Kosten = 2, Braucht = { "Maurer1" }, Wirkung = { ZeitProZiegel = -0.3 } },
 		{ Id = "GoldeneKelle2", Platz = { 0, 2 }, Zweig = "Mauer", Name = "Goldene Kelle II", Kosten = 5, Braucht = { "GoldeneKelle1" }, Wirkung = { Gold = 0.3 } },
+
+		-- Automatisierung: Mitarbeiter und Fabrik (siehe GameConfig.Mitarbeiter und GameConfig.Fabrik)
+		{ Id = "Vorarbeiter", Platz = { 0.5, 0 }, Zweig = "Betrieb", Name = "Vorarbeiter", Kosten = 3, Wirkung = {}, Text = "Im Arbeiterlager am Steinbruch kannst du Mitarbeiter einstellen." },
+		{ Id = "Antreiber", Platz = { 0, 1 }, Zweig = "Betrieb", Name = "Antreiber", Kosten = 3, Braucht = { "Vorarbeiter" }, Wirkung = { HauerTempo = 0.25, TraegerTempo = 0.15 }, Text = "Steinhauer arbeiten 25 % schneller, Träger laufen 15 % schneller" },
+		{ Id = "Fabrikant", Platz = { 1, 1 }, Zweig = "Betrieb", Name = "Fabrikant", Kosten = 5, Braucht = { "Vorarbeiter" }, Wirkung = {}, Text = "Du darfst die Fabrik neben der Mauer kaufen." },
+		{ Id = "Grosslager", Platz = { 0, 2 }, Zweig = "Betrieb", Name = "Großlager", Kosten = 3, Braucht = { "Antreiber" }, Wirkung = { LagerGroesse = 300, FabrikLager = 500 }, Text = "+300 Platz im Steinlager, +500 Platz im Fabriklager" },
+		{ Id = "Fliessbandprofi", Platz = { 1, 2 }, Zweig = "Betrieb", Name = "Fließband-Profi", Kosten = 4, Braucht = { "Fabrikant" }, Wirkung = { BandZeit = -0.2, MaschinenZeit = -0.2 }, Text = "Fließbänder und Maschinen in der Fabrik 20 % schneller" },
 	},
 }
 
@@ -459,6 +473,24 @@ GameConfig.Upgrades = {
 	{ Id = "Presse", Station = "Presse", Name = "Stärkere Presse", MaxStufe = 10, Preis = 30, PreisFaktor = 1.6, ProStufe = { ZeitFormen = -0.07 } },
 	{ Id = "Kuehlung", Station = "Kuehlbecken", Name = "Eiskaltes Wasser", MaxStufe = 10, Preis = 40, PreisFaktor = 1.6, ProStufe = { ZeitAbkuehlen = -0.07 } },
 	{ Id = "Feinschliff", Station = "Veredelung", Name = "Meisterliche Veredelung", MaxStufe = 10, Preis = 80, PreisFaktor = 1.7, ProStufe = { ZeitVeredeln = -0.05, VeredelGold = 0.05 } },
+
+	-- Upgrades im Arbeiterlager (für die Mitarbeiter, siehe GameConfig.Mitarbeiter)
+	--   HauerTempo = +0.15 heißt Steinhauer 15 % schneller   HauerLage = +1 heißt eine Lage tiefer (seltenere Steine)
+	--   TraegerLadung = +10 Steine pro Fahrt                 TraegerTempo = +0.12 heißt Träger 12 % schneller
+	--   LagerGroesse = +100 Platz im Steinlager
+	{ Id = "Hacken", Station = "Arbeiterlager", Name = "Bessere Hacken", Text = "Steinhauer arbeiten schneller", MaxStufe = 10, Preis = 800, PreisFaktor = 1.5, ProStufe = { HauerTempo = 0.15 } },
+	{ Id = "Tiefer", Station = "Arbeiterlager", Name = "Tiefer graben", Text = "Steinhauer finden seltenere Steine", MaxStufe = 7, Preis = 2000, PreisFaktor = 1.8, ProStufe = { HauerLage = 1 } },
+	{ Id = "Karren", Station = "Arbeiterlager", Name = "Größere Körbe", Text = "Träger nehmen mehr Steine mit", MaxStufe = 10, Preis = 1000, PreisFaktor = 1.5, ProStufe = { TraegerLadung = 10 } },
+	{ Id = "Schritte", Station = "Arbeiterlager", Name = "Flinke Träger", Text = "Träger laufen schneller", MaxStufe = 8, Preis = 1200, PreisFaktor = 1.5, ProStufe = { TraegerTempo = 0.12 } },
+	{ Id = "Steinlager", Station = "Arbeiterlager", Name = "Größeres Steinlager", Text = "Mehr Platz im Steinlager", MaxStufe = 10, Preis = 600, PreisFaktor = 1.5, ProStufe = { LagerGroesse = 100 } },
+
+	-- Upgrades in der Fabrik (siehe GameConfig.Fabrik)
+	--   BandZeit = -0.07 heißt Fließbänder 7 % schneller     MaschinenZeit = -0.07 heißt Maschinen 7 % schneller
+	--   Stapel = +1 Stein mehr pro Palette                   FabrikLager = +250 Platz im Fabriklager
+	{ Id = "Baender", Station = "Fabrik", Name = "Schnellere Bänder", Text = "Fließbänder laufen schneller", MaxStufe = 10, Preis = 2000, PreisFaktor = 1.5, ProStufe = { BandZeit = -0.07 } },
+	{ Id = "Motoren", Station = "Fabrik", Name = "Stärkere Motoren", Text = "Maschinen arbeiten schneller", MaxStufe = 10, Preis = 2500, PreisFaktor = 1.5, ProStufe = { MaschinenZeit = -0.07 } },
+	{ Id = "Paletten", Station = "Fabrik", Name = "Größere Paletten", Text = "Mehr Steine pro Palette auf dem Band", MaxStufe = 10, Preis = 3000, PreisFaktor = 1.6, ProStufe = { Stapel = 1 } },
+	{ Id = "Fabriklager", Station = "Fabrik", Name = "Größeres Fabriklager", Text = "Mehr Platz für Rohsteine in der Fabrik", MaxStufe = 10, Preis = 1500, PreisFaktor = 1.5, ProStufe = { FabrikLager = 250 } },
 }
 
 -- Das Upgrade, das man an dieser Werkstatt-Station kaufen kann (oder nil)
@@ -535,9 +567,128 @@ GameConfig.DataStore = {
 -- Nur zum Testen in Roblox Studio (im veröffentlichten Spiel gilt das nie):
 GameConfig.Test = {
 	UnendlichTragen = true, -- true = unendlich großer Rucksack, false = normale Tragkraft
-	GoldTaste = true, -- true = mit der Taste H bekommst du 1000 Gold (zum Testen der Läden)
+	GoldTaste = true, -- true = mit der Taste H bekommst du Gold (zum Testen der Läden)
+	GoldMenge = 10000, -- so viel Gold gibt die Taste H
 	RebirthOhneMauer = true, -- true = Rebirth geht in Studio auch, wenn die Mauer noch nicht lang genug ist
 }
+
+----------------------------------------------------------------------
+-- Automatisierung, Teil 1: Mitarbeiter
+----------------------------------------------------------------------
+-- Im Arbeiterlager am Steinbruch stellt man Mitarbeiter ein (erst nach der Fähigkeit
+-- "Vorarbeiter" im Skilltree, Zweig "Betrieb"). Sie arbeiten von selbst, auch wenn du woanders bist:
+--   Steinhauer: hauen am Rand der Grube Steine ab und legen sie ins Steinlager.
+--               Aus dem Steinlager kannst du die Steine auch selbst nehmen ("Steine nehmen").
+--   Träger:     bringen Steine in Körben an einer Schulterstange vom Steinlager zur Fabrik (ins Fabriklager).
+-- Die Upgrades für die Mitarbeiter stehen bei GameConfig.Upgrades (die mit Station = "Arbeiterlager").
+--   Preis       = Preis für den ersten Mitarbeiter, jeder weitere kostet PreisFaktor-mal so viel
+--   Max         = so viele kann man höchstens einstellen
+-- Ein Rebirth entlässt alle Mitarbeiter und leert die Lager. Die Fabrik mit ihren Maschinen bleibt.
+GameConfig.Mitarbeiter = {
+	BrauchtFaehigkeit = "Vorarbeiter",
+	Arten = {
+		{ Id = "Steinhauer", Name = "Steinhauer", Preis = 1500, PreisFaktor = 1.35, Max = 10, Farbe = Color3.fromRGB(190, 90, 60), Text = "Haut Steine aus der Grube und legt sie ins Steinlager." },
+		{ Id = "Traeger", Name = "Träger", Preis = 2500, PreisFaktor = 1.4, Max = 8, Farbe = Color3.fromRGB(70, 130, 190), Text = "Trägt Steine in zwei Körben vom Steinlager zur Fabrik." },
+	},
+	SteineProMinute = 12, -- so viele Steine haut ein Steinhauer pro Minute (ohne Upgrades)
+	TraegerLadung = 20, -- so viele Steine nimmt ein Träger pro Fahrt mit
+	TraegerTempo = 24, -- so schnell läuft ein Träger (Studs pro Sekunde, Spieler: 16)
+	LagerGroesse = 200, -- so viele Steine passen ins Steinlager am Steinbruch
+	-- Während du nicht im Spiel bist, arbeiten Mitarbeiter und Fabrik weiter, aber höchstens so lange.
+	-- Beim Wiederkommen zeigt ein Fenster, was in der Zeit passiert ist.
+	OfflineMaxSekunden = 3 * 60 * 60, -- 3 Stunden
+}
+
+function GameConfig.mitarbeiterArt(id)
+	for _, art in GameConfig.Mitarbeiter.Arten do
+		if art.Id == id then
+			return art
+		end
+	end
+	return nil
+end
+
+-- Was kostet der nächste Mitarbeiter, wenn man schon "anzahl" davon hat?
+function GameConfig.mitarbeiterPreis(art, anzahl)
+	return math.floor(art.Preis * art.PreisFaktor ^ anzahl + 0.5)
+end
+
+----------------------------------------------------------------------
+-- Automatisierung, Teil 2: die Fabrik
+----------------------------------------------------------------------
+-- Eine große Halle zwischen Stadt und Mauer. Man kauft sie einmal (nach der Fähigkeit
+-- "Fabrikant"), dann kauft man Maschinen und Fließbänder und stellt sie selbst auf ein Raster.
+-- Die Steine kommen links aus der Steinannahme (aus dem Fabriklager) und müssen rechts
+-- in der Ziegelkiste ankommen. Dazwischen baust du die Strecke: Fließbänder und Maschinen.
+-- Eine Maschine verarbeitet nur, was zu ihr passt (z. B. der Ofen nur Steine), alles andere
+-- schiebt sie einfach weiter. Die Reihenfolge muss also stimmen:
+--   Stein -> Schmelzofen -> Formpresse -> Kühler -> Ziegel (-> Poliermaschine / Zaubermaschine)
+-- Kommt etwas Unfertiges in der Ziegelkiste an, geht es als Rohstein zurück ins Fabriklager.
+-- Ohne Minispiele, dafür von ganz allein. Fertige Ziegel holt man an der Fabrik ab.
+--   Zelle   = Größe eines Rasterfelds (Studs)     Breite/Tiefe = so viele Felder hat das Raster
+--   Reihe   = in dieser Reihe (von Norden gezählt) liegen Steinannahme und Ziegelkiste
+--   BandZeit = Sekunden, bis eine Palette ein Feld weiter ist (ohne Upgrades)
+--   Stapel  = so viele Steine liegen auf einer Palette (ohne Upgrades)
+--   Maschinen: Von = was hineinkommt, Zu = was herauskommt, Zeit = Sekunden pro Palette
+GameConfig.Fabrik = {
+	Position = Vector3.new(300, 0, 76), -- Mitte der Halle
+	Preis = 20000,
+	BrauchtFaehigkeit = "Fabrikant",
+	Zelle = 6,
+	Breite = 8,
+	Tiefe = 6,
+	Reihe = 3,
+	BandZeit = 1.2,
+	Stapel = 3,
+	LagerGroesse = 500, -- so viele Rohsteine passen ins Fabriklager
+	Reichweite = 12, -- so nah muss man am Fabrik-Pult stehen
+	Rand = 12, -- so viel Platz (Studs) ist in der Halle rund um das Raster
+	WandHoehe = 18,
+	Maschinen = {
+		{ Id = "Band", Name = "Fließband", Preis = 100, Taste = "1", Farbe = Color3.fromRGB(60, 62, 70), Text = "Schiebt Paletten in Pfeilrichtung weiter." },
+		{ Id = "Ofen", Name = "Schmelzofen", Preis = 2500, Taste = "2", Von = "Stein", Zu = "Geschmolzen", Zeit = 4, Farbe = Color3.fromRGB(150, 70, 50), Text = "Schmilzt Steine." },
+		{ Id = "Presse", Name = "Formpresse", Preis = 2500, Taste = "3", Von = "Geschmolzen", Zu = "Geformt", Zeit = 3, Farbe = Color3.fromRGB(110, 110, 160), Text = "Presst geschmolzenen Stein in Ziegelform." },
+		{ Id = "Kuehler", Name = "Kühler", Preis = 2500, Taste = "4", Von = "Geformt", Zu = "Ziegel", Zeit = 5, Farbe = Color3.fromRGB(70, 140, 200), Text = "Kühlt die Formen ab, dann sind es fertige Ziegel." },
+		{ Id = "Polierer", Name = "Poliermaschine", Preis = 12000, Taste = "5", Von = "Ziegel", Zu = "Poliert", Zeit = 6, BrauchtFaehigkeit = "Polieren", Farbe = Color3.fromRGB(120, 190, 230), Text = "Poliert Ziegel: +50 % Gold." },
+		{ Id = "Zauberer", Name = "Zaubermaschine", Preis = 40000, Taste = "6", Von = "Ziegel", Zu = "Verzaubert", Zeit = 10, BrauchtFaehigkeit = "Verzaubern", Farbe = Color3.fromRGB(180, 110, 230), Text = "Verzaubert Ziegel: +150 % Gold." },
+	},
+	-- Aussehen der Paletten auf dem Band je nach Zustand
+	Zustaende = {
+		Stein = { Name = "Stein" },
+		Geschmolzen = { Name = "Geschmolzen", Farbe = Color3.fromRGB(255, 130, 40), Neon = true },
+		Geformt = { Name = "Geformt", Farbe = Color3.fromRGB(200, 90, 50) },
+		Ziegel = { Name = "Ziegel" },
+		Poliert = { Name = "Poliert", Veredelung = "Poliert" },
+		Verzaubert = { Name = "Verzaubert", Veredelung = "Verzaubert" },
+	},
+}
+
+-- Mitte eines Rasterfelds in der Fabrik (x = 1 bis Breite von West nach Ost, z = 1 bis Tiefe von Nord nach Süd).
+-- x = 0 ist die Steinannahme, x = Breite + 1 die Ziegelkiste (beide in der Reihe GameConfig.Fabrik.Reihe).
+function GameConfig.fabrikZellenMitte(x, z)
+	local f = GameConfig.Fabrik
+	return Vector3.new(f.Position.X + (x - 0.5 - f.Breite / 2) * f.Zelle, f.Position.Y, f.Position.Z + (z - 0.5 - f.Tiefe / 2) * f.Zelle)
+end
+
+-- Welches Rasterfeld liegt an dieser Stelle? Gibt x, z zurück (kann außerhalb des Rasters sein).
+function GameConfig.fabrikZelleBei(position)
+	local f = GameConfig.Fabrik
+	local x = math.floor((position.X - f.Position.X) / f.Zelle + f.Breite / 2) + 1
+	local z = math.floor((position.Z - f.Position.Z) / f.Zelle + f.Tiefe / 2) + 1
+	return x, z
+end
+
+-- Richtung 0 = Osten (+X), 1 = Süden (+Z), 2 = Westen, 3 = Norden
+GameConfig.FabrikRichtungen = { [0] = { 1, 0 }, [1] = { 0, 1 }, [2] = { -1, 0 }, [3] = { 0, -1 } }
+
+function GameConfig.maschine(id)
+	for _, maschine in GameConfig.Fabrik.Maschinen do
+		if maschine.Id == id then
+			return maschine
+		end
+	end
+	return nil
+end
 
 -- Namen der RemoteEvents (Nachrichten zwischen Client und Server).
 -- Der Server legt sie in ReplicatedStorage im Ordner "Remotes" an.
@@ -554,6 +705,9 @@ GameConfig.Remotes = {
 	DynamitWerfen = "DynamitWerfen", -- Client -> Server: "Wirf eine Stange Dynamit an diese Stelle"
 	RebirthFenster = "RebirthFenster", -- Server -> Client: "Zeig das Rebirth-Fenster" (mit: ist die Mauer lang genug? wie viele Abschnitte?)
 	RebirthBestaetigen = "RebirthBestaetigen", -- Client -> Server: "Ja, ich will neu anfangen"
+	AutomatikOeffnen = "AutomatikOeffnen", -- Server -> Client: "Zeig das Fenster vom Arbeiterlager / von der Fabrik"
+	AutomatikAktion = "AutomatikAktion", -- Client -> Server: einstellen, Upgrade, Fabrik kaufen, Maschine kaufen/aufstellen/abbauen ...
+	AutomatikDaten = "AutomatikDaten", -- Server -> Client: deine Mitarbeiter, Lager und Maschinen
 }
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.

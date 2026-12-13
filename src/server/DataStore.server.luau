@@ -10,6 +10,9 @@
 --   Upgrades      Stufen aus dem Upgrades-Laden
 --   Rebirths      wie oft der Spieler schon neu angefangen hat
 --   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
+--   Automatik     Mitarbeiter, Steinlager, Fabriklager, Ziegel in der Fabrik, Fabrik und ihre
+--                 Maschinen (siehe Automatik.speichern). Steine auf Karren und Bändern
+--                 kommen beim Speichern zurück ins Lager.
 --   Mauer         wie viele Abschnitte fertig sind, ihre Steinart und die Ziegel im aktuellen
 --                 Abschnitt (siehe MauerSlots.speichern). Alte Spielstände mit der Liste
 --                 einzelner Plätze werden beim Laden automatisch umgewandelt.
@@ -40,6 +43,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Fortschritt = require(script.Parent.Fortschritt)
 local FahrzeugBesitz = require(script.Parent.FahrzeugBesitz)
 local MauerSlots = require(script.Parent.MauerSlots)
+local Automatik = require(script.Parent.Automatik)
 local Einstellungen = GameConfig.DataStore
 
 ----------------------------------------------------------------------
@@ -125,6 +129,7 @@ local function spielstandSammeln(spieler)
 		Rebirths = Fortschritt.rebirthsSpeichern(spieler),
 		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
 		Mauer = MauerSlots.speichern(),
+		Automatik = Automatik.speichern(spieler), -- Mitarbeiter, Lager, Fabrik
 	}
 
 	-- Steine, die noch in der Werkbank liegen, kommen als Rohsteine zurück ins Inventar
@@ -262,6 +267,9 @@ local function laden(spieler)
 
 	-- Mauer
 	mauerAufbauen(stand.Mauer)
+
+	-- Mitarbeiter, Lager und Fabrik (alte Spielstände haben das noch nicht)
+	Automatik.laden(spieler, stand.Automatik)
 
 	print("[DataStore] Geladen: " .. spieler.Name .. " (" .. (stand.Gold or 0) .. " Gold)")
 	meldung(spieler, "Willkommen zurück! Dein Spielstand ist geladen.")

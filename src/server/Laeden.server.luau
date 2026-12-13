@@ -215,7 +215,7 @@ Players.PlayerRemoving:Connect(function(spieler)
 end)
 
 ----------------------------------------------------------------------
--- Nur in Studio: Taste H gibt 1000 Gold, damit man die Läden schnell testen kann
+-- Nur in Studio: Taste H gibt Gold (GameConfig.Test.GoldMenge), damit man die Läden schnell testen kann
 ----------------------------------------------------------------------
 
 testGoldEvent.OnServerEvent:Connect(function(spieler)
@@ -224,8 +224,9 @@ testGoldEvent.OnServerEvent:Connect(function(spieler)
 	end
 	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
 	if gold then
-		gold.Value += 1000
-		meldung(spieler, "Test-Modus: +1000 Gold")
+		local menge = GameConfig.Test.GoldMenge or 1000
+		gold.Value += menge
+		meldung(spieler, "Test-Modus: +" .. menge .. " Gold")
 	end
 end)
 
