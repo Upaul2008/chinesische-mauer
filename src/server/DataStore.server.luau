@@ -13,6 +13,9 @@
 --   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
 --   Steinbrueche  welche Steinbrüche freigeschaltet sind
 --   Ziele         Statistiken, Tutorial-Schritt, Aufträge und Erfolge (siehe Ziele.luau)
+--   Automatik     Mitarbeiter, Steinlager, Fabriklager, Ziegel in der Fabrik, Fabrik und ihre
+--                 Maschinen (siehe Automatik.speichern). Steine auf Karren und Bändern
+--                 kommen beim Speichern zurück ins Lager.
 --   Mauer         wie viele Abschnitte fertig sind, ihre Steinart und die Ziegel im aktuellen
 --                 Abschnitt (siehe MauerSlots.speichern). Alte Spielstände mit der Liste
 --                 einzelner Plätze werden beim Laden automatisch umgewandelt.
@@ -45,6 +48,7 @@ local FahrzeugBesitz = require(script.Parent.FahrzeugBesitz)
 local MauerSlots = require(script.Parent.MauerSlots)
 local Ziele = require(script.Parent.Ziele)
 local Meilensteine = require(script.Parent.Meilensteine)
+local Automatik = require(script.Parent.Automatik)
 local Einstellungen = GameConfig.DataStore
 
 ----------------------------------------------------------------------
@@ -134,6 +138,7 @@ local function spielstandSammeln(spieler)
 		Mauer = MauerSlots.speichern(),
 		Ziele = Ziele.speichern(spieler), -- Statistiken, Tutorial, Aufträge, Erfolge
 		Meilensteine = Meilensteine.speichern(spieler), -- weitester je gebauter Abschnitt
+		Automatik = Automatik.speichern(spieler), -- Mitarbeiter, Lager, Fabrik
 	}
 
 	-- Steine, die noch in der Werkbank liegen, kommen als Rohsteine zurück ins Inventar
@@ -279,6 +284,9 @@ local function laden(spieler)
 
 	-- Tutorial, Aufträge und Erfolge (alte Spielstände ohne diesen Eintrag bekommen das Tutorial)
 	Ziele.laden(spieler, stand.Ziele)
+
+	-- Mitarbeiter, Lager und Fabrik (alte Spielstände haben das noch nicht)
+	Automatik.laden(spieler, stand.Automatik)
 
 	print("[DataStore] Geladen: " .. spieler.Name .. " (" .. (stand.Gold or 0) .. " Gold)")
 	meldung(spieler, "Willkommen zurück! Dein Spielstand ist geladen.")

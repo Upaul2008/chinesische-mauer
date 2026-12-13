@@ -435,6 +435,18 @@ local sperrBereiche = {
 	{ stadt.Position.X - stadt.Groesse.X / 2 - 10, stadt.Position.X + stadt.Groesse.X / 2 + 10, -stadt.Groesse.Z / 2 - 10, stadt.Groesse.Z / 2 + 10 }, -- Stadt
 	{ mauerStrecke.StartX - mauerStrecke.TurmBreite - 10, ostRand + 10, mauerStrecke.MitteZ - 15, 14 }, -- Mauer mit Straße daneben
 	{ GameConfig.Rebirth.AltarPosition.X - 12, GameConfig.Rebirth.AltarPosition.X + 12, GameConfig.Rebirth.AltarPosition.Z - 12, GameConfig.Rebirth.AltarPosition.Z + 12 }, -- Rebirth-Altar
+	{ -- Arbeiterlager am Steinbruch (Mitarbeiter.server.luau)
+		Zonen.Arbeiterlager.Position.X - Zonen.Arbeiterlager.Groesse.X / 2 - 6,
+		Zonen.Arbeiterlager.Position.X + Zonen.Arbeiterlager.Groesse.X / 2 + 6,
+		Zonen.Arbeiterlager.Position.Z - Zonen.Arbeiterlager.Groesse.Z / 2 - 6,
+		Zonen.Arbeiterlager.Position.Z + Zonen.Arbeiterlager.Groesse.Z / 2 + 6,
+	},
+	{ -- Fabrik mit Weg zur Straße (Fabrik.server.luau)
+		GameConfig.Fabrik.Position.X - (GameConfig.Fabrik.Breite * GameConfig.Fabrik.Zelle) / 2 - GameConfig.Fabrik.Rand - 10,
+		GameConfig.Fabrik.Position.X + (GameConfig.Fabrik.Breite * GameConfig.Fabrik.Zelle) / 2 + GameConfig.Fabrik.Rand + 10,
+		0,
+		GameConfig.Fabrik.Position.Z + (GameConfig.Fabrik.Tiefe * GameConfig.Fabrik.Zelle) / 2 + GameConfig.Fabrik.Rand + 10,
+	},
 }
 
 -- Die neuen Steinbrüche und ihre Zufahrten
