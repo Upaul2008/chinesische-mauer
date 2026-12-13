@@ -521,6 +521,110 @@ function GameConfig.rebirthZiel(rebirths)
 	return r.ZielAbschnitte + (rebirths or 0) * r.MehrAbschnitteProRebirth
 end
 
+-- Kaisersiegel: Bei jedem Rebirth bekommt man Kaisersiegel. Damit kauft man am Rebirth-Altar
+-- (Reiter "Siegel-Laden") Boni, die bei jedem Rebirth bleiben. Erst ein Prestige setzt sie zurück.
+-- Siegel pro Rebirth = SiegelBasis + SiegelProExtraAbschnitt * (Abschnitte über dem Ziel),
+-- mal (1 + Prestige * Prestige.SiegelBonusProPrestige). Wer länger baut, bekommt also mehr.
+GameConfig.Rebirth.SiegelBasis = 3
+GameConfig.Rebirth.SiegelProExtraAbschnitt = 1
+
+-- Die Boni im Siegel-Laden. Wirkung pro Stufe (gleiche Namen wie bei Skilltree und Upgrades):
+--   StartGold   = so viel Gold hat man direkt nach jedem Rebirth
+--   WerkzeugeBehalten = 1 heißt: freigeschaltete Werkzeuge bleiben beim Rebirth (Upgrades nicht)
+-- Preis für Stufe 1 = Preis, jede weitere Stufe kostet PreisPlus Siegel mehr.
+GameConfig.SiegelBoni = {
+	{ Id = "Startkapital", Name = "Startkapital", MaxStufe = 5, Preis = 2, PreisPlus = 1, ProStufe = { StartGold = 250 }, Text = "+250 Gold direkt nach jedem Rebirth" },
+	{ Id = "Kaisergold", Name = "Kaisergold", MaxStufe = 5, Preis = 3, PreisPlus = 2, ProStufe = { Gold = 0.1 }, Text = "+10 % Gold pro Ziegel" },
+	{ Id = "Lastesel", Name = "Lastesel", MaxStufe = 5, Preis = 2, PreisPlus = 1, ProStufe = { Tragkraft = 10 }, Text = "+10 Steine Tragkraft" },
+	{ Id = "FlinkeHaende", Name = "Flinke Hände", MaxStufe = 5, Preis = 3, PreisPlus = 2, ProStufe = { Abklingzeit = -0.05 }, Text = "5 % kürzere Pause zwischen Schlägen" },
+	{ Id = "Meisterbrenner", Name = "Meisterbrenner", MaxStufe = 5, Preis = 3, PreisPlus = 2, ProStufe = { ZeitProStein = -0.06 }, Text = "Werkstatt 6 % schneller" },
+	{ Id = "Schatzsucher", Name = "Schatzsucher", MaxStufe = 3, Preis = 2, PreisPlus = 2, ProStufe = { Funde = 0.15 }, Text = "+15 % öfter Funde in der Grube" },
+	{ Id = "Werkzeugerbe", Name = "Werkzeug-Erbe", MaxStufe = 1, Preis = 10, PreisPlus = 0, ProStufe = { WerkzeugeBehalten = 1 }, Text = "Freigeschaltete Werkzeuge bleiben beim Rebirth (ganz neu, ohne Upgrades)" },
+}
+
+function GameConfig.siegelBonus(id)
+	for _, bonus in GameConfig.SiegelBoni do
+		if bonus.Id == id then
+			return bonus
+		end
+	end
+	return nil
+end
+
+-- Was kostet Stufe (stufe + 1) dieses Bonus?
+function GameConfig.siegelPreis(bonus, stufe)
+	return bonus.Preis + bonus.PreisPlus * stufe
+end
+
+-- Verzauberungsstufen: nur ein Name und eine Farbe für die Anzeige, je nach Zahl der Rebirths
+GameConfig.Verzauberungsstufen = {
+	{ Ab = 0, Name = "Gewöhnliche Steine", Farbe = Color3.fromRGB(170, 160, 150) },
+	{ Ab = 1, Name = "Bronze-Zauber", Farbe = Color3.fromRGB(205, 127, 50) },
+	{ Ab = 3, Name = "Silber-Zauber", Farbe = Color3.fromRGB(200, 205, 215) },
+	{ Ab = 6, Name = "Gold-Zauber", Farbe = Color3.fromRGB(255, 200, 60) },
+	{ Ab = 10, Name = "Jade-Zauber", Farbe = Color3.fromRGB(80, 210, 140) },
+	{ Ab = 15, Name = "Drachen-Zauber", Farbe = Color3.fromRGB(230, 60, 60) },
+}
+
+function GameConfig.verzauberungsstufe(rebirths)
+	local beste = GameConfig.Verzauberungsstufen[1]
+	for _, stufe in GameConfig.Verzauberungsstufen do
+		if (rebirths or 0) >= stufe.Ab then
+			beste = stufe
+		end
+	end
+	return beste
+end
+
+-- Prestige: die Stufe über dem Rebirth. Nach genug Rebirths kann man am Altar Prestige machen.
+-- Zurückgesetzt wird alles, was ein Rebirth zurücksetzt, und dazu: die Rebirths (die Verzauberung
+-- fängt wieder bei x1 an), die Kaisersiegel und alle Siegel-Boni.
+-- Es bleiben: Skilltree mit Skillpunkten, Fahrzeuge, freigeschaltete Steinbrüche, Fabrik.
+-- Dafür gibt es für immer: mehr Gold, mehr Siegel pro Rebirth, Skillpunkte, einen Titel
+-- über dem Kopf und eine leuchtende Aura in der Farbe deiner Prestige-Stufe.
+GameConfig.Prestige = {
+	ZielRebirths = 5, -- so viele Rebirths braucht das erste Prestige ...
+	MehrRebirthsProPrestige = 2, -- ... und jedes weitere so viele mehr (5, 7, 9, ...)
+	GoldBonusProPrestige = 1.5, -- Gold pro Ziegel mal (1 + Prestige * 1,5): x2,5, x4, x5,5, ...
+	SiegelBonusProPrestige = 0.5, -- +50 % Kaisersiegel pro Rebirth für jedes Prestige
+	SkillpunkteProPrestige = 5,
+	Titel = {
+		{ Name = "Baumeister", Farbe = Color3.fromRGB(120, 200, 255) },
+		{ Name = "Mandarin", Farbe = Color3.fromRGB(90, 230, 150) },
+		{ Name = "General", Farbe = Color3.fromRGB(255, 170, 60) },
+		{ Name = "Kanzler", Farbe = Color3.fromRGB(255, 90, 90) },
+		{ Name = "Kaiser", Farbe = Color3.fromRGB(255, 215, 0) },
+	},
+}
+
+function GameConfig.prestigeZiel(prestige)
+	local p = GameConfig.Prestige
+	return p.ZielRebirths + (prestige or 0) * p.MehrRebirthsProPrestige
+end
+
+-- Titel und Farbe für diese Prestige-Stufe (ab der letzten bleibt es beim höchsten Titel)
+function GameConfig.prestigeTitel(prestige)
+	if (prestige or 0) <= 0 then
+		return nil
+	end
+	local liste = GameConfig.Prestige.Titel
+	return liste[math.min(prestige, #liste)]
+end
+
+-- Gold-Faktor aus Rebirths und Prestige zusammen
+function GameConfig.verzauberungsFaktor(rebirths, prestige)
+	return (1 + (rebirths or 0) * GameConfig.Rebirth.GoldBonusProRebirth)
+		* (1 + (prestige or 0) * GameConfig.Prestige.GoldBonusProPrestige)
+end
+
+-- So viele Kaisersiegel gibt ein Rebirth mit dieser Mauer
+function GameConfig.siegelFuerRebirth(abschnitte, ziel, prestige)
+	local r = GameConfig.Rebirth
+	local extra = math.max(0, (abschnitte or 0) - (ziel or 0))
+	local menge = (r.SiegelBasis + extra * r.SiegelProExtraAbschnitt) * (1 + (prestige or 0) * GameConfig.Prestige.SiegelBonusProPrestige)
+	return math.floor(menge)
+end
+
 -- Spielstand speichern (DataStore): Gold, Inventar, Funde, Mauer und Spieler-Werte.
 -- Gespeichert wird beim Verlassen, beim Herunterfahren des Servers und zwischendurch automatisch.
 -- In Roblox Studio klappt das nur, wenn das Spiel veröffentlicht ist und unter
@@ -537,6 +641,7 @@ GameConfig.Test = {
 	UnendlichTragen = true, -- true = unendlich großer Rucksack, false = normale Tragkraft
 	GoldTaste = true, -- true = mit der Taste H bekommst du 1000 Gold (zum Testen der Läden)
 	RebirthOhneMauer = true, -- true = Rebirth geht in Studio auch, wenn die Mauer noch nicht lang genug ist
+	PrestigeOhneRebirths = true, -- true = Prestige geht in Studio auch ohne genug Rebirths
 }
 
 -- Namen der RemoteEvents (Nachrichten zwischen Client und Server).
@@ -554,6 +659,7 @@ GameConfig.Remotes = {
 	DynamitWerfen = "DynamitWerfen", -- Client -> Server: "Wirf eine Stange Dynamit an diese Stelle"
 	RebirthFenster = "RebirthFenster", -- Server -> Client: "Zeig das Rebirth-Fenster" (mit: ist die Mauer lang genug? wie viele Abschnitte?)
 	RebirthBestaetigen = "RebirthBestaetigen", -- Client -> Server: "Ja, ich will neu anfangen"
+	RebirthAktion = "RebirthAktion", -- Client -> Server: "SiegelKaufen" (mit Bonus-Id) oder "Prestige"
 }
 
 -- Namen ("Tags"), mit denen andere Skripte die Teile finden können.

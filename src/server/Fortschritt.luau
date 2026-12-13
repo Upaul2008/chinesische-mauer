@@ -70,7 +70,13 @@ local function neueDaten()
 			Gelernt = {}, -- [FaehigkeitId] = true
 		},
 		Upgrades = {}, -- [UpgradeId] = Stufe
-		Rebirths = 0, -- so oft hat der Spieler schon neu angefangen (bleibt immer)
+		Rebirths = 0, -- so oft hat der Spieler seit dem letzten Prestige neu angefangen
+		Prestige = {
+			Stufe = 0, -- so oft hat der Spieler Prestige gemacht (bleibt immer)
+			Siegel = 0, -- Kaisersiegel zum Ausgeben im Siegel-Laden am Altar
+			Boni = {}, -- [SiegelBonusId] = Stufe (bleiben bei Rebirth, weg bei Prestige)
+			RebirthsGesamt = 0, -- alle Rebirths zusammen, auch vor dem letzten Prestige (bleibt immer)
+		},
 	}
 end
 
@@ -84,6 +90,28 @@ end
 ----------------------------------------------------------------------
 -- Fragen, die andere Skripte stellen
 ----------------------------------------------------------------------
+
+-- Zählt die Wirkung aller gekauften Siegel-Boni zusammen, z. B. { Gold = 0.2, StartGold = 500 }
+function Fortschritt.siegelWirkung(spieler)
+	local summe = {}
+	local boni = Fortschritt.holen(spieler).Prestige.Boni
+	for _, bonus in GameConfig.SiegelBoni do
+		local stufe = boni[bonus.Id] or 0
+		if stufe > 0 then
+			for name, wert in bonus.ProStufe do
+				summe[name] = (summe[name] or 0) + wert * stufe
+			end
+		end
+	end
+	return summe
+end
+
+-- Alle Rebirths zusammen, auch die vor dem letzten Prestige.
+-- Gedacht für Dinge, die nach einem Prestige nicht wieder verschlossen sein sollen
+-- (z. B. Steinbrüche "ab 2 Rebirths").
+function Fortschritt.rebirthsGesamt(spieler)
+	return Fortschritt.holen(spieler).Prestige.RebirthsGesamt
+end
 
 function Fortschritt.hatGelernt(spieler, faehigkeitId)
 	return Fortschritt.holen(spieler).Skilltree.Gelernt[faehigkeitId] == true
@@ -196,15 +224,16 @@ function Fortschritt.aktualisieren(spieler)
 	local d = Fortschritt.holen(spieler)
 	local skill = Fortschritt.wirkung(spieler)
 	local upgrade = Fortschritt.upgradeWirkung(spieler)
+	local siegel = Fortschritt.siegelWirkung(spieler)
 	local werkzeug = GameConfig.werkzeug(d.Werkzeuge.Ausgeruestet) or GameConfig.Werkzeuge[1]
 
-	-- Skilltree und Upgrades zusammen: Prozente werden malgenommen (so kann nichts unter 0 fallen) ...
+	-- Skilltree, Upgrades und Siegel-Boni zusammen: Prozente werden malgenommen (so kann nichts unter 0 fallen) ...
 	local function faktor(name)
-		return math.max(0.05, (1 + (skill[name] or 0)) * (1 + (upgrade[name] or 0)))
+		return math.max(0.05, (1 + (skill[name] or 0)) * (1 + (upgrade[name] or 0)) * (1 + (siegel[name] or 0)))
 	end
 	-- ... und feste Zahlen (Tragkraft, Laufen) addiert
 	local function plus(name)
-		return (skill[name] or 0) + (upgrade[name] or 0)
+		return (skill[name] or 0) + (upgrade[name] or 0) + (siegel[name] or 0)
 	end
 
 	spieler:SetAttribute("Werkzeug", werkzeug.Id)
@@ -240,11 +269,15 @@ function Fortschritt.aktualisieren(spieler)
 	spieler:SetAttribute("TempoVeredeln", faktor("ZeitVeredeln"))
 	spieler:SetAttribute("Blasebalg", faktor("Blasebalg"))
 	spieler:SetAttribute("VeredelGold", plus("VeredelGold"))
-	-- Verzauberte Steine: jeder Rebirth gibt mehr Gold pro Ziegel
-	local rebirthBonus = 1 + d.Rebirths * GameConfig.Rebirth.GoldBonusProRebirth
-	spieler:SetAttribute("GoldFaktor", faktor("Gold") * rebirthBonus)
+	-- Verzauberte Steine: jeder Rebirth und jedes Prestige gibt mehr Gold pro Ziegel
+	local p = d.Prestige
+	local verzauberung = GameConfig.verzauberungsFaktor(d.Rebirths, p.Stufe)
+	spieler:SetAttribute("GoldFaktor", faktor("Gold") * verzauberung)
 	spieler:SetAttribute("Rebirths", d.Rebirths)
-	spieler:SetAttribute("Verzauberung", rebirthBonus)
+	spieler:SetAttribute("Verzauberung", verzauberung) -- Rebirths und Prestige zusammen
+	spieler:SetAttribute("Prestige", p.Stufe)
+	spieler:SetAttribute("Kaisersiegel", p.Siegel)
+	spieler:SetAttribute("RebirthsGesamt", p.RebirthsGesamt)
 	spieler:SetAttribute("FundFaktor", faktor("Funde"))
 	spieler:SetAttribute("Abnutzung", math.max(0.1, faktor("Abnutzung")))
 	spieler:SetAttribute("Laufen", GameConfig.Laufen + plus("Laufen"))
@@ -486,17 +519,107 @@ end
 -- (Gold, Inventar und Mauer setzt Rebirth.server.luau zurück)
 ----------------------------------------------------------------------
 
--- Feuert nach jedem Rebirth mit dem Spieler. Werkbank, Abbau und DataStore hören darauf.
+-- Feuert nach jedem Rebirth mit dem Spieler. Werkbank, Abbau, Automatik und DataStore hören darauf.
+-- Auch ein Prestige feuert dieses Event (es setzt ja alles zurück, was ein Rebirth zurücksetzt),
+-- danach zusätzlich PrestigePassiert.
 Fortschritt.RebirthPassiert = Instance.new("BindableEvent")
+Fortschritt.PrestigePassiert = Instance.new("BindableEvent")
 
-function Fortschritt.rebirth(spieler)
+-- Werkzeuge und Upgrades zurück. Mit dem Siegel-Bonus "Werkzeug-Erbe" bleiben die
+-- freigeschalteten Werkzeuge (wieder ganz neu, aber ohne ihre Upgrade-Stufen).
+local function werkzeugeZuruecksetzen(spieler, erbeErlaubt)
 	local d = Fortschritt.holen(spieler)
-	d.Rebirths += 1
+	local alt = d.Werkzeuge
 	d.Werkzeuge = neueDaten().Werkzeuge
 	d.Upgrades = {}
+	if erbeErlaubt and (Fortschritt.siegelWirkung(spieler).WerkzeugeBehalten or 0) > 0 then
+		for id in alt.Freigeschaltet do
+			local werkzeug = GameConfig.werkzeug(id)
+			if werkzeug then
+				d.Werkzeuge.Freigeschaltet[id] = true
+				d.Werkzeuge.Haltbarkeit[id] = Fortschritt.maxHaltbarkeit(spieler, werkzeug)
+			end
+		end
+		if Fortschritt.werkzeugHeil(spieler, alt.Ausgeruestet) then
+			d.Werkzeuge.Ausgeruestet = alt.Ausgeruestet
+		end
+	end
+end
+
+-- siegel = so viele Kaisersiegel gibt es dafür (rechnet Rebirth.server.luau aus)
+function Fortschritt.rebirth(spieler, siegel)
+	local d = Fortschritt.holen(spieler)
+	d.Rebirths += 1
+	d.Prestige.RebirthsGesamt += 1
+	d.Prestige.Siegel += math.max(0, math.floor(siegel or 0))
+	werkzeugeZuruecksetzen(spieler, true)
 	d.Skilltree.Punkte += GameConfig.Rebirth.SkillpunkteProRebirth
 	Fortschritt.aktualisieren(spieler)
 	Fortschritt.RebirthPassiert:Fire(spieler)
+end
+
+-- Prestige: Rebirths, Siegel und Siegel-Boni auf 0, Prestige-Stufe hoch.
+-- (Gold, Inventar und Mauer setzt Rebirth.server.luau zurück, genau wie beim Rebirth)
+function Fortschritt.prestige(spieler)
+	local d = Fortschritt.holen(spieler)
+	d.Prestige.Stufe += 1
+	d.Rebirths = 0
+	d.Prestige.Siegel = 0
+	d.Prestige.Boni = {}
+	werkzeugeZuruecksetzen(spieler, false)
+	d.Skilltree.Punkte += GameConfig.Prestige.SkillpunkteProPrestige
+	Fortschritt.aktualisieren(spieler)
+	Fortschritt.RebirthPassiert:Fire(spieler)
+	Fortschritt.PrestigePassiert:Fire(spieler)
+end
+
+-- Einen Siegel-Bonus eine Stufe höher kaufen. Gibt zurück: ok, Text für den Hinweis
+function Fortschritt.siegelKaufen(spieler, bonusId)
+	local bonus = GameConfig.siegelBonus(bonusId)
+	if not bonus then
+		return false, nil
+	end
+	local p = Fortschritt.holen(spieler).Prestige
+	local stufe = p.Boni[bonus.Id] or 0
+	if stufe >= bonus.MaxStufe then
+		return false, bonus.Name .. " ist schon ganz ausgebaut."
+	end
+	local preis = GameConfig.siegelPreis(bonus, stufe)
+	if p.Siegel < preis then
+		return false, "Zu wenig Kaisersiegel! Du brauchst " .. preis .. "."
+	end
+	p.Siegel -= preis
+	p.Boni[bonus.Id] = stufe + 1
+	Fortschritt.aktualisieren(spieler)
+	return true, bonus.Name .. " ist jetzt auf Stufe " .. stufe + 1 .. "!"
+end
+
+function Fortschritt.prestigeSpeichern(spieler)
+	local p = Fortschritt.holen(spieler).Prestige
+	return { Stufe = p.Stufe, Siegel = p.Siegel, Boni = table.clone(p.Boni), RebirthsGesamt = p.RebirthsGesamt }
+end
+
+-- Alte Spielstände ohne diesen Eintrag: RebirthsGesamt = bisherige Rebirths
+function Fortschritt.prestigeLaden(spieler, gespeichert)
+	local d = Fortschritt.holen(spieler)
+	local p = d.Prestige
+	if type(gespeichert) == "table" then
+		local function zahl(wert)
+			return if type(wert) == "number" and wert >= 0 then math.floor(wert) else 0
+		end
+		p.Stufe = zahl(gespeichert.Stufe)
+		p.Siegel = zahl(gespeichert.Siegel)
+		p.RebirthsGesamt = zahl(gespeichert.RebirthsGesamt)
+		p.Boni = {}
+		for id, stufe in if type(gespeichert.Boni) == "table" then gespeichert.Boni else {} do
+			local bonus = GameConfig.siegelBonus(id)
+			if bonus and type(stufe) == "number" then
+				p.Boni[id] = math.clamp(math.floor(stufe), 0, bonus.MaxStufe)
+			end
+		end
+	end
+	p.RebirthsGesamt = math.max(p.RebirthsGesamt, d.Rebirths)
+	Fortschritt.aktualisieren(spieler)
 end
 
 function Fortschritt.rebirthsSpeichern(spieler)
