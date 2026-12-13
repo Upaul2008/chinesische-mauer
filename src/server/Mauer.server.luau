@@ -23,6 +23,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
 local MauerSlots = require(script.Parent.MauerSlots) -- Reihenfolge der Plätze und Ziegel-Aussehen
 local MauerConfig = GameConfig.Mauer
 
@@ -427,6 +428,11 @@ local function einenZiegelSetzen(spieler)
 	local slot, abschnittFertig = MauerSlots.setzen(art, true)
 
 	ziegelGesetztEvent:FireClient(spieler, slot.Position, ganze, art.Id)
+	Statistik.zaehlen(spieler, "Gesetzt", 1)
+	Statistik.zaehlen(spieler, "GoldVerdient", ganze)
+	if abschnittFertig then
+		Statistik.zaehlen(spieler, "Abschnitte", 1)
+	end
 	if abschnittFertig then
 		markierterSlot = nil -- neuer Abschnitt: Rahmen neu färben
 		local ziel = GameConfig.rebirthZiel(spieler:GetAttribute("Rebirths") or 0)

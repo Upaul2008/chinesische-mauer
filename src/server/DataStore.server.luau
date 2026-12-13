@@ -10,6 +10,7 @@
 --   Upgrades      Stufen aus dem Upgrades-Laden
 --   Rebirths      wie oft der Spieler schon neu angefangen hat
 --   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
+--   Ziele         Statistiken, Tutorial-Schritt, Aufträge und Erfolge (siehe Ziele.luau)
 --   Mauer         wie viele Abschnitte fertig sind, ihre Steinart und die Ziegel im aktuellen
 --                 Abschnitt (siehe MauerSlots.speichern). Alte Spielstände mit der Liste
 --                 einzelner Plätze werden beim Laden automatisch umgewandelt.
@@ -40,6 +41,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Fortschritt = require(script.Parent.Fortschritt)
 local FahrzeugBesitz = require(script.Parent.FahrzeugBesitz)
 local MauerSlots = require(script.Parent.MauerSlots)
+local Ziele = require(script.Parent.Ziele)
 local Einstellungen = GameConfig.DataStore
 
 ----------------------------------------------------------------------
@@ -125,6 +127,7 @@ local function spielstandSammeln(spieler)
 		Rebirths = Fortschritt.rebirthsSpeichern(spieler),
 		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
 		Mauer = MauerSlots.speichern(),
+		Ziele = Ziele.speichern(spieler), -- Statistiken, Tutorial, Aufträge, Erfolge
 	}
 
 	-- Steine, die noch in der Werkbank liegen, kommen als Rohsteine zurück ins Inventar
@@ -212,6 +215,7 @@ local function laden(spieler)
 	end
 
 	if not speicher then
+		Ziele.laden(spieler, nil) -- ohne Speicher fängt das Tutorial einfach von vorne an
 		if RunService:IsStudio() and Einstellungen.InStudioSpeichern then
 			meldung(spieler, "Speichern ist aus. Studio: Spieleinstellungen > Sicherheit > API-Zugriff einschalten.")
 		end
@@ -238,6 +242,7 @@ local function laden(spieler)
 
 	if type(stand) ~= "table" then
 		print("[DataStore] Neuer Spieler: " .. spieler.Name)
+		Ziele.laden(spieler, nil) -- neuer Spieler: Tutorial startet
 		return
 	end
 
@@ -262,6 +267,9 @@ local function laden(spieler)
 
 	-- Mauer
 	mauerAufbauen(stand.Mauer)
+
+	-- Tutorial, Aufträge und Erfolge (alte Spielstände ohne diesen Eintrag bekommen das Tutorial)
+	Ziele.laden(spieler, stand.Ziele)
 
 	print("[DataStore] Geladen: " .. spieler.Name .. " (" .. (stand.Gold or 0) .. " Gold)")
 	meldung(spieler, "Willkommen zurück! Dein Spielstand ist geladen.")

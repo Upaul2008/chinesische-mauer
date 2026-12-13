@@ -13,6 +13,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
 local Fortschritt = require(script.Parent.Fortschritt)
 
 local FahrzeugBesitz = {}
@@ -85,6 +86,7 @@ function FahrzeugBesitz.kaufen(spieler, fahrzeugId)
 	d.Besitz[info.Id] = true
 	d.Ausgewaehlt = info.Id
 	aktualisieren(spieler)
+	Statistik.zaehlen(spieler, "Fahrzeuge", 1)
 	return true, info.Name .. " gekauft! Drück V, um ihn zu rufen."
 end
 

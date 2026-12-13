@@ -24,6 +24,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
 local Fortschritt = require(script.Parent.Fortschritt)
 local FundModelle = require(script.Parent.FundModelle)
 local GrubeBau = require(script.Parent.Grube)
@@ -200,6 +201,7 @@ local function fundAufheben(spieler, modell, fund)
 		anzahl.Parent = funde
 	end
 	anzahl.Value += 1
+	Statistik.zaehlen(spieler, "Funde", 1)
 	modell:Destroy()
 	meldung(spieler, fund.Name .. " eingesammelt! Verkaufen kannst du das später im Antiquitätenladen.")
 end
@@ -323,6 +325,7 @@ local function graben(spieler, punkt, radius)
 			platz -= ganze
 			bekommen += ganze
 			inventar[art.Id].Value += ganze
+			Statistik.zaehlen(spieler, "Stein_" .. art.Id, ganze)
 		end
 	end
 
@@ -332,6 +335,7 @@ local function graben(spieler, punkt, radius)
 		task.spawn(nachwachsen, bereich)
 	end
 	weggegrabenZaehlen(volumen)
+	Statistik.zaehlen(spieler, "Steine", bekommen)
 
 	-- Vielleicht kommt ein Fund zum Vorschein: pro Stein eine Chance, tiefer = öfter
 	local lage = Grube.Lagen[GrubeBau.lageBei(punkt.Y)]
