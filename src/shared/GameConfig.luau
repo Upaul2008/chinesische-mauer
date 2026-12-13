@@ -100,6 +100,9 @@ GameConfig.Abbau = {
 -- Steinarten: Normaler Rohstein liegt überall, seltenere Steine findet man nur tiefer unten.
 -- Wert = so viel mehr Geld gibt ein Ziegel aus diesem Stein beim Platzieren (kommt später).
 -- Materialien = aus diesen Terrain-Materialien besteht die Steinart in der Grube.
+--   Achtung: Terrain kennt nur bestimmte Materialien (z. B. Rock, Slate, Basalt, Sandstone,
+--   Limestone, Salt). Granite und Marble gibt es nur für Parts, nicht für Terrain!
+--   Darum sind Granit und Marmor hier Sandstone und Limestone, nur umgefärbt.
 -- Farbe = so sieht die Steinart aus (auch in der Anzeige oben rechts).
 GameConfig.Steinarten = {
 	{
@@ -109,8 +112,8 @@ GameConfig.Steinarten = {
 		Farbe = Color3.fromRGB(150, 145, 135),
 		Materialien = { Enum.Material.Rock, Enum.Material.Slate, Enum.Material.Basalt },
 	},
-	{ Id = "Granit", Name = "Granit", Wert = 3, Farbe = Color3.fromRGB(175, 105, 95), Materialien = { Enum.Material.Granite } },
-	{ Id = "Marmor", Name = "Marmor", Wert = 8, Farbe = Color3.fromRGB(235, 235, 228), Materialien = { Enum.Material.Marble } },
+	{ Id = "Granit", Name = "Granit", Wert = 3, Farbe = Color3.fromRGB(175, 105, 95), Materialien = { Enum.Material.Sandstone } },
+	{ Id = "Marmor", Name = "Marmor", Wert = 8, Farbe = Color3.fromRGB(235, 235, 228), Materialien = { Enum.Material.Limestone } },
 }
 
 -- Steinart über ihre Id finden, z. B. GameConfig.steinart("Granit").Wert
