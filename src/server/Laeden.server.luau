@@ -5,7 +5,9 @@
 --   2. Der Server sagt dem Client über "LadenOeffnen", welches Fenster er zeigen soll.
 --   3. Klickt der Spieler im Fenster auf einen Knopf, schickt der Client "LadenAktion":
 --        "WerkzeugKaufen", Id   -> Hacke freischalten oder eine neue kaufen
---        "Ausruesten", Id       -> andere Hacke in die Hand nehmen
+--        "Ausruesten", Id       -> anderes Werkzeug in die Hand nehmen
+--        "WerkzeugUpgraden", Id -> Werkzeug eine Stufe verbessern
+--        "DynamitKaufen", "1"   -> so viele Stangen Dynamit kaufen ("1" oder "10")
 --        "PunktKaufen"          -> Skillpunkt für Gold kaufen
 --        "Lernen", Id           -> Fähigkeit im Skilltree lernen
 --        "UpgradeKaufen", Id    -> Upgrade eine Stufe höher
@@ -162,13 +164,17 @@ ladenAktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 	letzteAktion[spieler] = jetzt
 
 	local ok, text
-	if aktion == "WerkzeugKaufen" or aktion == "Ausruesten" then
+	if aktion == "WerkzeugKaufen" or aktion == "Ausruesten" or aktion == "WerkzeugUpgraden" or aktion == "DynamitKaufen" then
 		if not amLaden(spieler, "Werkzeuge") then
 			meldung(spieler, "Geh näher an den Werkzeugladen.")
 			return
 		end
 		if aktion == "WerkzeugKaufen" then
 			ok, text = Fortschritt.werkzeugKaufen(spieler, id)
+		elseif aktion == "WerkzeugUpgraden" then
+			ok, text = Fortschritt.werkzeugUpgraden(spieler, id)
+		elseif aktion == "DynamitKaufen" then
+			ok, text = Fortschritt.dynamitKaufen(spieler, tonumber(id))
 		else
 			ok, text = Fortschritt.werkzeugAusruesten(spieler, id)
 		end
