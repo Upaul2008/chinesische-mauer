@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Ladeneinrichtung = require(script.Parent.Ladeneinrichtung)
+local Deko = require(script.Parent.Deko)
 
 local teil = Ladeneinrichtung.teil
 
@@ -373,10 +374,16 @@ function KasinoBau.bauen(modell, basis, info, maxBreite, maxTiefe)
 	local tiefe = math.min(30, maxTiefe)
 	local halb = breite / 2
 
-	Ladeneinrichtung.huelle(modell, basis, breite, tiefe, HOEHE, info.Farbe, Color3.fromRGB(255, 210, 130))
-	-- Dach mit goldener Kante
-	teil("Dach", Vector3.new(breite + 1, 0.6, tiefe + 1), basis, CFrame.new(0, HOEHE + 0.3, tiefe / 2), Color3.fromRGB(60, 20, 25), Enum.Material.Slate, modell)
-	teil("Dachkante", Vector3.new(breite + 1.4, 0.8, 0.6), basis, CFrame.new(0, HOEHE + 0.2, -0.3), GOLD, Enum.Material.Metal, modell)
+	Ladeneinrichtung.huelle(modell, basis, breite, tiefe, HOEHE, info.Farbe, {
+		glas = Color3.fromRGB(255, 210, 130),
+		innen = Color3.fromRGB(120, 25, 30), -- rot lackierte Wände
+	})
+	-- Großes goldenes Palastdach mit Perle
+	Deko.dach(modell, basis * CFrame.new(0, HOEHE, tiefe / 2), breite, tiefe, 7, Deko.Farben.DachGelb, { perle = true, ueberstand = 2.5 })
+	-- Steinlöwen bewachen den Eingang
+	for _, seite in { -1, 1 } do
+		Deko.loewe(basis * CFrame.new(seite * 8, 0, -1.8), modell, 0.6)
+	end
 
 	-- Außen: großes Leuchtschild, Lämpchen, Vordach mit goldenen Säulen, roter Teppich
 	local schild = teil("Kasinoschild", Vector3.new(24, 3.6, 0.6), basis, CFrame.new(0, HOEHE - 2.6, -0.4), DUNKELROT, Enum.Material.SmoothPlastic, modell)
@@ -391,7 +398,7 @@ function KasinoBau.bauen(modell, basis, info, maxBreite, maxTiefe)
 	for _, x in { -4.8, 4.8 } do
 		teil("Saeule", Vector3.new(0.9, 8.2, 0.9), basis, CFrame.new(x, 4.1, -3.8), GOLD, Enum.Material.Metal, modell)
 	end
-	teil("Teppich", Vector3.new(6, 0.06, 3), basis, CFrame.new(0, 0.12, -1.5), Color3.fromRGB(180, 20, 30), Enum.Material.Fabric, modell).CanCollide = false
+	teil("Teppich", Vector3.new(6, 0.06, 3), basis, CFrame.new(0, 0.24, -1.5), Color3.fromRGB(180, 20, 30), Enum.Material.Fabric, modell).CanCollide = false
 
 	-- Innen: roter Teppich auf dem ganzen Boden
 	teil("Teppichboden", Vector3.new(breite - 2.2, 0.06, tiefe - 2.2), basis, CFrame.new(0, 0.23, tiefe / 2), Color3.fromRGB(120, 20, 30), Enum.Material.Fabric, modell).CanCollide = false
@@ -413,6 +420,47 @@ function KasinoBau.bauen(modell, basis, info, maxBreite, maxTiefe)
 		licht.Brightness = 1.5
 		licht.Parent = leuchter
 		teil("Kette", Vector3.new(0.15, 2, 0.15), basis, CFrame.new(x, HOEHE - 1.5, tiefe * 0.45), GOLD, Enum.Material.Metal, modell).CanCollide = false
+	end
+
+	-- Lampion-Ketten quer durch den Saal
+	for _, z in { 7, 23 } do
+		Deko.lampionKette((basis * CFrame.new(-halb + 2, HOEHE - 1.4, z)).Position, (basis * CFrame.new(halb - 2, HOEHE - 1.4, z)).Position, 9, modell, false)
+	end
+
+	-- Ein goldener Drache schlängelt sich über die linke Wand (über den Automaten)
+	local drache = Instance.new("Model")
+	drache.Name = "Drache"
+	local wandX = -halb + 1.4
+	local glieder = 26
+	for i = 0, glieder do
+		local z = 4 + i * (tiefe - 8) / glieder
+		local y = 10 + math.sin(i * 0.55) * 1.2
+		local dicke = 1.1 - i / glieder * 0.6
+		teil("Glied", Vector3.new(dicke, dicke, dicke), basis, CFrame.new(wandX, y, z), GOLD, Enum.Material.Metal, drache, Enum.PartType.Ball).CanCollide = false
+		if i % 3 == 0 then
+			teil("Zacke", Vector3.new(0.2, 0.7, 0.4), basis, CFrame.new(wandX, y + dicke / 2 + 0.2, z), Color3.fromRGB(200, 40, 30), Enum.Material.SmoothPlastic, drache).CanCollide = false
+		end
+	end
+	local kopf = basis * CFrame.new(wandX + 0.2, 10, 3)
+	teil("Kopf", Vector3.new(1.4, 1.3, 2), kopf, CFrame.new(), GOLD, Enum.Material.Metal, drache).CanCollide = false
+	teil("Maul", Vector3.new(1, 0.5, 1.2), kopf, CFrame.new(0, -0.5, -1.2), Color3.fromRGB(200, 40, 30), Enum.Material.SmoothPlastic, drache).CanCollide = false
+	for _, seite in { -1, 1 } do
+		teil("Horn", Vector3.new(0.2, 1.2, 0.2), kopf, CFrame.new(seite * 0.4, 1, 0.5) * CFrame.Angles(math.rad(30), 0, 0), Color3.fromRGB(240, 230, 200), Enum.Material.SmoothPlastic, drache).CanCollide = false
+		teil("Auge", Vector3.new(0.3, 0.3, 0.3), kopf, CFrame.new(seite * 0.55, 0.3, -0.6), Color3.fromRGB(255, 60, 40), Enum.Material.Neon, drache, Enum.PartType.Ball).CanCollide = false
+		teil("Bart", Vector3.new(0.12, 0.12, 2.2), kopf, CFrame.new(seite * 0.5, -0.7, -1.6) * CFrame.Angles(math.rad(-20), 0, 0), GOLD, Enum.Material.Metal, drache).CanCollide = false
+	end
+	teil("Perle", Vector3.new(1, 1, 1), kopf, CFrame.new(0, -0.3, -2.8), Color3.fromRGB(255, 230, 150), Enum.Material.Neon, drache, Enum.PartType.Ball).CanCollide = false
+	drache.Parent = modell
+
+	-- Glückszeichen auf rot-goldenen Rauten an der rechten Wand
+	for i, z in { 12, 18, 24 } do
+		local raute = teil("Glueckszeichen", Vector3.new(0.15, 2.4, 2.4), basis, CFrame.new(halb - 1.2, 10, z) * CFrame.Angles(math.rad(45), 0, 0), Color3.fromRGB(190, 30, 35), Enum.Material.SmoothPlastic, modell)
+		raute.CanCollide = false
+		teil("Rautenrand", Vector3.new(0.1, 2.7, 2.7), basis, CFrame.new(halb - 1.12, 10, z) * CFrame.Angles(math.rad(45), 0, 0), GOLD, Enum.Material.Metal, modell).CanCollide = false
+		local zeichenTeil = teil("Zeichen", Vector3.new(0.05, 1.8, 1.8), basis, CFrame.new(halb - 1.3, 10, z), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, modell)
+		zeichenTeil.Transparency = 1
+		zeichenTeil.CanCollide = false
+		aufschrift(zeichenTeil, ({ "福", "財", "龍" })[i], GOLD, Enum.Font.GothamBlack, Enum.NormalId.Left)
 	end
 
 	local spieleOrdner = Instance.new("Folder")

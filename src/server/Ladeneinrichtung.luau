@@ -21,6 +21,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WerkzeugModelle = require(script.Parent.WerkzeugModelle)
 local FundModelle = require(script.Parent.FundModelle)
 local FahrzeugModelle = require(script.Parent.FahrzeugModelle)
+local Deko = require(script.Parent.Deko)
 
 local Ladeneinrichtung = {}
 
@@ -28,8 +29,6 @@ local HOLZ = Color3.fromRGB(110, 75, 45)
 local HOLZ_DUNKEL = Color3.fromRGB(60, 40, 25)
 local GOLD = Color3.fromRGB(230, 185, 60)
 local GLAS = Color3.fromRGB(170, 210, 235)
-local WAND_INNEN = Color3.fromRGB(240, 232, 215)
-local DECKE = Color3.fromRGB(245, 242, 235)
 
 local WAND = 1 -- Wanddicke
 local TUER_BREITE = 6
@@ -105,90 +104,209 @@ local function aufstellen(modell, ziel, groesse)
 end
 
 ----------------------------------------------------------------------
--- Der hohle Laden (Erdgeschoss)
+-- Der hohle Laden im Stil des alten China
 ----------------------------------------------------------------------
 
--- Baut Wände, Tür, Schaufenster, Boden und Decke. hoehe = Höhe des Raums.
--- Gibt die Raumhöhe zurück.
-function Ladeneinrichtung.huelle(modell, basis, breite, tiefe, hoehe, farbe, glasFarbe)
-	glasFarbe = glasFarbe or GLAS
+local F = Deko.Farben
+
+-- Ein Schriftzeichen oder Text auf einer Seite eines Teils
+local function schrift(t, text, farbe, seite, schriftart)
+	local oberflaeche = Instance.new("SurfaceGui")
+	oberflaeche.Face = seite or Enum.NormalId.Front
+	oberflaeche.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	oberflaeche.PixelsPerStud = 40
+	oberflaeche.LightInfluence = 0.3
+	oberflaeche.Parent = t
+	local l = Instance.new("TextLabel")
+	l.Size = UDim2.fromScale(1, 1)
+	l.BackgroundTransparency = 1
+	l.Text = text
+	l.TextScaled = true
+	l.Font = schriftart or Enum.Font.GothamBold
+	l.TextColor3 = farbe
+	l.Parent = oberflaeche
+	return l
+end
+Ladeneinrichtung.schrift = schrift
+
+-- Rote Säule mit Steinsockel und goldenem Kopf (unten = Fußpunkt, lokal)
+local function rotePfeiler(modell, basis, x, z, hoehe)
+	Deko.saeule("Saeulensockel", 1.6, 0.5, (basis * CFrame.new(x, 0, z)).Position, F.SteinDunkel, Enum.Material.Granite, modell)
+	Deko.saeule("Saeule", 1.1, hoehe - 0.5, (basis * CFrame.new(x, 0.5, z)).Position, F.Rot, Enum.Material.Wood, modell)
+	Deko.saeule("Saeulenkopf", 1.4, 0.4, (basis * CFrame.new(x, hoehe - 0.6, z)).Position, GOLD, Enum.Material.Metal, modell).CanCollide = false
+end
+
+-- Fenster mit Holzgitter vor Glas (man sieht hindurch). cf = Mitte, -Z = draußen.
+local function gitterFenster(modell, cf, b, h, glasFarbe)
+	local glas = teil("Schaufenster", Vector3.new(b, h, 0.2), cf, CFrame.new(), glasFarbe, Enum.Material.Glass, modell)
+	glas.Transparency = 0.7
+	glas.CastShadow = false
+	teil("Fensterrahmen", Vector3.new(b + 0.5, 0.35, 0.45), cf, CFrame.new(0, h / 2, -0.1), F.Rot, Enum.Material.Wood, modell)
+	teil("Fensterrahmen", Vector3.new(b + 0.5, 0.35, 0.45), cf, CFrame.new(0, -h / 2, -0.1), F.Rot, Enum.Material.Wood, modell)
+	local spalten = math.max(2, math.floor(b / 1.3))
+	for i = 1, spalten - 1 do
+		local x = -b / 2 + i * b / spalten
+		teil("Sprosse", Vector3.new(0.15, h, 0.15), cf, CFrame.new(x, 0, -0.2), F.HolzDunkel, Enum.Material.Wood, modell).CanCollide = false
+	end
+	for _, y in { -h / 6, h / 6, h / 2 - 0.9 } do
+		teil("Sprosse", Vector3.new(b, 0.15, 0.15), cf, CFrame.new(0, y, -0.2), F.HolzDunkel, Enum.Material.Wood, modell).CanCollide = false
+	end
+end
+
+-- Baut Wände, Tür, Fenster, Boden, Balkendecke und Lampions.
+-- optionen (freiwillig): glas = Glasfarbe, innen = Farbe der Innenwände, schriftzeichen = { "福", ... }
+function Ladeneinrichtung.huelle(modell, basis, breite, tiefe, hoehe, farbe, optionen)
+	optionen = optionen or {}
+	local glasFarbe = optionen.glas or GLAS
+	local innen = optionen.innen or F.Putz
 	local tuerHoehe = math.min(8, hoehe - 1.5)
 	local halb = breite / 2
 
-	-- Rückwand und Seitenwände
-	teil("Rueckwand", Vector3.new(breite, hoehe, WAND), basis, CFrame.new(0, hoehe / 2, tiefe - WAND / 2), farbe, Enum.Material.Concrete, modell)
+	-- Außenwände aus hellem Putz, unten ein Streifen aus Stein
+	teil("Rueckwand", Vector3.new(breite, hoehe, WAND), basis, CFrame.new(0, hoehe / 2, tiefe - WAND / 2), F.Putz, Enum.Material.Plaster, modell)
+	teil("Steinsockel", Vector3.new(breite + 0.3, 1.2, WAND + 0.3), basis, CFrame.new(0, 0.6, tiefe - WAND / 2), F.SteinDunkel, Enum.Material.Granite, modell)
 	for _, seite in { -1, 1 } do
-		teil("Seitenwand", Vector3.new(WAND, hoehe, tiefe), basis, CFrame.new(seite * (halb - WAND / 2), hoehe / 2, tiefe / 2), farbe, Enum.Material.Concrete, modell)
-	end
-	-- Innen etwas hellere Wände (dünne Verkleidung), damit der Raum freundlich aussieht
-	teil("Innenwand", Vector3.new(breite - 2 * WAND, hoehe - 0.4, 0.1), basis, CFrame.new(0, hoehe / 2, tiefe - WAND - 0.05), WAND_INNEN, Enum.Material.SmoothPlastic, modell).CanCollide = false
-	for _, seite in { -1, 1 } do
-		teil("Innenwand", Vector3.new(0.1, hoehe - 0.4, tiefe - 2 * WAND), basis, CFrame.new(seite * (halb - WAND - 0.05), hoehe / 2, tiefe / 2), WAND_INNEN, Enum.Material.SmoothPlastic, modell).CanCollide = false
+		teil("Seitenwand", Vector3.new(WAND, hoehe, tiefe), basis, CFrame.new(seite * (halb - WAND / 2), hoehe / 2, tiefe / 2), F.Putz, Enum.Material.Plaster, modell)
+		teil("Steinsockel", Vector3.new(WAND + 0.3, 1.2, tiefe), basis, CFrame.new(seite * (halb - WAND / 2), 0.6, tiefe / 2), F.SteinDunkel, Enum.Material.Granite, modell)
+		-- Holzbalken an den Ecken der Seitenwände
+		teil("Eckbalken", Vector3.new(WAND + 0.2, hoehe, 0.8), basis, CFrame.new(seite * (halb - WAND / 2), hoehe / 2, tiefe - 0.4), F.HolzDunkel, Enum.Material.Wood, modell)
 	end
 
-	-- Vorderseite: Sturz über Tür und Fenstern, Sockel unter den Fenstern, Pfeiler und Glas
-	teil("Sturz", Vector3.new(breite, hoehe - tuerHoehe, WAND), basis, CFrame.new(0, (hoehe + tuerHoehe) / 2, WAND / 2), farbe, Enum.Material.Concrete, modell)
+	-- Innen: unten Holzvertäfelung, darüber Putz (oder Lack beim Kasino)
+	local innenTiefe = tiefe - 2 * WAND
+	teil("Innenwand", Vector3.new(breite - 2 * WAND, hoehe - 0.4, 0.1), basis, CFrame.new(0, hoehe / 2, tiefe - WAND - 0.05), innen, Enum.Material.Plaster, modell).CanCollide = false
+	teil("Vertaefelung", Vector3.new(breite - 2 * WAND, 3, 0.2), basis, CFrame.new(0, 1.5, tiefe - WAND - 0.15), F.Holz, Enum.Material.WoodPlanks, modell).CanCollide = false
+	teil("Leiste", Vector3.new(breite - 2 * WAND, 0.25, 0.3), basis, CFrame.new(0, 3.1, tiefe - WAND - 0.2), GOLD, Enum.Material.Metal, modell).CanCollide = false
+	for _, seite in { -1, 1 } do
+		local x = seite * (halb - WAND - 0.05)
+		teil("Innenwand", Vector3.new(0.1, hoehe - 0.4, innenTiefe), basis, CFrame.new(x, hoehe / 2, tiefe / 2), innen, Enum.Material.Plaster, modell).CanCollide = false
+		teil("Vertaefelung", Vector3.new(0.2, 3, innenTiefe), basis, CFrame.new(x - seite * 0.1, 1.5, tiefe / 2), F.Holz, Enum.Material.WoodPlanks, modell).CanCollide = false
+		teil("Leiste", Vector3.new(0.3, 0.25, innenTiefe), basis, CFrame.new(x - seite * 0.15, 3.1, tiefe / 2), GOLD, Enum.Material.Metal, modell).CanCollide = false
+	end
+
+	-- Vorderseite: Putz über der Tür, bemalter Querbalken, rote Säulen, Gitterfenster
+	teil("Sturz", Vector3.new(breite, hoehe - tuerHoehe, WAND), basis, CFrame.new(0, (hoehe + tuerHoehe) / 2, WAND / 2), F.Putz, Enum.Material.Plaster, modell)
+	teil("Querbalken", Vector3.new(breite + 0.6, 0.9, 0.5), basis, CFrame.new(0, tuerHoehe + 0.45, -0.15), F.Gruenblau, Enum.Material.Wood, modell)
+	teil("Goldstreifen", Vector3.new(breite + 0.6, 0.15, 0.55), basis, CFrame.new(0, tuerHoehe + 0.45, -0.17), GOLD, Enum.Material.Metal, modell).CanCollide = false
 	local fensterBreite = halb - TUER_BREITE / 2 - 2
 	for _, seite in { -1, 1 } do
 		local fensterMitte = seite * (TUER_BREITE / 2 + 1 + fensterBreite / 2)
-		teil("Fenstersockel", Vector3.new(fensterBreite, 1.5, WAND), basis, CFrame.new(fensterMitte, 0.75, WAND / 2), farbe, Enum.Material.Concrete, modell)
-		-- Türrahmen aus dunklem Holz und Eckpfeiler
-		teil("Tuerrahmen", Vector3.new(1, tuerHoehe, WAND + 0.2), basis, CFrame.new(seite * (TUER_BREITE / 2 + 0.5), tuerHoehe / 2, WAND / 2), HOLZ_DUNKEL, Enum.Material.Wood, modell)
-		teil("Eckpfeiler", Vector3.new(1, tuerHoehe, WAND), basis, CFrame.new(seite * (halb - 0.5), tuerHoehe / 2, WAND / 2), farbe, Enum.Material.Concrete, modell)
-		local glas = teil("Schaufenster", Vector3.new(fensterBreite, tuerHoehe - 1.5, 0.3), basis, CFrame.new(fensterMitte, 0.75 + tuerHoehe / 2, WAND / 2), glasFarbe, Enum.Material.Glass, modell)
-		glas.Transparency = 0.6
-		glas.Reflectance = 0.1
-		glas.CastShadow = false
+		teil("Fenstersockel", Vector3.new(fensterBreite, 1.5, WAND + 0.2), basis, CFrame.new(fensterMitte, 0.75, WAND / 2), F.SteinDunkel, Enum.Material.Granite, modell)
+		gitterFenster(modell, basis * CFrame.new(fensterMitte, 0.75 + tuerHoehe / 2, WAND / 2), fensterBreite, tuerHoehe - 1.5, glasFarbe)
+		rotePfeiler(modell, basis, seite * (TUER_BREITE / 2 + 0.5), WAND / 2, hoehe)
+		rotePfeiler(modell, basis, seite * (halb - 0.5), WAND / 2, hoehe)
+		-- Lampions neben der Tür
+		Deko.lampion((basis * CFrame.new(seite * (TUER_BREITE / 2 + 2), tuerHoehe, -0.9)).Position, modell, false)
+		-- Stoffbahn mit Schriftzeichen in der Ladenfarbe an der Ecksäule
+		local bahn = teil("Stoffbahn", Vector3.new(1.4, 5, 0.1), basis, CFrame.new(seite * (halb - 0.5), tuerHoehe - 3, -0.75), farbe, Enum.Material.Fabric, modell)
+		bahn.CanCollide = false
+		schrift(bahn, if seite == -1 then "福" else "財", GOLD)
+		-- Die offenen Türflügel (rot mit goldenen Nägeln), nach innen geklappt
+		local fluegel = teil("Tuerfluegel", Vector3.new(0.25, tuerHoehe - 0.2, TUER_BREITE / 2), basis, CFrame.new(seite * (TUER_BREITE / 2 - 0.15), (tuerHoehe - 0.2) / 2, WAND + TUER_BREITE / 4), F.Rot, Enum.Material.Wood, modell)
+		fluegel.CanCollide = false
+		for reihe = 1, 4 do
+			for spalte = 1, 3 do
+				local nagel = teil("Nagel", Vector3.new(0.25, 0.25, 0.25), fluegel.CFrame, CFrame.new(-seite * 0.15, -tuerHoehe / 2 + reihe * tuerHoehe / 5, -TUER_BREITE / 4 + spalte * TUER_BREITE / 8), GOLD, Enum.Material.Metal, modell, Enum.PartType.Ball)
+				nagel.CanCollide = false
+			end
+		end
 	end
-	teil("Tuerrahmen", Vector3.new(TUER_BREITE + 2, 0.6, WAND + 0.2), basis, CFrame.new(0, tuerHoehe - 0.3, WAND / 2), HOLZ_DUNKEL, Enum.Material.Wood, modell)
-	-- Fußmatte vor der Tür
-	teil("Fussmatte", Vector3.new(4, 0.1, 2), basis, CFrame.new(0, 0.05, -1.2), Color3.fromRGB(120, 60, 40), Enum.Material.Fabric, modell).CanCollide = false
+	-- Schwelle aus Stein und eine Stufe davor
+	teil("Schwelle", Vector3.new(TUER_BREITE, 0.15, WAND + 0.4), basis, CFrame.new(0, 0.07, WAND / 2), F.SteinDunkel, Enum.Material.Granite, modell)
+	teil("Stufe", Vector3.new(TUER_BREITE + 2, 0.2, 1.6), basis, CFrame.new(0, 0.1, -1), F.Stein, Enum.Material.Granite, modell)
 
-	-- Boden und Decke
-	teil("Boden", Vector3.new(breite - 2 * WAND, 0.2, tiefe - WAND), basis, CFrame.new(0, 0.1, tiefe / 2), Color3.fromRGB(170, 125, 80), Enum.Material.WoodPlanks, modell)
-	teil("Decke", Vector3.new(breite - 2 * WAND, 0.2, tiefe - WAND), basis, CFrame.new(0, hoehe - 0.45, tiefe / 2), DECKE, Enum.Material.SmoothPlastic, modell)
+	-- Boden und Balkendecke
+	teil("Boden", Vector3.new(breite - 2 * WAND, 0.2, tiefe - WAND), basis, CFrame.new(0, 0.1, tiefe / 2), F.HolzHell, Enum.Material.WoodPlanks, modell)
+	teil("Decke", Vector3.new(breite - 2 * WAND, 0.2, tiefe - WAND), basis, CFrame.new(0, hoehe - 0.45, tiefe / 2), F.HolzDunkel, Enum.Material.WoodPlanks, modell)
+	local balken = math.max(2, math.floor(tiefe / 5))
+	for i = 1, balken do
+		local z = i * tiefe / (balken + 1)
+		teil("Deckenbalken", Vector3.new(breite - 2 * WAND, 0.7, 0.7), basis, CFrame.new(0, hoehe - 0.9, z), F.Gruenblau, Enum.Material.Wood, modell).CanCollide = false
+		teil("Balkengold", Vector3.new(breite - 2 * WAND, 0.12, 0.75), basis, CFrame.new(0, hoehe - 1.1, z), GOLD, Enum.Material.Metal, modell).CanCollide = false
+	end
 
-	-- Lampen an der Decke
+	-- Lampions an der Decke. Die Lampions leuchten nachts (Tag "Nachtlicht"),
+	-- das warme Licht im Raum ist immer an.
 	local reihen = math.max(1, math.floor(breite / 12))
 	for i = 1, reihen do
 		for _, anteil in { 0.3, 0.7 } do
 			local x = (i - (reihen + 1) / 2) * (breite - 4) / reihen
-			local lampe = teil("Lampe", Vector3.new(2.5, 0.3, 2.5), basis, CFrame.new(x, hoehe - 0.7, tiefe * anteil), Color3.fromRGB(255, 240, 200), Enum.Material.Neon, modell)
-			lampe.CanCollide = false
+			local oben = basis * CFrame.new(x, hoehe - 1.25, tiefe * anteil)
+			Deko.lampion(oben.Position, modell, false)
 			local licht = Instance.new("PointLight")
+			licht.Color = Color3.fromRGB(255, 205, 150)
 			licht.Range = 18
-			licht.Brightness = 1.2
+			licht.Brightness = 1.1
 			licht.Shadows = false
-			licht.Parent = lampe
+			local halter = teil("Lampenhalter", Vector3.new(0.6, 0.3, 0.6), oben, CFrame.new(0, 0.1, 0), GOLD, Enum.Material.Metal, modell)
+			halter.CanCollide = false
+			licht.Parent = halter
 		end
 	end
 	return hoehe
+end
+
+-- Das Obergeschoss eines Ladens (fester Block): Putz, Gitterfenster, Balkon mit Geländer
+function Ladeneinrichtung.obergeschoss(modell, basis, breite, tiefe, unten, hoehe, farbe)
+	teil("Obergeschoss", Vector3.new(breite, hoehe, tiefe), basis, CFrame.new(0, unten + hoehe / 2, tiefe / 2), F.Putz, Enum.Material.Plaster, modell)
+	teil("Geschossbalken", Vector3.new(breite + 0.4, 0.6, tiefe + 0.4), basis, CFrame.new(0, unten + 0.3, tiefe / 2), F.HolzDunkel, Enum.Material.Wood, modell)
+	-- Fenster vorne und an den Seiten
+	local anzahl = math.max(2, math.floor(breite / 7))
+	for i = 1, anzahl do
+		local x = (i - (anzahl + 1) / 2) * (breite / anzahl)
+		local cf = basis * CFrame.new(x, unten + hoehe * 0.55, -0.05)
+		teil("Fensterrahmen", Vector3.new(3.4, 4.2, 0.2), cf, CFrame.new(), F.HolzDunkel, Enum.Material.Wood, modell)
+		local papier = teil("Fenster", Vector3.new(3, 3.8, 0.1), cf, CFrame.new(0, 0, -0.12), F.Papier, Enum.Material.SmoothPlastic, modell)
+		papier.CastShadow = false
+		for _, sx in { -0.75, 0, 0.75 } do
+			teil("Sprosse", Vector3.new(0.12, 3.8, 0.1), cf, CFrame.new(sx, 0, -0.2), F.HolzDunkel, Enum.Material.Wood, modell).CanCollide = false
+		end
+		for _, sy in { -0.95, 0.95 } do
+			teil("Sprosse", Vector3.new(3, 0.12, 0.1), cf, CFrame.new(0, sy, -0.2), F.HolzDunkel, Enum.Material.Wood, modell).CanCollide = false
+		end
+	end
+	-- Balkon mit rotem Geländer
+	teil("Balkon", Vector3.new(breite - 1, 0.4, 1.6), basis, CFrame.new(0, unten + 0.2, -0.8), F.HolzDunkel, Enum.Material.WoodPlanks, modell)
+	teil("Handlauf", Vector3.new(breite - 1, 0.25, 0.25), basis, CFrame.new(0, unten + 1.6, -1.5), F.Rot, Enum.Material.Wood, modell)
+	for x = -breite / 2 + 0.6, breite / 2 - 0.6, 1.2 do
+		teil("Gelaenderstab", Vector3.new(0.15, 1.2, 0.15), basis, CFrame.new(x, unten + 1, -1.5), F.Rot, Enum.Material.Wood, modell).CanCollide = false
+	end
+	-- Holzkonsolen unter dem Balkon
+	for _, x in { -breite / 2 + 1.5, 0, breite / 2 - 1.5 } do
+		Deko.keil("Konsole", Vector3.new(0.5, 0.9, 1.4), basis * CFrame.new(x, unten - 0.45, -0.75) * CFrame.Angles(0, math.pi, math.pi), F.HolzDunkel, Enum.Material.Wood, modell)
+	end
+	-- Lampions am Balkon
+	for _, x in { -breite / 3, breite / 3 } do
+		Deko.lampion((basis * CFrame.new(x, unten - 0.1, -1.5)).Position, modell, false, farbe:Lerp(Deko.LAMPION_ROT, 0.5))
+	end
 end
 
 ----------------------------------------------------------------------
 -- Figur (Verkäufer)
 ----------------------------------------------------------------------
 
--- Eine Figur aus Klötzen, die zur Straße schaut. cf = Stelle der Füße.
-function Ladeneinrichtung.figur(cf, hemdFarbe, eltern, hutFarbe)
+-- Eine Figur aus Klötzen in einem langen Gewand, die nach vorne (-Z von cf) schaut. cf = Füße.
+function Ladeneinrichtung.figur(cf, gewandFarbe, eltern, kappenFarbe)
 	local m = Instance.new("Model")
 	m.Name = "Verkaeufer"
-	local haut = Color3.fromRGB(235, 195, 160)
-	local hose = Color3.fromRGB(50, 55, 70)
-	for _, seite in { -0.5, 0.5 } do
-		teil("Bein", Vector3.new(1, 2, 1), cf, CFrame.new(seite, 1, 0), hose, Enum.Material.SmoothPlastic, m)
-		teil("Arm", Vector3.new(1, 2, 1), cf, CFrame.new(seite * 3, 3, 0), hemdFarbe, Enum.Material.SmoothPlastic, m)
+	local haut = Color3.fromRGB(235, 200, 165)
+	teil("Schuhe", Vector3.new(2, 0.4, 1.2), cf, CFrame.new(0, 0.2, -0.1), Color3.fromRGB(30, 30, 30), Enum.Material.Fabric, m)
+	teil("Gewand", Vector3.new(2.1, 3.6, 1.1), cf, CFrame.new(0, 2.2, 0), gewandFarbe, Enum.Material.Fabric, m)
+	teil("Kragen", Vector3.new(0.8, 1.6, 0.1), cf, CFrame.new(0.2, 3.2, -0.56) * CFrame.Angles(0, 0, math.rad(-20)), GOLD, Enum.Material.Fabric, m)
+	teil("Guertel", Vector3.new(2.15, 0.35, 1.15), cf, CFrame.new(0, 2.3, 0), GOLD, Enum.Material.Fabric, m)
+	for _, seite in { -1, 1 } do
+		teil("Aermel", Vector3.new(1, 2.2, 1.1), cf, CFrame.new(seite * 1.5, 2.9, 0), gewandFarbe, Enum.Material.Fabric, m)
+		teil("Hand", Vector3.new(0.7, 0.5, 0.7), cf, CFrame.new(seite * 1.5, 1.6, 0), haut, Enum.Material.SmoothPlastic, m)
 	end
-	teil("Koerper", Vector3.new(2, 2, 1), cf, CFrame.new(0, 3, 0), hemdFarbe, Enum.Material.SmoothPlastic, m)
-	teil("Schuerze", Vector3.new(1.6, 1.8, 0.1), cf, CFrame.new(0, 2.6, -0.55), Color3.fromRGB(245, 240, 230), Enum.Material.Fabric, m)
 	local kopf = teil("Kopf", Vector3.new(1.2, 1.2, 1.2), cf, CFrame.new(0, 4.6, 0), haut, Enum.Material.SmoothPlastic, m)
 	local gesicht = Instance.new("Decal")
 	gesicht.Texture = "rbxasset://textures/face.png"
 	gesicht.Face = Enum.NormalId.Front
 	gesicht.Parent = kopf
-	if hutFarbe then
-		teil("Hut", Vector3.new(1.4, 0.4, 1.4), cf, CFrame.new(0, 5.4, 0), hutFarbe, Enum.Material.Fabric, m)
-	end
+	-- runde Kappe mit Knopf
+	local kappe = teil("Kappe", Vector3.new(0.5, 1.35, 1.35), cf, CFrame.new(0, 5.35, 0) * CFrame.Angles(0, 0, math.rad(90)), kappenFarbe or Color3.fromRGB(25, 25, 25), Enum.Material.Fabric, m, Enum.PartType.Cylinder)
+	kappe.CanCollide = false
+	teil("Knopf", Vector3.new(0.35, 0.35, 0.35), cf, CFrame.new(0, 5.7, 0), Color3.fromRGB(200, 30, 30), Enum.Material.SmoothPlastic, m, Enum.PartType.Ball)
 	for _, t in m:GetChildren() do
 		t.CanCollide = false
 	end
@@ -555,7 +673,16 @@ end
 local function ausstellen(modell, basis, ladenId, eintrag, ort, ordner)
 	local fahrzeug = eintrag.Fahrzeug
 	local groesse = if fahrzeug then Vector3.new(11, 0.6, 15) else SOCKEL
-	local sockel = teil("Sockel", groesse, basis, CFrame.new(ort.X, groesse.Y / 2 + 0.2, ort.Z), if fahrzeug then Color3.fromRGB(200, 200, 205) else HOLZ_DUNKEL, if fahrzeug then Enum.Material.Marble else Enum.Material.Wood, ordner)
+	local sockel = teil("Sockel", groesse, basis, CFrame.new(ort.X, groesse.Y / 2 + 0.2, ort.Z), if fahrzeug then F.Stein else HOLZ_DUNKEL, if fahrzeug then Enum.Material.Granite else Enum.Material.Wood, ordner)
+	if not fahrzeug then
+		-- rotes Seidentuch mit goldener Quaste an den Ecken
+		teil("Tuch", Vector3.new(groesse.X + 0.3, 0.12, groesse.Z + 0.3), basis, CFrame.new(ort.X, groesse.Y + 0.38, ort.Z), Color3.fromRGB(170, 25, 30), Enum.Material.Fabric, ordner).CanCollide = false
+		for _, dx in { -1, 1 } do
+			for _, dz in { -1, 1 } do
+				teil("Quaste", Vector3.new(0.2, 0.6, 0.2), basis, CFrame.new(ort.X + dx * (groesse.X / 2 + 0.1), groesse.Y + 0.05, ort.Z + dz * (groesse.Z / 2 + 0.1)), GOLD, Enum.Material.Fabric, ordner).CanCollide = false
+			end
+		end
+	end
 	-- goldene Kante oben
 	teil("Kante", Vector3.new(groesse.X + 0.2, 0.15, groesse.Z + 0.2), basis, CFrame.new(ort.X, groesse.Y + 0.25, ort.Z), GOLD, Enum.Material.Metal, ordner).CanCollide = false
 	sockel:SetAttribute("LadenId", ladenId)
@@ -567,7 +694,7 @@ local function ausstellen(modell, basis, ladenId, eintrag, ort, ordner)
 	local stueck = eintrag.bauen()
 	stueck.Name = "Auslage"
 	nurAnschauen(stueck)
-	local oben = basis * CFrame.new(ort.X, groesse.Y + 0.35 + (if fahrzeug then 0 else 0.3), ort.Z)
+	local oben = basis * CFrame.new(ort.X, groesse.Y + 0.35 + (if fahrzeug then 0 else 0.45), ort.Z)
 	local masse = aufstellen(stueck, oben, eintrag.Groesse)
 	stueck.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	stueck.Parent = ordner
@@ -613,41 +740,131 @@ function Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, hoehe)
 	local ordner = Instance.new("Folder")
 	ordner.Name = "Einrichtung"
 	ordner.Parent = modell
+	local rueckwandZ = tiefe - WAND - 0.2
 
-	-- Theke hinten mit Kasse
+	-- Roter Läufer von der Tür bis zur Theke, mit goldenem Rand
 	local thekeZ = tiefe - 5
+	local laeuferLaenge = thekeZ - 2
+	teil("Laeufer", Vector3.new(4.2, 0.06, laeuferLaenge), basis, CFrame.new(0, 0.23, 1 + laeuferLaenge / 2), GOLD, Enum.Material.Fabric, ordner).CanCollide = false
+	teil("Laeufer", Vector3.new(3.6, 0.07, laeuferLaenge - 0.6), basis, CFrame.new(0, 0.24, 1 + laeuferLaenge / 2), Color3.fromRGB(160, 25, 30), Enum.Material.Fabric, ordner).CanCollide = false
+
+	-- Theke aus dunklem Holz mit roter Lackfront und goldenen Leisten
 	local thekeBreite = math.min(14, breite * 0.45)
-	teil("Theke", Vector3.new(thekeBreite, 3.4, 2), basis, CFrame.new(0, 1.9, thekeZ), HOLZ, Enum.Material.Wood, ordner)
-	teil("Thekenplatte", Vector3.new(thekeBreite + 0.4, 0.2, 2.4), basis, CFrame.new(0, 3.7, thekeZ), info.Farbe, Enum.Material.SmoothPlastic, ordner)
-	teil("Kasse", Vector3.new(1.4, 0.8, 1), basis, CFrame.new(thekeBreite / 2 - 1.5, 4.2, thekeZ), Color3.fromRGB(60, 60, 65), Enum.Material.Metal, ordner)
-	-- Verkäufer hinter der Theke, schaut zur Tür
-	Ladeneinrichtung.figur(basis * CFrame.new(0, 0.2, thekeZ + 2), info.Farbe, ordner, info.Farbe:Lerp(Color3.new(0, 0, 0), 0.3))
-	-- Regal an der Rückwand mit Kisten
-	teil("Regal", Vector3.new(math.min(16, breite - 6), 0.3, 1.4), basis, CFrame.new(0, 5.5, tiefe - WAND - 0.8), HOLZ_DUNKEL, Enum.Material.Wood, ordner)
-	for i = -2, 2 do
-		teil("Kiste", Vector3.new(1.2, 1, 1), basis, CFrame.new(i * 2.6, 6.15, tiefe - WAND - 0.8), info.Farbe:Lerp(Color3.new(1, 1, 1), 0.3), Enum.Material.WoodPlanks, ordner)
+	teil("Theke", Vector3.new(thekeBreite, 3.4, 2), basis, CFrame.new(0, 1.9, thekeZ), F.HolzDunkel, Enum.Material.Wood, ordner)
+	teil("Lackfront", Vector3.new(thekeBreite - 0.8, 2.4, 0.1), basis, CFrame.new(0, 1.9, thekeZ - 1.05), F.Rot, Enum.Material.SmoothPlastic, ordner).CanCollide = false
+	for _, y in { 0.65, 3.15 } do
+		teil("Goldleiste", Vector3.new(thekeBreite - 0.6, 0.15, 0.12), basis, CFrame.new(0, y, thekeZ - 1.1), GOLD, Enum.Material.Metal, ordner).CanCollide = false
 	end
-	-- Schild über der Theke
-	local tafel = teil("Thekenschild", Vector3.new(8, 1.6, 0.2), basis, CFrame.new(0, math.min(hoehe - 1.5, 7.8), tiefe - WAND - 0.2), Color3.fromRGB(240, 230, 200), Enum.Material.SmoothPlastic, ordner)
-	local oberflaeche = Instance.new("SurfaceGui")
-	oberflaeche.Face = Enum.NormalId.Front
-	oberflaeche.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	oberflaeche.PixelsPerStud = 40
-	oberflaeche.Parent = tafel
-	local text = Instance.new("TextLabel")
-	text.Size = UDim2.fromScale(1, 1)
-	text.BackgroundTransparency = 1
-	text.Text = "Einkaufen an der Theke (E)"
-	text.TextScaled = true
-	text.Font = Enum.Font.GothamBold
-	text.TextColor3 = Color3.fromRGB(40, 30, 20)
-	text.Parent = oberflaeche
-	-- Pflanzen in den vorderen Ecken
-	for _, seite in { -1, 1 } do
-		local x = seite * (breite / 2 - 2)
-		teil("Topf", Vector3.new(1.4, 1.2, 1.4), basis, CFrame.new(x, 0.8, 2), Color3.fromRGB(160, 90, 60), Enum.Material.Slate, ordner)
-		local busch = teil("Pflanze", Vector3.new(2, 2, 2), basis, CFrame.new(x, 2.3, 2), Color3.fromRGB(70, 140, 60), Enum.Material.Grass, ordner, Enum.PartType.Ball)
-		busch.CanCollide = false
+	local zeichen = teil("Thekenzeichen", Vector3.new(1.6, 1.6, 0.05), basis, CFrame.new(0, 1.9, thekeZ - 1.12), F.Rot, Enum.Material.SmoothPlastic, ordner)
+	zeichen.CanCollide = false
+	zeichen.Transparency = 1
+	schrift(zeichen, "財", GOLD)
+	teil("Thekenplatte", Vector3.new(thekeBreite + 0.4, 0.25, 2.4), basis, CFrame.new(0, 3.72, thekeZ), F.HolzDunkel, Enum.Material.Wood, ordner)
+	local platte = basis * CFrame.new(0, 3.85, thekeZ)
+	-- Abakus (Rechenbrett)
+	local abakus = platte * CFrame.new(thekeBreite / 2 - 1.8, 0.06, -0.2)
+	teil("Abakus", Vector3.new(2, 0.12, 1.2), abakus, CFrame.new(), F.HolzDunkel, Enum.Material.Wood, ordner)
+	for stange = 0, 5 do
+		local z = -0.45 + stange * 0.18
+		teil("Stange", Vector3.new(1.8, 0.05, 0.05), abakus, CFrame.new(0, 0.12, z), GOLD, Enum.Material.Metal, ordner).CanCollide = false
+		for perle = 0, 3 do
+			teil("Perle", Vector3.new(0.18, 0.18, 0.18), abakus, CFrame.new(-0.7 + perle * 0.22 + (stange % 2) * 0.5, 0.14, z), Color3.fromRGB(130, 40, 30), Enum.Material.Wood, ordner, Enum.PartType.Ball).CanCollide = false
+		end
+	end
+	-- Teekanne mit Schälchen
+	local tee = platte * CFrame.new(-thekeBreite / 2 + 1.8, 0, -0.1)
+	teil("Teekanne", Vector3.new(0.9, 0.8, 0.9), tee, CFrame.new(0, 0.4, 0), Color3.fromRGB(235, 240, 245), Enum.Material.SmoothPlastic, ordner, Enum.PartType.Ball).CanCollide = false
+	teil("Ausguss", Vector3.new(0.12, 0.12, 0.55), tee, CFrame.new(0, 0.5, -0.5) * CFrame.Angles(math.rad(-35), 0, 0), Color3.fromRGB(235, 240, 245), Enum.Material.SmoothPlastic, ordner).CanCollide = false
+	teil("Muster", Vector3.new(0.92, 0.12, 0.92), tee, CFrame.new(0, 0.45, 0), Color3.fromRGB(40, 80, 160), Enum.Material.SmoothPlastic, ordner, Enum.PartType.Cylinder).CanCollide = false
+	for i = 0, 1 do
+		teil("Schale", Vector3.new(0.25, 0.4, 0.4), tee, CFrame.new(0.9 + i * 0.5, 0.12, 0.2) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(235, 240, 245), Enum.Material.SmoothPlastic, ordner, Enum.PartType.Cylinder).CanCollide = false
+	end
+	-- Räuchergefäß mit feinem Rauch
+	local rauch = teil("Raeuchergefaess", Vector3.new(0.6, 0.7, 0.7), platte, CFrame.new(1, 0.3, 0.3) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(150, 110, 50), Enum.Material.Metal, ordner, Enum.PartType.Cylinder)
+	rauch.CanCollide = false
+	local qualm = Instance.new("ParticleEmitter")
+	qualm.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	qualm.Color = ColorSequence.new(Color3.fromRGB(220, 220, 220))
+	qualm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 1) })
+	qualm.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 0.8) })
+	qualm.Lifetime = NumberRange.new(2, 3)
+	qualm.Rate = 3
+	qualm.Speed = NumberRange.new(0.5, 0.9)
+	qualm.SpreadAngle = Vector2.new(8, 8)
+	qualm.EmissionDirection = Enum.NormalId.Right -- der Zylinder liegt gedreht: Right zeigt nach oben
+	qualm.Parent = rauch
+
+	-- Verkäufer hinter der Theke, schaut zur Tür
+	Ladeneinrichtung.figur(basis * CFrame.new(0, 0.2, thekeZ + 1.6), info.Farbe, ordner, Color3.fromRGB(25, 25, 25))
+
+	-- Großes Regal mit Fächern an der Rückwand (Vasen, Krüge, Schriftrollen, Kästchen)
+	local regalBreite = math.min(16, breite - 8)
+	local regalHoehe = math.min(6.5, hoehe - 2.5)
+	local regal = basis * CFrame.new(0, 0.2, rueckwandZ - 0.7)
+	local spalten, reihen = math.max(3, math.floor(regalBreite / 2.6)), 3
+	teil("Regalrueckwand", Vector3.new(regalBreite, regalHoehe, 0.2), regal, CFrame.new(0, regalHoehe / 2, 0.6), F.HolzDunkel, Enum.Material.Wood, ordner)
+	for r = 0, reihen do
+		teil("Regalbrett", Vector3.new(regalBreite, 0.25, 1.4), regal, CFrame.new(0, 0.12 + r * regalHoehe / reihen, 0), F.HolzDunkel, Enum.Material.Wood, ordner)
+	end
+	for sp = 0, spalten do
+		teil("Regalwand", Vector3.new(0.25, regalHoehe, 1.4), regal, CFrame.new(-regalBreite / 2 + sp * regalBreite / spalten, regalHoehe / 2, 0), F.HolzDunkel, Enum.Material.Wood, ordner)
+	end
+	local porzellan = Color3.fromRGB(235, 240, 245)
+	local blau = Color3.fromRGB(40, 80, 160)
+	for r = 0, reihen - 1 do
+		for sp = 0, spalten - 1 do
+			local fach = regal * CFrame.new(-regalBreite / 2 + (sp + 0.5) * regalBreite / spalten, 0.25 + r * regalHoehe / reihen, 0)
+			local art = (r + sp) % 4
+			if art == 0 then -- Vase aus blau-weißem Porzellan
+				teil("Vase", Vector3.new(0.9, 1, 0.9), fach, CFrame.new(0, 0.5, 0), porzellan, Enum.Material.SmoothPlastic, ordner, Enum.PartType.Ball).CanCollide = false
+				teil("Vasenhals", Vector3.new(0.6, 0.35, 0.35), fach, CFrame.new(0, 1.2, 0) * CFrame.Angles(0, 0, math.rad(90)), porzellan, Enum.Material.SmoothPlastic, ordner, Enum.PartType.Cylinder).CanCollide = false
+				teil("Vasenmuster", Vector3.new(0.2, 0.95, 0.95), fach, CFrame.new(0, 0.55, 0) * CFrame.Angles(0, 0, math.rad(90)), blau, Enum.Material.SmoothPlastic, ordner, Enum.PartType.Cylinder).CanCollide = false
+			elseif art == 1 then -- kleiner Tonkrug
+				teil("Krug", Vector3.new(0.9, 0.9, 0.9), fach, CFrame.new(0, 0.45, 0), Color3.fromRGB(130, 80, 50), Enum.Material.Slate, ordner, Enum.PartType.Ball).CanCollide = false
+				teil("Stoffdeckel", Vector3.new(0.6, 0.2, 0.6), fach, CFrame.new(0, 0.95, 0), F.Rot, Enum.Material.Fabric, ordner).CanCollide = false
+			elseif art == 2 then -- Schriftrollen
+				for i = 0, 2 do
+					teil("Schriftrolle", Vector3.new(1.4, 0.3, 0.3), fach, CFrame.new(0, 0.15 + i * 0.28, -0.2 + (i % 2) * 0.3), F.Papier, Enum.Material.SmoothPlastic, ordner, Enum.PartType.Cylinder).CanCollide = false
+				end
+			else -- Kästchen in der Ladenfarbe mit goldenem Schloss
+				teil("Kaestchen", Vector3.new(1.2, 0.7, 0.8), fach, CFrame.new(0, 0.35, 0), info.Farbe, Enum.Material.SmoothPlastic, ordner).CanCollide = false
+				teil("Schloss", Vector3.new(0.2, 0.2, 0.05), fach, CFrame.new(0, 0.4, -0.42), GOLD, Enum.Material.Metal, ordner).CanCollide = false
+			end
+		end
+	end
+
+	-- Holztafel mit Gold über dem Regal
+	local tafel = teil("Thekenschild", Vector3.new(9, 1.4, 0.25), basis, CFrame.new(0, math.min(hoehe - 1.3, regalHoehe + 1.2), rueckwandZ - 0.1), F.HolzDunkel, Enum.Material.Wood, ordner)
+	teil("Tafelrahmen", Vector3.new(9.4, 1.8, 0.15), basis, CFrame.new(0, tafel.Position.Y - basis.Position.Y, rueckwandZ - 0.02), GOLD, Enum.Material.Metal, ordner)
+	schrift(tafel, "Einkaufen an der Theke (E)", GOLD)
+
+	-- Rollbilder mit Schriftzeichen links und rechts vom Regal
+	for i, seite in { -1, 1 } do
+		local x = seite * (regalBreite / 2 + 1.6)
+		if math.abs(x) < breite / 2 - 2 then
+			local bild = teil("Rollbild", Vector3.new(1.8, 4.2, 0.08), basis, CFrame.new(x, 5.8, rueckwandZ - 0.05), F.Papier, Enum.Material.SmoothPlastic, ordner)
+			bild.CanCollide = false
+			schrift(bild, if i == 1 then "福" else "壽", Color3.fromRGB(150, 30, 25), Enum.NormalId.Front, Enum.Font.GothamBlack)
+			for _, y in { 3.6, 8 } do
+				teil("Rollstab", Vector3.new(2.2, 0.2, 0.2), basis, CFrame.new(x, y, rueckwandZ - 0.12), F.HolzDunkel, Enum.Material.Wood, ordner, Enum.PartType.Cylinder).CanCollide = false
+			end
+		end
+	end
+
+	-- Vorne in den Ecken: Bambus im Topf und ein großer Tonkrug
+	for i, seite in { -1, 1 } do
+		local ecke = basis * CFrame.new(seite * (breite / 2 - 2.2), 0.2, 1.9)
+		if i == 1 then
+			Deko.saeule("Bambustopf", 1.8, 1.4, ecke.Position, Color3.fromRGB(40, 80, 160), Enum.Material.SmoothPlastic, ordner)
+			for halm = 0, 3 do
+				local h = math.min(hoehe - 2.5, 5 + halm * 0.4)
+				local stand = ecke * CFrame.new(math.sin(halm * 1.7) * 0.4, 1.4 + h / 2, math.cos(halm * 1.7) * 0.4)
+				teil("Halm", Vector3.new(0.25, h, 0.25), stand, CFrame.new(), Color3.fromRGB(120, 160, 70), Enum.Material.SmoothPlastic, ordner).CanCollide = false
+				teil("Blaetter", Vector3.new(1.4, 1, 1.4), stand, CFrame.new(0, h / 2, 0) * CFrame.Angles(0, halm, 0), Color3.fromRGB(85, 140, 55), Enum.Material.LeafyGrass, ordner).CanCollide = false
+			end
+		else
+			Deko.krug(ecke.Position, ordner, 0.8)
+		end
 	end
 
 	-- Unsichtbarer Bereich vor der Theke: Hier geht das Ladenfenster auf ("Einkaufen", Taste E)

@@ -161,23 +161,13 @@ end
 -- Läden
 ----------------------------------------------------------------------
 
--- Schild mit Text auf der Vorderseite (zeigt zur Straße)
-local function ladenSchild(modell, basis, text, breite, y)
-	local tafel = lokalesTeil("Ladenschild", Vector3.new(breite, 3, 0.5), basis, CFrame.new(0, y, -0.4), Color3.fromRGB(240, 230, 200), Enum.Material.SmoothPlastic, modell)
-	local oberflaeche = Instance.new("SurfaceGui")
-	oberflaeche.Face = Enum.NormalId.Front -- Front zeigt bei allen Häusern zur Straße
-	oberflaeche.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	oberflaeche.PixelsPerStud = 40
-	oberflaeche.Parent = tafel
-
-	local beschriftung = Instance.new("TextLabel")
-	beschriftung.Size = UDim2.fromScale(1, 1)
-	beschriftung.BackgroundTransparency = 1
-	beschriftung.Text = text
-	beschriftung.TextScaled = true
-	beschriftung.Font = Enum.Font.GothamBold
-	beschriftung.TextColor3 = Color3.fromRGB(40, 30, 20)
-	beschriftung.Parent = oberflaeche
+-- Ladenschild wie im alten China: dunkle Holztafel mit goldenem Rahmen und goldener Schrift.
+-- z = wie weit vor der Hauswand (minus = Richtung Straße)
+local function ladenSchild(modell, basis, text, breite, y, z)
+	z = z or -0.4
+	lokalesTeil("Schildrahmen", Vector3.new(breite + 0.6, 3.6, 0.3), basis, CFrame.new(0, y, z + 0.2), Deko.Farben.Gold, Enum.Material.Metal, modell)
+	local tafel = lokalesTeil("Ladenschild", Vector3.new(breite, 3, 0.5), basis, CFrame.new(0, y, z), Deko.Farben.HolzDunkel, Enum.Material.Wood, modell)
+	Ladeneinrichtung.schrift(tafel, text, Deko.Farben.Gold, Enum.NormalId.Front)
 end
 
 -- Normaler Laden: 2 Stockwerke in Ladenfarbe. Unten ein begehbarer Verkaufsraum mit großen
@@ -186,12 +176,11 @@ local function laden(modell, basis, info, maxBreite, maxTiefe)
 	local breite = math.min(26, maxBreite)
 	local tiefe = math.min(24, maxTiefe)
 	Ladeneinrichtung.huelle(modell, basis, breite, tiefe, STOCKWERK, info.Farbe)
-	-- Obergeschoss als fester Block (da kommt man nicht hin), mit Fenstern
-	waende(modell, basis, breite, tiefe, STOCKWERK, info.Farbe, STOCKWERK)
-	fenster(modell, basis, breite, tiefe, 1, STOCKWERK)
-	stockwerkStreifen(modell, basis, breite, tiefe, 2, info.Farbe:Lerp(Color3.new(0, 0, 0), 0.25))
-	flachdach(modell, basis, breite, tiefe, 2 * STOCKWERK, false)
-	ladenSchild(modell, basis, info.Name, math.min(breite - 2, 18), STOCKWERK + 1.5)
+	-- Obergeschoss als fester Block (da kommt man nicht hin), mit Balkon und Gitterfenstern
+	Ladeneinrichtung.obergeschoss(modell, basis, breite, tiefe, STOCKWERK, STOCKWERK, info.Farbe)
+	Deko.dach(modell, basis * CFrame.new(0, 2 * STOCKWERK, tiefe / 2), breite, tiefe, 5, Deko.Farben.DachGruen, { perle = true })
+	-- Das Schild hängt vorne am Balkongeländer
+	ladenSchild(modell, basis, info.Name, math.min(breite - 6, 14), STOCKWERK + 1.4, -1.85)
 	Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, STOCKWERK)
 end
 
@@ -201,8 +190,12 @@ local function halle(modell, basis, info, maxBreite, maxTiefe)
 	local tiefe = math.min(30, maxTiefe)
 	local hoehe = 12
 	Ladeneinrichtung.huelle(modell, basis, breite, tiefe, hoehe, info.Farbe)
-	flachdach(modell, basis, breite, tiefe, hoehe, false)
-	ladenSchild(modell, basis, info.Name, 24, hoehe - 1.5)
+	Deko.dach(modell, basis * CFrame.new(0, hoehe, tiefe / 2), breite, tiefe, 6, Deko.Farben.DachBlau, { perle = true })
+	ladenSchild(modell, basis, info.Name, 24, hoehe - 1.6)
+	-- Steinlöwen links und rechts vom Eingang
+	for _, seite in { -1, 1 } do
+		Deko.loewe(basis * CFrame.new(seite * 7, 0, -1.8), modell, 0.55)
+	end
 	Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, hoehe)
 end
 
