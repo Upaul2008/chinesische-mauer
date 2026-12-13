@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Fortschritt = require(script.Parent.Fortschritt) -- (noch ungenutzt, bleibt für andere Erweiterungen)
 
 local FahrzeugBesitz = {}
 
