@@ -17,6 +17,7 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Verarbeitung = GameConfig.Verarbeitung
@@ -164,6 +165,9 @@ startKnopf.TextSize = 20
 startKnopf.TextColor3 = Color3.new(1, 1, 1)
 startKnopf.Text = "Alle Steine verarbeiten"
 startKnopf.LayoutOrder = 40
+-- Modal = true: Solange das Fenster offen ist, ist die Maus frei, auch in der Ich-Ansicht
+-- (ganz reingezoomt) oder mit Shift-Lock. Sonst klebt der Cursor in der Mitte und dreht die Kamera.
+startKnopf.Modal = true
 startKnopf.Parent = fenster
 ecken(startKnopf, 8)
 
@@ -283,9 +287,11 @@ end
 
 local function oeffnen()
 	fenster.Visible = true
+	UserInputService.MouseIconEnabled = true
 	aktualisieren()
 end
 
+-- Beim Schließen bestimmt wieder die Kamera, was die Maus macht (z. B. Ich-Ansicht oder Shift-Lock)
 local function schliessenFenster()
 	fenster.Visible = false
 end
@@ -321,6 +327,10 @@ local function abstandZurWerkbank()
 end
 
 RunService.RenderStepped:Connect(function()
+	-- Fenster offen: Maus freigeben, damit man die Knöpfe anklicken kann
+	if fenster.Visible then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	end
 	-- Wer von der Werkbank weggeht, dem geht das Fenster von selbst zu
 	if fenster.Visible and abstandZurWerkbank() > Verarbeitung.Reichweite + 5 then
 		schliessenFenster()

@@ -16,6 +16,9 @@
 --   WerkbankRest      = so viele Steine liegen noch in der Werkbank (der aktuelle mitgezählt)
 --   WerkbankArt       = Steinart, an der gerade gearbeitet wird (z. B. "Granit")
 --   WerkbankSteinEnde = Uhrzeit (Server-Zeit), wann der aktuelle Stein fertig ist
+--   Werkbank_<Steinart> = so viele Steine dieser Art liegen noch in der Werkbank.
+--                       Verlässt der Spieler das Spiel, legt DataStore.server.luau sie
+--                       als Rohsteine zurück ins gespeicherte Inventar (nichts geht verloren).
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -192,6 +195,15 @@ local function steineInWarteschlange(spieler)
 	return summe
 end
 
+-- Schreibt, wie viele Steine jeder Art noch in der Werkbank liegen, als Attribute an den Spieler
+local function werkbankInhaltMerken(spieler)
+	local schlange = warteschlange[spieler] or {}
+	for _, art in GameConfig.Steinarten do
+		local anzahl = schlange[art.Id] or 0
+		spieler:SetAttribute("Werkbank_" .. art.Id, if anzahl > 0 then anzahl else nil)
+	end
+end
+
 ----------------------------------------------------------------------
 -- Die Werkbank arbeitet: ein Stein nach dem anderen
 ----------------------------------------------------------------------
@@ -232,6 +244,7 @@ local function arbeiten(spieler)
 
 		-- Stein fertig: aus der Werkbank raus, Ziegel ins Inventar
 		warteschlange[spieler][art.Id] -= 1
+		werkbankInhaltMerken(spieler)
 		local ziegel = spieler:FindFirstChild("Inventar") and spieler.Inventar:FindFirstChild("Ziegel")
 		if ziegel and ziegel:FindFirstChild(art.Id) then
 			ziegel[art.Id].Value += 1
@@ -283,6 +296,7 @@ verarbeitungStartenEvent.OnServerEvent:Connect(function(spieler)
 	end
 
 	spieler:SetAttribute("WerkbankRest", steineInWarteschlange(spieler))
+	werkbankInhaltMerken(spieler)
 	meldung(spieler, eingelegt .. " Steine in die Werkbank gelegt.")
 
 	if not laeuft[spieler] then

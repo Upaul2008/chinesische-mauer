@@ -197,6 +197,17 @@ GameConfig.Mauer = {
 	SpielerlisteZeigen = false, -- false = die Roblox-Spielerliste oben rechts ausblenden (sonst verdeckt sie das Inventar)
 }
 
+-- Spielstand speichern (DataStore): Gold, Inventar, Funde, Mauer und Spieler-Werte.
+-- Gespeichert wird beim Verlassen, beim Herunterfahren des Servers und zwischendurch automatisch.
+-- In Roblox Studio klappt das nur, wenn das Spiel veröffentlicht ist und unter
+-- Spieleinstellungen -> Sicherheit "Studio-Zugriff auf API-Dienste" eingeschaltet ist.
+GameConfig.DataStore = {
+	Name = "Spielstand", -- Name des Speichers bei Roblox
+	Version = 1, -- Version hochzählen = alle fangen mit einem leeren Spielstand neu an (alte Daten bleiben liegen)
+	AutoSpeichernSekunden = 120, -- alle so viele Sekunden zwischendurch speichern (0 = nur beim Verlassen)
+	InStudioSpeichern = true, -- false = in Studio nichts laden und speichern (jeder Test startet leer)
+}
+
 -- Nur zum Testen in Roblox Studio (im veröffentlichten Spiel gilt das nie):
 GameConfig.Test = {
 	UnendlichTragen = true, -- true = unendlich großer Rucksack, false = normale Tragkraft
