@@ -7,18 +7,16 @@
 --   - Auch an der Außenseite der äußeren Straßen stehen Häuser.
 --   - Ein Block ist der Stadtplatz mit der Werkbank (wird in MapSetup gebaut).
 --
--- Es gibt 5 Haustypen. Jeder bekommt zufällig Größe und Farbe:
---   1. Einfamilienhaus   (1 Stockwerk, Spitzdach, Schornstein)
---   2. Stadthaus         (2 Stockwerke, Flachdach)
---   3. Mehrfamilienhaus  (4 Stockwerke, Balkone)
---   4. Hochhaus          (6 bis 8 Stockwerke)
---   5. Fachwerkhaus      (2 Stockwerke, oberes Stockwerk steht vor, Spitzdach)
+-- Die Wohnhäuser sind im chinesischen Stil und werden in HausBau.luau gebaut
+-- (Wohnhaus, Teehaus, Kaufmannshaus, Hofhaus, Pagode).
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
+local Deko = require(script.Parent.Deko)
+local HausBau = require(script.Parent.HausBau)
 
 local neuesTeil = BauHelfer.neuesTeil
 local neuerOrdner = BauHelfer.neuerOrdner
@@ -159,108 +157,6 @@ local function spitzdach(modell, basis, breite, tiefe, wandHoehe, dachHoehe, far
 end
 
 ----------------------------------------------------------------------
--- Die 5 Haustypen
--- Jeder Typ bekommt: modell, basis (Position und Richtung), maxBreite, maxTiefe
-----------------------------------------------------------------------
-
-local HausTypen = {}
-
--- 1. Einfamilienhaus: 1 Stockwerk, Spitzdach, Schornstein
-function HausTypen.Einfamilienhaus(modell, basis, maxBreite, maxTiefe)
-	local breite = zufall:NextInteger(16, math.min(22, maxBreite))
-	local tiefe = zufall:NextInteger(14, math.min(20, maxTiefe))
-	local hoehe = 10
-	local dachFarbe = zufallsAuswahl(dachFarben)
-	waende(modell, basis, breite, tiefe, hoehe, zufallsAuswahl(wandFarben))
-	tuer(modell, basis)
-	fenster(modell, basis, breite, tiefe, 1)
-	spitzdach(modell, basis, breite, tiefe, hoehe, 6, dachFarbe)
-	lokalesTeil("Schornstein", Vector3.new(2, 6, 2), basis, CFrame.new(breite / 3, hoehe + 4, tiefe * 0.7), Color3.fromRGB(130, 70, 55), Enum.Material.Brick, modell)
-end
-
--- 2. Stadthaus: 2 Stockwerke, Flachdach
-function HausTypen.Stadthaus(modell, basis, maxBreite, maxTiefe)
-	local breite = zufall:NextInteger(18, math.min(26, maxBreite))
-	local tiefe = zufall:NextInteger(16, math.min(24, maxTiefe))
-	local stockwerke = 2
-	local farbe = zufallsAuswahl(wandFarben)
-	waende(modell, basis, breite, tiefe, stockwerke * STOCKWERK, farbe)
-	tuer(modell, basis)
-	fenster(modell, basis, breite, tiefe, stockwerke)
-	stockwerkStreifen(modell, basis, breite, tiefe, stockwerke, farbe:Lerp(Color3.new(0, 0, 0), 0.2))
-	flachdach(modell, basis, breite, tiefe, stockwerke * STOCKWERK, false)
-end
-
--- 3. Mehrfamilienhaus: 4 Stockwerke mit Balkonen an der Vorderseite
-function HausTypen.Mehrfamilienhaus(modell, basis, maxBreite, maxTiefe)
-	local breite = zufall:NextInteger(22, math.min(28, maxBreite))
-	local tiefe = zufall:NextInteger(20, math.min(26, maxTiefe))
-	local stockwerke = 4
-	local farbe = zufallsAuswahl(wandFarben)
-	waende(modell, basis, breite, tiefe, stockwerke * STOCKWERK, farbe)
-	tuer(modell, basis)
-	fenster(modell, basis, breite, tiefe, stockwerke)
-	stockwerkStreifen(modell, basis, breite, tiefe, stockwerke, farbe:Lerp(Color3.new(0, 0, 0), 0.2))
-	flachdach(modell, basis, breite, tiefe, stockwerke * STOCKWERK, true)
-
-	-- Balkone: ab dem 2. Stockwerk, links und rechts von der Mitte
-	local balkonFarbe = Color3.fromRGB(90, 90, 95)
-	for stock = 2, stockwerke do
-		local y = (stock - 1) * STOCKWERK + 0.2
-		for _, x in { -breite / 4, breite / 4 } do
-			lokalesTeil("Balkon", Vector3.new(6, 0.4, 2.5), basis, CFrame.new(x, y, -1.25), balkonFarbe, Enum.Material.Concrete, modell)
-			lokalesTeil("Gelaender", Vector3.new(6, 1.5, 0.2), basis, CFrame.new(x, y + 0.95, -2.4), balkonFarbe, Enum.Material.Metal, modell)
-		end
-	end
-end
-
--- 4. Hochhaus: 6 bis 8 Stockwerke, mit Antenne auf dem Dach
-function HausTypen.Hochhaus(modell, basis, maxBreite, maxTiefe)
-	local breite = zufall:NextInteger(18, math.min(24, maxBreite))
-	local tiefe = zufall:NextInteger(18, math.min(24, maxTiefe))
-	local stockwerke = zufall:NextInteger(6, 8)
-	local hoehe = stockwerke * STOCKWERK
-	local farbe = zufallsAuswahl(hochhausFarben)
-	waende(modell, basis, breite, tiefe, hoehe, farbe)
-	tuer(modell, basis)
-	fenster(modell, basis, breite, tiefe, stockwerke)
-	stockwerkStreifen(modell, basis, breite, tiefe, stockwerke, farbe:Lerp(Color3.new(1, 1, 1), 0.3))
-	flachdach(modell, basis, breite, tiefe, hoehe, true)
-	lokalesTeil("Antenne", Vector3.new(0.4, 10, 0.4), basis, CFrame.new(-breite / 4, hoehe + 5.6, tiefe / 2), Color3.fromRGB(60, 60, 60), Enum.Material.Metal, modell)
-end
-
--- 5. Fachwerkhaus: unten Stein, oben ein vorstehendes Stockwerk mit dunklen Holzbalken, Spitzdach
-function HausTypen.Fachwerkhaus(modell, basis, maxBreite, maxTiefe)
-	local breite = zufall:NextInteger(14, math.min(20, maxBreite - 2))
-	local tiefe = zufall:NextInteger(14, math.min(20, maxTiefe - 2))
-	local farbe = zufallsAuswahl(wandFarben)
-
-	-- Erdgeschoss
-	waende(modell, basis, breite, tiefe, STOCKWERK, farbe:Lerp(Color3.fromRGB(150, 140, 130), 0.5))
-	tuer(modell, basis)
-	fenster(modell, basis, breite, tiefe, 1)
-
-	-- Obergeschoss steht 1 Stud nach allen Seiten über
-	local obenBreite = breite + 2
-	local obenTiefe = tiefe + 2
-	local obenBasis = basis * CFrame.new(0, 0, -1) -- Vorderseite 1 Stud weiter vorne
-	waende(modell, obenBasis, obenBreite, obenTiefe, STOCKWERK, farbe, STOCKWERK)
-	fenster(modell, obenBasis, obenBreite, obenTiefe, 1, STOCKWERK)
-
-	-- Holzbalken auf der Vorderseite des Obergeschosses
-	for x = -obenBreite / 2 + 0.25, obenBreite / 2, 4 do
-		lokalesTeil("Balken", Vector3.new(0.5, STOCKWERK, 0.3), obenBasis, CFrame.new(x, STOCKWERK * 1.5, -0.2), holzDunkel, Enum.Material.Wood, modell)
-	end
-	for _, y in { STOCKWERK + 0.25, STOCKWERK * 2 - 0.25 } do
-		lokalesTeil("Balken", Vector3.new(obenBreite, 0.5, 0.3), obenBasis, CFrame.new(0, y, -0.2), holzDunkel, Enum.Material.Wood, modell)
-	end
-
-	spitzdach(modell, obenBasis, obenBreite, obenTiefe, STOCKWERK * 2, 7, zufallsAuswahl(dachFarben))
-end
-
-local typNamen = { "Einfamilienhaus", "Stadthaus", "Mehrfamilienhaus", "Hochhaus", "Fachwerkhaus" }
-
-----------------------------------------------------------------------
 -- Läden
 ----------------------------------------------------------------------
 
@@ -344,17 +240,14 @@ local function nahAnKreuzung(wert, liste)
 	return false
 end
 
+-- Straßenlaterne im chinesischen Stil (siehe Deko.luau)
 local function laterne(position, eltern)
-	neuesTeil("Mast", Vector3.new(0.6, 10, 0.6), position + Vector3.new(0, 5, 0), Color3.fromRGB(40, 40, 40), Enum.Material.Metal, eltern)
-	local lampe = neuesTeil("Lampe", Vector3.new(1.5, 1.5, 1.5), position + Vector3.new(0, 10.5, 0), Color3.fromRGB(255, 235, 170), Enum.Material.Neon, eltern)
-	local licht = Instance.new("PointLight")
-	licht.Range = 20
-	licht.Brightness = 1
-	licht.Parent = lampe
+	Deko.strassenLaterne(position, eltern)
 end
 
 local function gehweg(mitte, groesse, eltern)
-	neuesTeil("Gehweg", Vector3.new(groesse.X, BODEN_HOEHE, groesse.Z), Vector3.new(mitte.X, BODEN_HOEHE / 2, mitte.Z), Color3.fromRGB(185, 185, 180), Enum.Material.Concrete, eltern)
+	-- Steinplatten wie auf einem alten chinesischen Stadtplatz
+	neuesTeil("Gehweg", Vector3.new(groesse.X, BODEN_HOEHE, groesse.Z), Vector3.new(mitte.X, BODEN_HOEHE / 2, mitte.Z), Color3.fromRGB(178, 170, 155), Enum.Material.Pavement, eltern)
 end
 
 ----------------------------------------------------------------------
@@ -369,12 +262,10 @@ local function hausBasis(x, vorderZ, richtung)
 	return CFrame.lookAt(vorne, vorne + Vector3.new(0, 0, -richtung))
 end
 
+-- Wohnhäuser im chinesischen Stil (siehe HausBau.luau).
+-- Die alten Haustypen oben (HausTypen) gibt es noch, sie werden aber nicht mehr benutzt.
 local function zufallsHaus(x, vorderZ, richtung, maxBreite, maxTiefe, eltern)
-	local typ = zufallsAuswahl(typNamen)
-	local modell = Instance.new("Model")
-	modell.Name = typ
-	modell.Parent = eltern
-	HausTypen[typ](modell, hausBasis(x, vorderZ, richtung), maxBreite, maxTiefe)
+	HausBau.haus(eltern, hausBasis(x, vorderZ, richtung), maxBreite, maxTiefe)
 end
 
 -- Sucht in der GameConfig einen Laden, der an dieser Stelle der Hauptstraße steht

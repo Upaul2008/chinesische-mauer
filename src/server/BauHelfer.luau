@@ -144,20 +144,22 @@ function BauHelfer.zufallsAuswahl(liste)
 	return liste[BauHelfer.zufall:NextInteger(1, #liste)]
 end
 
--- Ein Stück Straße mit weißem, gestricheltem Mittelstreifen.
+-- Ein Stück Straße: gepflasterte Steinstraße wie im alten China (14. Jahrhundert),
+-- mit etwas dunkleren Randsteinen links und rechts.
 -- mitte = Mittelpunkt, laenge = wie lang, entlangX = true für Ost-West, false für Nord-Süd.
 function BauHelfer.strasse(mitte, laenge, breite, entlangX, eltern)
 	local groesse = if entlangX then Vector3.new(laenge, 0.2, breite) else Vector3.new(breite, 0.2, laenge)
-	BauHelfer.neuesTeil("Asphalt", groesse, Vector3.new(mitte.X, 0.1, mitte.Z), Color3.fromRGB(55, 55, 60), Enum.Material.Asphalt, eltern)
+	BauHelfer.neuesTeil("Pflaster", groesse, Vector3.new(mitte.X, 0.1, mitte.Z), Color3.fromRGB(150, 140, 125), Enum.Material.Cobblestone, eltern)
 
-	-- Alle 12 Studs ein 6 Studs langer Strich
-	for abstand = -laenge / 2 + 6, laenge / 2 - 6, 12 do
+	-- Randsteine (man kann darüberlaufen und -fahren)
+	for _, seite in { -1, 1 } do
+		local versatz = seite * (breite / 2 - 0.5)
 		local position = if entlangX
-			then Vector3.new(mitte.X + abstand, 0.22, mitte.Z)
-			else Vector3.new(mitte.X, 0.22, mitte.Z + abstand)
-		local strichGroesse = if entlangX then Vector3.new(6, 0.05, 0.6) else Vector3.new(0.6, 0.05, 6)
-		local strich = BauHelfer.neuesTeil("Mittelstreifen", strichGroesse, position, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, eltern)
-		strich.CanCollide = false
+			then Vector3.new(mitte.X, 0.12, mitte.Z + versatz)
+			else Vector3.new(mitte.X + versatz, 0.12, mitte.Z)
+		local randGroesse = if entlangX then Vector3.new(laenge, 0.2, 1) else Vector3.new(1, 0.2, laenge)
+		local rand = BauHelfer.neuesTeil("Randstein", randGroesse, position, Color3.fromRGB(115, 108, 98), Enum.Material.Slate, eltern)
+		rand.CanCollide = false
 	end
 end
 
