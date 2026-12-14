@@ -572,8 +572,8 @@ function Auslagen.Faehigkeiten()
 	end
 	table.insert(liste, {
 		Name = "Skillpunkt",
-		Preis = "Erster Punkt: " .. goldText(GameConfig.skillpunktPreis(0)) .. " Gold",
-		Text = "Jeder weitere Punkt kostet mehr.\nBleibt auch beim Rebirth!",
+		Preis = "Gibt es für jedes Level",
+		Text = "Setz Ziegel in die Mauer, dann steigst du auf.\nBleibt auch beim Rebirth!",
 		Groesse = 2.4,
 		bauen = function()
 			local m = Instance.new("Model")

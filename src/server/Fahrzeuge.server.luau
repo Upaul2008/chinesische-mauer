@@ -14,6 +14,9 @@
 --        - Irgendwo auf der Karte: "Beladen". Deine Rohsteine fliegen einer nach dem anderen
 --          auf die Ladefläche und bleiben dort sichtbar liegen.
 --        - Nah an der Werkstatt in der Stadt: "Abladen". Die Steine fliegen zurück zu dir ins Inventar.
+--        - Abladestelle (gelbes Feld auf der Straße vor der Werkstatt): Hält das Fahrzeug dort an,
+--          wird es von selbst ausgeladen. Kein Knopf nötig.
+--      Wie viel auf die Ladefläche passt, hängt vom Fahrzeug und vom Upgrade "Größere Ladefläche" ab.
 --          (Dabei darfst du mehr haben als deine Tragkraft, du bringst sie ja direkt in die Werkstatt.)
 
 local CollectionService = game:GetService("CollectionService")
@@ -283,7 +286,10 @@ local function ladeplatz(modell)
 	if not info or not modell:GetAttribute("LadeFlaeche") then
 		return 0
 	end
-	return info.Ladeplatz or 0
+	-- Upgrade "Größere Ladefläche" des Besitzers
+	local besitzer = Players:GetPlayerByUserId(modell:GetAttribute("Besitzer") or 0)
+	local faktor = besitzer and besitzer:GetAttribute("LadeplatzFaktor") or 1
+	return math.floor((info.Ladeplatz or 0) * faktor)
 end
 
 -- Wo liegt der Stein Nummer "nummer" auf der Ladefläche? (Reihe für Reihe von vorne, dann Lage für Lage)
@@ -315,6 +321,9 @@ local function steinFarbe(artId)
 end
 
 local function steinHinlegen(modell, nummer, farbe)
+	if nummer > Beladen.SichtbareSteine then
+		return -- so viele zeigen wir nicht mehr (die Steine zählen trotzdem)
+	end
 	local ordner = modell:FindFirstChild("Ladung")
 	if not ordner then
 		ordner = Instance.new("Folder")
@@ -427,7 +436,8 @@ local function beladen(spieler, modell, kante)
 	end
 end
 
-local function abladen(spieler, modell, kante)
+-- automatisch = true: an der Abladestelle, man muss nicht neben dem Fahrzeug stehen
+local function abladen(spieler, modell, kante, automatisch)
 	local id = modell:GetAttribute("FahrzeugId")
 	local ladung = FahrzeugBesitz.ladung(spieler, id)
 	local inventar = spieler:FindFirstChild("Inventar")
@@ -438,7 +448,11 @@ local function abladen(spieler, modell, kante)
 			break
 		end
 		local dabei, wurzel = stehtDabei(spieler, kante)
-		if not dabei then
+		if automatisch then
+			if not wurzel then
+				break
+			end
+		elseif not dabei then
 			meldung(spieler, "Zu weit weg vom Fahrzeug, Abladen gestoppt.")
 			break
 		end
@@ -467,7 +481,8 @@ local function abladen(spieler, modell, kante)
 		end
 		wert.Value += 1
 		abgeladen += 1
-		task.wait(Beladen.ZeitProStein)
+		-- Große Ladungen gehen schneller (sonst dauert ein voller Laster ewig)
+		task.wait(Beladen.ZeitProStein / math.max(1, anzahl / 40))
 	end
 	if abgeladen > 0 then
 		meldung(spieler, abgeladen .. " Steine abgeladen. Bring sie in der Werkstatt zum Ofen!")
@@ -504,6 +519,70 @@ local function ladeKnopfVorbereiten(spieler, modell)
 	end)
 end
 
+----------------------------------------------------------------------
+-- Abladestelle: gelbes Feld auf der Hauptstraße vor der Werkstatt
+----------------------------------------------------------------------
+
+local ABLADE_MITTE = Vector3.new(Beladen.AbladestelleX, 0, 0)
+
+local function abladestelleBauen()
+	local ordner = workspace:FindFirstChild("Abladestelle")
+	if ordner then
+		ordner:Destroy()
+	end
+	-- Boden suchen (die Straße liegt nicht genau auf Höhe 0)
+	local parameter = RaycastParams.new()
+	parameter.FilterType = Enum.RaycastFilterType.Exclude
+	parameter.FilterDescendantsInstances = { fahrzeugOrdner }
+	local treffer = workspace:Raycast(ABLADE_MITTE + Vector3.new(0, 200, 0), Vector3.new(0, -400, 0), parameter)
+	local hoehe = if treffer then treffer.Position.Y else 0
+	ABLADE_MITTE = Vector3.new(ABLADE_MITTE.X, hoehe, ABLADE_MITTE.Z)
+
+	local feld = Instance.new("Part")
+	feld.Name = "Abladestelle"
+	feld.Anchored = true
+	feld.CanCollide = false
+	feld.CanQuery = false
+	feld.CanTouch = false
+	feld.Size = Vector3.new(Beladen.AbladestelleGroesse, 0.1, Beladen.AbladestelleGroesse)
+	feld.Position = ABLADE_MITTE + Vector3.new(0, 0.06, 0)
+	feld.Color = Color3.fromRGB(240, 200, 40)
+	feld.Material = Enum.Material.SmoothPlastic
+	feld.Transparency = 0.35
+	feld.Parent = workspace
+
+	local schild = Instance.new("BillboardGui")
+	schild.Size = UDim2.fromOffset(220, 46)
+	schild.StudsOffset = Vector3.new(0, 7, 0)
+	schild.MaxDistance = 160
+	schild.AlwaysOnTop = false
+	schild.Parent = feld
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundColor3 = Color3.fromRGB(40, 35, 30)
+	text.BackgroundTransparency = 0.25
+	text.TextColor3 = Color3.fromRGB(255, 220, 80)
+	text.Font = Enum.Font.GothamBold
+	text.TextScaled = true
+	text.Text = "ABLADESTELLE\nhier anhalten = automatisch ausladen"
+	text.Parent = schild
+	local ecke = Instance.new("UICorner")
+	ecke.CornerRadius = UDim.new(0, 8)
+	ecke.Parent = text
+end
+task.delay(3, abladestelleBauen) -- erst, wenn Straße und Stadt gebaut sind
+
+local function aufAbladestelle(modell)
+	local teil = modell.PrimaryPart
+	if not teil then
+		return false
+	end
+	local abstand = teil.Position - ABLADE_MITTE
+	local halb = Beladen.AbladestelleGroesse / 2 + 2
+	return math.abs(abstand.X) <= halb and math.abs(abstand.Z) <= halb
+		and teil.AssemblyLinearVelocity.Magnitude <= Beladen.AbladestelleStillstand
+end
+
 -- Zweimal pro Sekunde: "Beladen" oder "Abladen"? Und wie voll ist die Ladefläche?
 task.spawn(function()
 	while true do
@@ -522,6 +601,18 @@ task.spawn(function()
 				prompt.Enabled = not laeuft[spieler]
 					and not (sitz and sitz.Occupant)
 					and (if amAbladen then anzahl > 0 else anzahl < platz)
+
+				-- Auf der Abladestelle angehalten? Dann von selbst ausladen.
+				if anzahl > 0 and not laeuft[spieler] and aufAbladestelle(modell) then
+					laeuft[spieler] = true
+					prompt.Enabled = false
+					task.spawn(function()
+						meldung(spieler, "Abladestelle: Dein Fahrzeug wird ausgeladen ...")
+						abladen(spieler, modell, kante, true)
+						laeuft[spieler] = nil
+						datenSenden(spieler, false)
+					end)
+				end
 			end
 		end
 	end

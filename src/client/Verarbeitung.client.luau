@@ -598,11 +598,14 @@ local function fensterAktualisieren(z)
 	if welche == "Andere" then
 		andereText.Text = andererText(z)
 	elseif welche == "Leer" then
-		local dabei = steineDabei()
+		local platz = spieler:GetAttribute("OfenPlatz") or Verarbeitung.OfenPlatz
+		local dabei = math.min(steineDabei(), platz)
+		leerHinweis.Text = "In den Ofen passen " .. platz .. " Steine auf einmal (größerer Ofen im Upgrades-Laden). "
+			.. "Aus jedem Stein wird ein Ziegel: erst schmelzen, dann formen, dann abkühlen lassen."
 		einlegenKnopf.BackgroundColor3 = if dabei > 0 then GRUEN else GESPERRT
 		einlegenKnopf.AutoButtonColor = dabei > 0
 		einlegenKnopf.Text = if dabei > 0
-			then "Alle " .. dabei .. " Steine einlegen (ca. " .. zeitText(gesamtDauer(dabei)) .. ")"
+			then dabei .. " Steine einlegen (ca. " .. zeitText(gesamtDauer(dabei)) .. ")"
 			else "Keine Steine dabei"
 	elseif welche == "Schmelzen" then
 		hitzeFuellung.Size = UDim2.new(spiel.Hitze, 0, 1, 0)

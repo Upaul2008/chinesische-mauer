@@ -284,6 +284,10 @@ local function fensterAktualisieren()
 			karte.Haupt.Text = if daten.Unterwegs == id then "Herholen" else "Rufen"
 			knopfAktiv(karte.Haupt, true, GRUEN)
 			karte.Zweiter.Visible = daten.Unterwegs == id
+		elseif (fahrzeug.AbLevel or 1) > (spieler:GetAttribute("Level") or 1) then
+			karte.Haupt.Text = "Ab Level " .. fahrzeug.AbLevel
+			knopfAktiv(karte.Haupt, false, GOLD)
+			karte.Zweiter.Visible = false
 		else
 			karte.Haupt.Text = zahlText(fahrzeug.Preis) .. " Gold"
 			knopfAktiv(karte.Haupt, gold >= fahrzeug.Preis, GOLD)
@@ -454,7 +458,7 @@ local function fahrtStarten(sitz)
 
 		local gas = sitz.ThrottleFloat -- 1 = W, -1 = S
 		local lenken = sitz.SteerFloat -- 1 = D, -1 = A
-		local hoechst = fahrzeug.Tempo
+		local hoechst = math.floor(fahrzeug.Tempo * (spieler:GetAttribute("FahrTempoFaktor") or 1) + 0.5)
 
 		-- Echtes Tempo nach vorne (falls man gegen eine Wand fährt, soll das Soll-Tempo nicht weiter steigen)
 		local echt = fahrgestell.AssemblyLinearVelocity:Dot(fahrgestell.CFrame.LookVector)
@@ -487,7 +491,8 @@ local function fahrtStarten(sitz)
 		lenkung.AngularVelocity = Vector3.new(0, -lenken * Fahren.Lenken * lenkFaktor * richtung, 0)
 
 		local ladung = daten.Ladung and daten.Ladung[fahrzeug.Id] or 0
-		local ladeText = if fahrzeug.Ladeplatz > 0 then "   Ladung " .. ladung .. "/" .. fahrzeug.Ladeplatz else ""
+		local platz = math.floor(fahrzeug.Ladeplatz * (spieler:GetAttribute("LadeplatzFaktor") or 1))
+		local ladeText = if fahrzeug.Ladeplatz > 0 then "   Ladung " .. ladung .. "/" .. platz else ""
 		local aussteigen = if TouchSteuerung.istTouch() then "(Springen = Aussteigen)" else "(Leertaste = Aussteigen)"
 		tacho.Text = "Tempo " .. math.floor(math.abs(echt) + 0.5) .. " / " .. hoechst .. ladeText .. "   " .. aussteigen
 	end)

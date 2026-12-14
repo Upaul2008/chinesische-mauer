@@ -4,7 +4,7 @@
 --   1. Drückst du vor dem Werkzeugladen E ("Einkaufen"), geht das Werkzeug-Fenster auf.
 --      Dort schaltest du Werkzeuge frei, verbesserst sie einzeln, kaufst Ersatz, wenn eins
 --      kaputt ist, nimmst eins in die Hand und kaufst Dynamit.
---   2. Vor dem Laden "Fähigkeiten" geht der Skilltree auf. Oben kaufst du Skillpunkte mit Gold,
+--   2. Vor dem Laden "Fähigkeiten" geht der Skilltree auf. Skillpunkte gibt es für jedes neue Level,
 --      darunter klickst du eine Fähigkeit an und lernst sie mit "Lernen".
 --   3. Im Laden "Upgrades" baust du Rucksack, Griff, Schuhe, Werkbank und Kelle Stufe für Stufe aus.
 --   4. Im Antiquitätenladen verkaufst du deine Funde aus der Grube.
@@ -505,7 +505,7 @@ skillInfo.Size = UDim2.new(1, -32, 0, 40)
 skillInfo.TextColor3 = GRAU
 skillInfo.TextWrapped = true
 skillInfo.TextYAlignment = Enum.TextYAlignment.Top
-skillInfo.Text = "Skillpunkte kaufst du mit Gold. Klick eine Fähigkeit an und lerne sie. Was du hier lernst, bleibt für immer."
+skillInfo.Text = "Skillpunkte gibt es für jedes neue Level (Ziegel in die Mauer setzen). Klick eine Fähigkeit an und lerne sie. Was du hier lernst, bleibt für immer."
 
 -- Die Fläche mit den Spalten
 local flaeche = Instance.new("Frame")
@@ -655,6 +655,15 @@ local function wirkungText(w, extra)
 	if w.Nachkauf then
 		table.insert(teile, "Neue Hacken (Nachkauf) kosten " .. prozent(w.Nachkauf) .. " weniger")
 	end
+	if w.Ladeplatz then
+		table.insert(teile, "+" .. prozent(w.Ladeplatz) .. " Platz auf der Ladefläche aller Fahrzeuge")
+	end
+	if w.FahrTempo then
+		table.insert(teile, "Alle Fahrzeuge fahren " .. prozent(w.FahrTempo) .. " schneller")
+	end
+	if w.OfenPlatz then
+		table.insert(teile, "Doppelt so viele Steine passen in den Schmelzofen")
+	end
 	if extra then
 		table.insert(teile, extra)
 	end
@@ -666,6 +675,9 @@ local function zustandVon(faehigkeit)
 	local gelernt = daten.Skilltree.Gelernt
 	if gelernt[faehigkeit.Id] then
 		return "gelernt"
+	end
+	if faehigkeit.AbLevel and (spieler:GetAttribute("Level") or 1) < faehigkeit.AbLevel then
+		return "gesperrt"
 	end
 	for _, vorher in faehigkeit.Braucht or {} do
 		if not gelernt[vorher] then
@@ -696,7 +708,14 @@ function detailsAktualisieren()
 				table.insert(fehlt, faehigkeitName(vorher))
 			end
 		end
-		text ..= "\nLern zuerst: " .. table.concat(fehlt, ", ")
+		if #fehlt > 0 then
+			text ..= "\nLern zuerst: " .. table.concat(fehlt, ", ")
+		end
+		if faehigkeit.AbLevel and (spieler:GetAttribute("Level") or 1) < faehigkeit.AbLevel then
+			text ..= "\nGibt es erst ab Level " .. faehigkeit.AbLevel .. "."
+		end
+	elseif faehigkeit.AbLevel then
+		text ..= "\n(ab Level " .. faehigkeit.AbLevel .. ")"
 	end
 	detailText.Text = text
 
@@ -722,9 +741,11 @@ local function skillFensterAktualisieren()
 	end
 	local b = daten.Skilltree
 	punkteText.Text = "Skillpunkte: " .. b.Punkte
-	local preis = GameConfig.skillpunktPreis(b.Gekauft)
-	punktKaufen.Text = "Skillpunkt kaufen: " .. preis .. " Gold"
-	knopfAktiv(punktKaufen, goldWert() >= preis, Color3.fromRGB(150, 90, 170))
+	-- Skillpunkte gibt es für jedes neue Level (nicht mehr für Gold)
+	local level = spieler:GetAttribute("Level") or 1
+	local ziegel = spieler:GetAttribute("LevelZiegel") or 0
+	punktKaufen.Text = "Level " .. level .. ": noch " .. math.max(0, GameConfig.ziegelFuerLevel(level + 1) - ziegel) .. " Ziegel bis zum nächsten Punkt"
+	knopfAktiv(punktKaufen, false, Color3.fromRGB(150, 90, 170))
 
 	local zweigFarbe = {}
 	for _, zweig in baum.Zweige do
@@ -873,6 +894,9 @@ local function upgradeFensterAktualisieren()
 		z.Zeile3.TextColor3 = Color3.fromRGB(150, 210, 150)
 		if stufe >= upgrade.MaxStufe then
 			z.Knopf.Text = "Ganz ausgebaut"
+			knopfAktiv(z.Knopf, false, GRUEN)
+		elseif upgrade.AbLevel and (spieler:GetAttribute("Level") or 1) < upgrade.AbLevel then
+			z.Knopf.Text = "Ab Level " .. upgrade.AbLevel
 			knopfAktiv(z.Knopf, false, GRUEN)
 		else
 			local preis = GameConfig.upgradePreis(upgrade, stufe)

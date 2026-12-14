@@ -290,6 +290,8 @@ local function laden(spieler)
 
 	-- Tutorial, Aufträge und Erfolge (alte Spielstände ohne diesen Eintrag bekommen das Tutorial)
 	Ziele.laden(spieler, stand.Ziele)
+	-- Level aus den gesetzten Ziegeln (die stehen in der Statistik, die Ziele gerade geladen hat)
+	Fortschritt.levelPruefen(spieler, true)
 
 	-- Mitarbeiter, Lager und Fabrik (alte Spielstände haben das noch nicht)
 	Automatik.laden(spieler, stand.Automatik)

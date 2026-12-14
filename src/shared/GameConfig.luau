@@ -398,6 +398,10 @@ GameConfig.Verarbeitung = {
 	-- Grundwert für das Tempo der Werkbank. Fortschritt.luau setzt daraus das Attribut
 	-- "ZeitProStein" (Upgrades senken es). Halbe ZeitProStein = alle Schritte doppelt so schnell.
 	ZeitProStein = 2,
+	-- So viele Rohsteine passen am Anfang auf einmal in den Schmelzofen. Am Anfang verarbeitet man
+	-- fast jeden Stein einzeln. Das Upgrade "Größerer Schmelzofen" (Upgrades-Laden) verdoppelt den Platz
+	-- mit jeder Stufe: 2, 4, 8, 16, ... (siehe GameConfig.ofenPlatz)
+	OfenPlatz = 2,
 	Reichweite = 10, -- so nah (in Studs) muss man an der Werkbank stehen, damit "Verarbeiten" erscheint
 
 	Schmelzen = {
@@ -571,7 +575,7 @@ end
 GameConfig.Laufen = 16 -- normales Lauftempo in Roblox
 
 -- Skilltree im Laden "Fähigkeiten".
--- Skillpunkte kauft man mit Gold. Jeder Punkt kostet mehr als der davor:
+-- Früher kaufte man Skillpunkte mit Gold (jetzt gibt es sie für Level, siehe GameConfig.Level):
 --   Preis = PunktPreis * PunktPreisFaktor ^ (schon gekaufte Punkte)
 -- Mit Punkten lernt man Fähigkeiten. Eine Fähigkeit kann man erst lernen, wenn alle
 -- Fähigkeiten unter "Braucht" schon gelernt sind (so entsteht der Baum).
@@ -606,9 +610,9 @@ GameConfig.Skilltree = {
 		{ Id = "StarkeArme1", Platz = { 0.5, 0 }, Zweig = "Abbau", Name = "Starke Arme I", Kosten = 1, Wirkung = { Kraft = 0.2 } },
 		{ Id = "SchnellerSchlag1", Platz = { 0, 1 }, Zweig = "Abbau", Name = "Schneller Schlag I", Kosten = 1, Braucht = { "StarkeArme1" }, Wirkung = { Abklingzeit = -0.1 } },
 		{ Id = "StarkeArme2", Platz = { 1, 1 }, Zweig = "Abbau", Name = "Starke Arme II", Kosten = 2, Braucht = { "StarkeArme1" }, Wirkung = { Kraft = 0.3 } },
-		{ Id = "Meisterschmied", Platz = { 1, 2 }, Zweig = "Abbau", Name = "Meisterschmied", Kosten = 3, Braucht = { "StarkeArme2" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir den Bohrer." },
+		{ Id = "Meisterschmied", Platz = { 1, 2 }, Zweig = "Abbau", Name = "Meisterschmied", Kosten = 3, AbLevel = 8, Braucht = { "StarkeArme2" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir den Bohrer." },
 		{ Id = "SchnellerSchlag2", Platz = { 0, 2 }, Zweig = "Abbau", Name = "Schneller Schlag II", Kosten = 3, Braucht = { "SchnellerSchlag1", "StarkeArme2" }, Wirkung = { Abklingzeit = -0.15 } },
-		{ Id = "Drachenschmiede", Platz = { 1, 3 }, Zweig = "Abbau", Name = "Ingenieur", Kosten = 5, Braucht = { "Meisterschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Grabmaschine." },
+		{ Id = "Drachenschmiede", Platz = { 1, 3 }, Zweig = "Abbau", Name = "Ingenieur", Kosten = 5, AbLevel = 18, Braucht = { "Meisterschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Grabmaschine." },
 
 		{ Id = "Rucksack1", Platz = { 0.5, 0 }, Zweig = "Tragen", Name = "Großer Rucksack I", Kosten = 1, Wirkung = { Tragkraft = 10 } },
 		{ Id = "FlinkeFuesse1", Platz = { 0, 1 }, Zweig = "Tragen", Name = "Flinke Füße I", Kosten = 1, Braucht = { "Rucksack1" }, Wirkung = { Laufen = 3 } },
@@ -617,13 +621,13 @@ GameConfig.Skilltree = {
 		{ Id = "Rucksack3", Platz = { 1, 2 }, Zweig = "Tragen", Name = "Großer Rucksack III", Kosten = 4, Braucht = { "Rucksack2" }, Wirkung = { Tragkraft = 40 } },
 
 		{ Id = "GeuebteHaende1", Platz = { 0.5, 0 }, Zweig = "Handwerk", Name = "Geübte Hände I", Kosten = 1, Wirkung = { ZeitProStein = -0.2 } },
-		{ Id = "Sparsam", Platz = { 0, 1 }, Zweig = "Handwerk", Name = "Sorgfältig", Kosten = 2, Braucht = { "GeuebteHaende1" }, Wirkung = { Abnutzung = -0.3 } },
+		{ Id = "Sparsam", Platz = { 0, 1 }, Zweig = "Handwerk", Name = "Sorgfältig", Kosten = 2, Braucht = { "GeuebteHaende1" }, Wirkung = { Funde = 0.25 } },
 		{ Id = "GeuebteHaende2", Platz = { 1, 1 }, Zweig = "Handwerk", Name = "Geübte Hände II", Kosten = 2, Braucht = { "GeuebteHaende1" }, Wirkung = { ZeitProStein = -0.2 } },
 		{ Id = "Glueckspilz", Platz = { 0, 2 }, Zweig = "Handwerk", Name = "Glückspilz", Kosten = 2, Braucht = { "Sparsam" }, Wirkung = { Funde = 0.5 } },
 		{ Id = "GeuebteHaende3", Platz = { 1, 2 }, Zweig = "Handwerk", Name = "Geübte Hände III", Kosten = 4, Braucht = { "GeuebteHaende2" }, Wirkung = { ZeitProStein = -0.25 } },
 		-- Veredeln an der Werkbank (siehe GameConfig.Verarbeitung.Veredelungen)
-		{ Id = "Polieren", Platz = { 0, 3 }, Zweig = "Handwerk", Name = "Polieren", Kosten = 2, Braucht = { "Glueckspilz" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel polieren: +50 % Gold" },
-		{ Id = "Verzaubern", Platz = { 1, 3 }, Zweig = "Handwerk", Name = "Verzaubern", Kosten = 4, Braucht = { "Polieren" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel verzaubern: +150 % Gold" },
+		{ Id = "Polieren", Platz = { 0, 3 }, Zweig = "Handwerk", Name = "Polieren", Kosten = 2, AbLevel = 6, Braucht = { "Glueckspilz" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel polieren: +50 % Gold" },
+		{ Id = "Verzaubern", Platz = { 1, 3 }, Zweig = "Handwerk", Name = "Verzaubern", Kosten = 4, AbLevel = 12, Braucht = { "Polieren" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel verzaubern: +150 % Gold" },
 
 		{ Id = "Maurer1", Platz = { 0.5, 0 }, Zweig = "Mauer", Name = "Flinker Maurer I", Kosten = 1, Wirkung = { ZeitProZiegel = -0.3 } },
 		{ Id = "GoldeneKelle1", Platz = { 0, 1 }, Zweig = "Mauer", Name = "Goldene Kelle I", Kosten = 2, Braucht = { "Maurer1" }, Wirkung = { Gold = 0.2 } },
@@ -632,11 +636,11 @@ GameConfig.Skilltree = {
 		{ Id = "GoldeneKelle2", Platz = { 0, 2 }, Zweig = "Mauer", Name = "Goldene Kelle II", Kosten = 5, Braucht = { "GoldeneKelle1" }, Wirkung = { Gold = 0.3 } },
 
 		-- Automatisierung: Mitarbeiter und Fabrik (siehe GameConfig.Mitarbeiter und GameConfig.Fabrik)
-		{ Id = "Vorarbeiter", Platz = { 0.5, 0 }, Zweig = "Betrieb", Name = "Vorarbeiter", Kosten = 3, Wirkung = {}, Text = "Im Arbeiterlager am Steinbruch kannst du Mitarbeiter einstellen." },
-		{ Id = "Antreiber", Platz = { 0, 1 }, Zweig = "Betrieb", Name = "Antreiber", Kosten = 3, Braucht = { "Vorarbeiter" }, Wirkung = { HauerTempo = 0.25, TraegerTempo = 0.15 }, Text = "Steinhauer arbeiten 25 % schneller, Träger laufen 15 % schneller" },
-		{ Id = "Fabrikant", Platz = { 1, 1 }, Zweig = "Betrieb", Name = "Fabrikant", Kosten = 5, Braucht = { "Vorarbeiter" }, Wirkung = {}, Text = "Du darfst die Fabrik neben der Mauer kaufen." },
-		{ Id = "Grosslager", Platz = { 0, 2 }, Zweig = "Betrieb", Name = "Großlager", Kosten = 3, Braucht = { "Antreiber" }, Wirkung = { LagerGroesse = 300, FabrikLager = 500 }, Text = "+300 Platz im Steinlager, +500 Platz im Fabriklager" },
-		{ Id = "Fliessbandprofi", Platz = { 1, 2 }, Zweig = "Betrieb", Name = "Fließband-Profi", Kosten = 4, Braucht = { "Fabrikant" }, Wirkung = { BandZeit = -0.2, MaschinenZeit = -0.2 }, Text = "Fließbänder und Maschinen in der Fabrik 20 % schneller" },
+		{ Id = "Vorarbeiter", Platz = { 0.5, 0 }, Zweig = "Betrieb", Name = "Vorarbeiter", Kosten = 6, AbLevel = 15, Wirkung = {}, Text = "Im Arbeiterlager am Steinbruch kannst du Mitarbeiter einstellen." },
+		{ Id = "Antreiber", Platz = { 0, 1 }, Zweig = "Betrieb", Name = "Antreiber", Kosten = 4, AbLevel = 16, Braucht = { "Vorarbeiter" }, Wirkung = { HauerTempo = 0.25, TraegerTempo = 0.15 }, Text = "Steinhauer arbeiten 25 % schneller, Träger laufen 15 % schneller" },
+		{ Id = "Fabrikant", Platz = { 1, 1 }, Zweig = "Betrieb", Name = "Fabrikant", Kosten = 8, AbLevel = 25, Braucht = { "Vorarbeiter" }, Wirkung = {}, Text = "Du darfst die Fabrik neben der Mauer kaufen." },
+		{ Id = "Grosslager", Platz = { 0, 2 }, Zweig = "Betrieb", Name = "Großlager", Kosten = 4, AbLevel = 18, Braucht = { "Antreiber" }, Wirkung = { LagerGroesse = 300, FabrikLager = 500 }, Text = "+300 Platz im Steinlager, +500 Platz im Fabriklager" },
+		{ Id = "Fliessbandprofi", Platz = { 1, 2 }, Zweig = "Betrieb", Name = "Fließband-Profi", Kosten = 5, AbLevel = 27, Braucht = { "Fabrikant" }, Wirkung = { BandZeit = -0.2, MaschinenZeit = -0.2 }, Text = "Fließbänder und Maschinen in der Fabrik 20 % schneller" },
 	},
 }
 
@@ -647,10 +651,14 @@ GameConfig.Skilltree = {
 --   ProStufe   = Wirkung pro Stufe (gleiche Namen wie bei den Fähigkeiten im Skilltree)
 -- Upgrades und Fähigkeiten wirken zusammen: Prozente werden malgenommen, Zahlen addiert.
 GameConfig.Upgrades = {
-	{ Id = "Rucksack", Name = "Größerer Rucksack", MaxStufe = 10, Preis = 25, PreisFaktor = 1.6, ProStufe = { Tragkraft = 5 } },
+	{ Id = "Rucksack", Name = "Größerer Rucksack", MaxStufe = 30, Preis = 25, PreisFaktor = 1.35, ProStufe = { Tragkraft = 5 } },
+	{ Id = "Kiepe", Name = "Lastenkiepe", MaxStufe = 15, Preis = 2000, PreisFaktor = 1.5, AbLevel = 8, ProStufe = { Tragkraft = 20 } },
+	{ Id = "Laderaum", Name = "Größere Ladefläche", MaxStufe = 20, Preis = 300, PreisFaktor = 1.45, AbLevel = 2, ProStufe = { Ladeplatz = 0.15 } },
+	{ Id = "Motor", Name = "Stärkerer Motor", MaxStufe = 15, Preis = 400, PreisFaktor = 1.5, AbLevel = 3, ProStufe = { FahrTempo = 0.06 } },
+	{ Id = "Ofen", Name = "Größerer Schmelzofen", MaxStufe = 12, Preis = 40, PreisFaktor = 1.9, ProStufe = { OfenPlatz = 1 } },
 	{ Id = "Griff", Name = "Fester Griff", MaxStufe = 10, Preis = 60, PreisFaktor = 1.7, ProStufe = { Kraft = 0.08 } },
 	{ Id = "Schuhe", Name = "Bessere Schuhe", MaxStufe = 8, Preis = 30, PreisFaktor = 1.6, ProStufe = { Laufen = 1 } },
-	{ Id = "Werkbank", Name = "Werkbank ausbauen", MaxStufe = 10, Preis = 40, PreisFaktor = 1.6, ProStufe = { ZeitProStein = -0.05 } },
+	{ Id = "Werkbank", Name = "Werkbank ausbauen", MaxStufe = 15, Preis = 40, PreisFaktor = 1.6, ProStufe = { ZeitProStein = -0.055 } },
 	{ Id = "Kelle", Name = "Bessere Kelle", MaxStufe = 5, Preis = 50, PreisFaktor = 1.8, ProStufe = { ZeitProZiegel = -0.1 } },
 
 	-- Upgrades in der Werkstatt: Die kauft man direkt an der Station (nicht im Upgrades-Laden).
@@ -702,6 +710,51 @@ end
 -- Was kostet die nächste Stufe, wenn das Upgrade schon auf "stufe" ist?
 function GameConfig.upgradePreis(upgrade, stufe)
 	return math.floor(upgrade.Preis * upgrade.PreisFaktor ^ stufe + 0.5)
+end
+
+----------------------------------------------------------------------
+-- Level: steigt mit jedem Ziegel, den man in die Mauer setzt (zählt für immer, auch nach Rebirth).
+-- Jeder Level-Aufstieg gibt Skillpunkte. Skillpunkte kann man NICHT mehr mit Gold kaufen.
+-- Manche Fahrzeuge, Upgrades und Fähigkeiten gibt es erst ab einem bestimmten Level (AbLevel).
+--   Ziegel für Level L = Basis * (L - 1) ^ Exponent
+--   Beispiel mit Basis 15, Exponent 1.6: Level 2 = 15 Ziegel, Level 10 = 505, Level 20 = 1667
+----------------------------------------------------------------------
+GameConfig.Level = {
+	Basis = 15,
+	Exponent = 1.6,
+	PunkteProLevel = 1, -- Skillpunkte bei jedem Level-Aufstieg
+	BonusAlle = 5, -- alle so viele Level gibt es Extra-Punkte ...
+	BonusPunkte = 1, -- ... so viele
+	MaxLevel = 200,
+}
+
+-- So viele gesetzte Ziegel braucht man für dieses Level
+function GameConfig.ziegelFuerLevel(level)
+	if level <= 1 then
+		return 0
+	end
+	local l = GameConfig.Level
+	return math.floor(l.Basis * (level - 1) ^ l.Exponent)
+end
+
+-- Welches Level hat man mit so vielen gesetzten Ziegeln?
+function GameConfig.levelAus(ziegel)
+	local level = 1
+	while level < GameConfig.Level.MaxLevel and ziegel >= GameConfig.ziegelFuerLevel(level + 1) do
+		level += 1
+	end
+	return level
+end
+
+-- Skillpunkte für den Aufstieg auf dieses Level
+function GameConfig.punkteFuerLevel(level)
+	local l = GameConfig.Level
+	return l.PunkteProLevel + (if level % l.BonusAlle == 0 then l.BonusPunkte else 0)
+end
+
+-- So viele Steine passen in den Schmelzofen (stufe = Stufe des Upgrades "Ofen")
+function GameConfig.ofenPlatz(stufe)
+	return GameConfig.Verarbeitung.OfenPlatz * 2 ^ (stufe or 0)
 end
 
 -- Fähigkeit über ihre Id finden
@@ -1152,11 +1205,17 @@ end
 --               Abladen: mit dem Fahrzeug zur Werkstatt fahren und dort B drücken.
 --   Art       = welches Modell gebaut wird (siehe src/server/FahrzeugModelle.luau)
 --   Farbe     = Lackfarbe
+--   AbLevel   = erst ab diesem Level kaufbar (Level steigt mit gesetzten Ziegeln, siehe GameConfig.Level)
+-- Laderaum und Tempo kann man im Upgrades-Laden verbessern ("Größere Ladefläche", "Stärkerer Motor").
 GameConfig.Fahrzeuge = {
-	{ Id = "Handkarren", Name = "Handkarren", Preis = 150, Tempo = 30, Ladeplatz = 15, Art = "Karren", Farbe = Color3.fromRGB(150, 105, 60), Text = "Ein kleiner Holzkarren. Langsam, aber schneller als Laufen." },
-	{ Id = "Transporter", Name = "Kleiner Transporter", Preis = 2500, Tempo = 50, Ladeplatz = 40, Art = "Transporter", Farbe = Color3.fromRGB(235, 235, 230), Text = "Ein Lieferwagen mit Platz für Steine." },
-	{ Id = "Lastwagen", Name = "Lastwagen", Preis = 20000, Tempo = 65, Ladeplatz = 120, Art = "Lastwagen", Farbe = Color3.fromRGB(230, 140, 40), Text = "Ein großer Laster mit riesiger Ladefläche." },
-	{ Id = "Sportwagen", Name = "Sportwagen", Preis = 50000, Tempo = 110, Ladeplatz = 0, Art = "Sportwagen", Farbe = Color3.fromRGB(200, 30, 30), Text = "Superschnell, aber ohne Ladefläche." },
+	{ Id = "Handkarren", Name = "Handkarren", Preis = 150, AbLevel = 1, Tempo = 30, Ladeplatz = 15, Art = "Karren", Farbe = Color3.fromRGB(150, 105, 60), Text = "Ein kleiner Holzkarren. Langsam, aber schneller als Laufen." },
+	{ Id = "Bollerwagen", Name = "Großer Bollerwagen", Preis = 900, AbLevel = 3, Tempo = 36, Ladeplatz = 30, Art = "Karren", Farbe = Color3.fromRGB(120, 70, 40), Text = "Ein größerer Karren mit doppelt so viel Platz." },
+	{ Id = "Transporter", Name = "Kleiner Transporter", Preis = 2500, AbLevel = 5, Tempo = 50, Ladeplatz = 45, Art = "Transporter", Farbe = Color3.fromRGB(235, 235, 230), Text = "Ein Lieferwagen mit Platz für Steine." },
+	{ Id = "Pritschenwagen", Name = "Pritschenwagen", Preis = 8000, AbLevel = 9, Tempo = 55, Ladeplatz = 80, Art = "Transporter", Farbe = Color3.fromRGB(70, 120, 190), Text = "Ein Transporter mit langer Ladefläche." },
+	{ Id = "Lastwagen", Name = "Lastwagen", Preis = 20000, AbLevel = 14, Tempo = 65, Ladeplatz = 140, Art = "Lastwagen", Farbe = Color3.fromRGB(230, 140, 40), Text = "Ein großer Laster mit riesiger Ladefläche." },
+	{ Id = "Sportwagen", Name = "Sportwagen", Preis = 50000, AbLevel = 18, Tempo = 110, Ladeplatz = 0, Art = "Sportwagen", Farbe = Color3.fromRGB(200, 30, 30), Text = "Superschnell, aber ohne Ladefläche." },
+	{ Id = "Kipplaster", Name = "Kipplaster", Preis = 75000, AbLevel = 22, Tempo = 70, Ladeplatz = 260, Art = "Lastwagen", Farbe = Color3.fromRGB(230, 200, 40), Text = "Ein Baustellen-Laster für richtig viele Steine." },
+	{ Id = "Schwerlaster", Name = "Schwerlaster", Preis = 300000, AbLevel = 32, Tempo = 78, Ladeplatz = 500, Art = "Lastwagen", Farbe = Color3.fromRGB(60, 90, 60), Text = "Der größte Laster im Land." },
 }
 
 -- Wie sich die Fahrzeuge fahren (für alle gleich)
@@ -1180,6 +1239,12 @@ GameConfig.Beladen = {
 	FlugDauer = 0.45, -- so lange fliegt ein Stein (Sekunden)
 	Reichweite = 14, -- so nah muss man beim Beladen am Fahrzeug stehen
 	WerkstattRadius = 80, -- Abladen geht nur so nah (in Studs) an der Werkstatt (Mitte des Hauses)
+	-- Abladestelle: ein gelbes Feld auf der Straße vor der Werkstatt. Hält man dort an, wird das
+	-- Fahrzeug von selbst ausgeladen (die Steine fliegen zu dir ins Inventar).
+	AbladestelleX = 45, -- Mitte des Feldes (Z = 0 ist die Mitte der Hauptstraße)
+	AbladestelleGroesse = 14, -- so breit und lang ist das Feld (Studs)
+	AbladestelleStillstand = 3, -- langsamer als das (Studs pro Sekunde) zählt als "angehalten"
+	SichtbareSteine = 200, -- mehr Steine werden auf der Ladefläche nicht gezeigt (sonst ruckelt es)
 }
 
 -- Linienbus: fährt nach Fahrplan, kostet nichts. Für den Anfang, wenn man noch kein Fahrzeug hat.

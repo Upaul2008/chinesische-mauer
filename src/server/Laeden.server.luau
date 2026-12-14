@@ -9,7 +9,7 @@
 --        "Ausruesten", Id       -> anderes Werkzeug in die Hand nehmen
 --        "WerkzeugUpgraden", Id -> Werkzeug eine Stufe verbessern
 --        "DynamitKaufen", "1"   -> so viele Stangen Dynamit kaufen ("1" oder "10")
---        "PunktKaufen"          -> Skillpunkt für Gold kaufen
+--        "PunktKaufen"          -> geht nicht mehr (Skillpunkte gibt es für Level), gibt nur einen Hinweis
 --        "Lernen", Id           -> Fähigkeit im Skilltree lernen
 --        "UpgradeKaufen", Id    -> Upgrade eine Stufe höher
 --        "Verkaufen", Id        -> Funde dieser Sorte verkaufen (ohne Id: alle Funde)

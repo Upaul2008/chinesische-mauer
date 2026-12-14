@@ -13,6 +13,9 @@
 --   ZeitProZiegel, GoldFaktor         -> Mauer.server.luau
 --   FundFaktor                        -> Abbau.server.luau (Chance auf Funde)
 --   Laufen                            -> Lauftempo der Spielfigur
+--   OfenPlatz                         -> Verarbeitung.server.luau (so viele Steine pro Ladung)
+--   LadeplatzFaktor, FahrTempoFaktor  -> Fahrzeuge (Upgrades "Größere Ladefläche", "Stärkerer Motor")
+--   Level, LevelZiegel                -> Level-Anzeige (Level steigt mit gesetzten Ziegeln)
 --
 -- Benutzt von: Laeden.server.luau (kaufen, lernen), Abbau.server.luau (Hacke nutzt sich ab)
 -- und DataStore.server.luau (speichern und laden).
@@ -67,7 +70,8 @@ local function neueDaten()
 		},
 		Skilltree = {
 			Punkte = 0, -- noch nicht ausgegebene Skillpunkte
-			Gekauft = 0, -- so viele Punkte wurden insgesamt gekauft (macht den nächsten teurer)
+			Gekauft = 0, -- so viele Punkte wurden früher mit Gold gekauft (geht nicht mehr)
+			LevelBelohnt = 1, -- bis zu diesem Level gab es schon Skillpunkte
 			Gelernt = {}, -- [FaehigkeitId] = true
 		},
 		Upgrades = {}, -- [UpgradeId] = Stufe
@@ -282,6 +286,12 @@ function Fortschritt.aktualisieren(spieler)
 	spieler:SetAttribute("Abnutzung", math.max(0.1, faktor("Abnutzung")))
 	spieler:SetAttribute("Laufen", GameConfig.Laufen + plus("Laufen"))
 	spieler:SetAttribute("Skillpunkte", d.Skilltree.Punkte)
+	spieler:SetAttribute("OfenPlatz", GameConfig.ofenPlatz(d.Upgrades.Ofen))
+	spieler:SetAttribute("LadeplatzFaktor", faktor("Ladeplatz"))
+	spieler:SetAttribute("FahrTempoFaktor", faktor("FahrTempo"))
+	local ziegel = Statistik.wert(spieler, "Gesetzt")
+	spieler:SetAttribute("LevelZiegel", ziegel)
+	spieler:SetAttribute("Level", GameConfig.levelAus(ziegel))
 	-- Freigeschaltete Steinbrüche als ",Canyon,Gletscher," (liest GameConfig.steinbruchFrei)
 	local frei = {}
 	for _, bruch in GameConfig.Steinbrueche do
@@ -449,23 +459,56 @@ end
 -- Skilltree: Punkte kaufen, Fähigkeiten lernen
 ----------------------------------------------------------------------
 
-function Fortschritt.skillpunktKaufen(spieler)
-	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
-	if not gold then
-		return false, nil
+-- Skillpunkte gibt es nicht mehr für Gold, sondern für Level-Aufstiege (siehe levelPruefen)
+function Fortschritt.skillpunktKaufen(_spieler)
+	return false, "Skillpunkte bekommst du jetzt für jedes neue Level. Setz Ziegel in die Mauer!"
+end
+
+-- Level des Spielers (aus den gesetzten Ziegeln)
+function Fortschritt.level(spieler)
+	return GameConfig.levelAus(Statistik.wert(spieler, "Gesetzt"))
+end
+
+-- Feuert mit (spieler, neuesLevel, punkte), wenn ein Spieler aufsteigt
+Fortschritt.LevelAufstieg = Instance.new("BindableEvent")
+
+-- Neues Level erreicht? Dann Skillpunkte geben.
+-- start = true beim Laden: Alte Spielstände ohne Level bekommen keine Punkte nachträglich
+-- (die haben ihre Punkte früher mit Gold gekauft).
+function Fortschritt.levelPruefen(spieler, start)
+	if not spieler.Parent then
+		return
 	end
 	local baum = Fortschritt.holen(spieler).Skilltree
-	local preis = GameConfig.skillpunktPreis(baum.Gekauft)
-	if gold.Value < preis then
-		return false, "Zu wenig Gold! Ein Skillpunkt kostet gerade " .. preis .. " Gold."
+	local level = Fortschritt.level(spieler)
+	if baum.LevelBelohnt == nil then
+		baum.LevelBelohnt = level
 	end
-	gold.Value -= preis
-	baum.Gekauft += 1
-	baum.Punkte += 1
+	local punkte = 0
+	while baum.LevelBelohnt < level do
+		baum.LevelBelohnt += 1
+		punkte += GameConfig.punkteFuerLevel(baum.LevelBelohnt)
+	end
+	if punkte > 0 then
+		baum.Punkte += punkte
+		Statistik.zaehlen(spieler, "Skillpunkte", punkte)
+		if not start then
+			Fortschritt.LevelAufstieg:Fire(spieler, level, punkte)
+		end
+	end
 	Fortschritt.aktualisieren(spieler)
-	Statistik.zaehlen(spieler, "Skillpunkte", 1)
-	return true, "Skillpunkt gekauft! Du hast jetzt " .. baum.Punkte .. "."
 end
+
+Statistik.Geaendert.Event:Connect(function(spieler, name)
+	if name == "Gesetzt" then
+		local alt = spieler:GetAttribute("Level") or 1
+		if GameConfig.levelAus(Statistik.wert(spieler, "Gesetzt")) > alt then
+			Fortschritt.levelPruefen(spieler, false)
+		else
+			spieler:SetAttribute("LevelZiegel", Statistik.wert(spieler, "Gesetzt"))
+		end
+	end
+end)
 
 -- Kann der Spieler diese Fähigkeit gerade lernen? Gibt true oder false und einen Grund zurück.
 function Fortschritt.kannLernen(spieler, faehigkeit)
@@ -479,8 +522,11 @@ function Fortschritt.kannLernen(spieler, faehigkeit)
 			return false, "Lern zuerst \"" .. (if andere then andere.Name else vorher) .. "\"."
 		end
 	end
+	if faehigkeit.AbLevel and Fortschritt.level(spieler) < faehigkeit.AbLevel then
+		return false, faehigkeit.Name .. " gibt es erst ab Level " .. faehigkeit.AbLevel .. "."
+	end
 	if baum.Punkte < faehigkeit.Kosten then
-		return false, "Dafür brauchst du " .. faehigkeit.Kosten .. " Skillpunkte. Kauf welche mit Gold!"
+		return false, "Dafür brauchst du " .. faehigkeit.Kosten .. " Skillpunkte. Die gibt es für jedes neue Level!"
 	end
 	return true, nil
 end
@@ -516,6 +562,9 @@ function Fortschritt.upgradeKaufen(spieler, upgradeId)
 	local stufe = stufen[upgrade.Id] or 0
 	if stufe >= upgrade.MaxStufe then
 		return false, upgrade.Name .. " ist schon ganz ausgebaut."
+	end
+	if upgrade.AbLevel and Fortschritt.level(spieler) < upgrade.AbLevel then
+		return false, upgrade.Name .. " gibt es erst ab Level " .. upgrade.AbLevel .. "."
 	end
 	local preis = GameConfig.upgradePreis(upgrade, stufe)
 	if gold.Value < preis then
@@ -727,7 +776,7 @@ function Fortschritt.skilltreeSpeichern(spieler)
 	for id in baum.Gelernt do
 		table.insert(gelernt, id)
 	end
-	return { Punkte = baum.Punkte, Gekauft = baum.Gekauft, Gelernt = gelernt }
+	return { Punkte = baum.Punkte, Gekauft = baum.Gekauft, Gelernt = gelernt, LevelBelohnt = baum.LevelBelohnt }
 end
 
 -- Upgrade-Stufen zum Speichern (setzt ein Rebirth später zurück)
@@ -780,6 +829,8 @@ function Fortschritt.laden(spieler, werkzeuge, skilltree, upgrades)
 		if type(skilltree.Gekauft) == "number" then
 			d.Skilltree.Gekauft = skilltree.Gekauft
 		end
+		-- Alte Spielstände ohne Level: levelPruefen setzt es beim ersten Mal ohne Belohnung
+		d.Skilltree.LevelBelohnt = if type(skilltree.LevelBelohnt) == "number" then skilltree.LevelBelohnt else nil
 		for _, id in if type(skilltree.Gelernt) == "table" then skilltree.Gelernt else {} do
 			if GameConfig.faehigkeit(id) then
 				d.Skilltree.Gelernt[id] = true

@@ -6,7 +6,8 @@
 -- und das Fenster dieser Station geht auf (siehe src/client/Verarbeitung.client.luau).
 --
 -- Ablauf (die Einstellungen stehen in GameConfig.Verarbeitung):
---   1. Schmelzofen: "Einlegen" legt alle Rohsteine als eine Ladung hinein. Dann tippt der
+--   1. Schmelzofen: "Einlegen" legt Rohsteine als eine Ladung hinein, aber höchstens so viele,
+--      wie in den Ofen passen (Attribut OfenPlatz, wertvollste zuerst). Dann tippt der
 --      Spieler schnell (Blasebalg). Ist der Balken voll, meldet der Client "Schmelzen".
 --   2. Formpresse: Der Spieler hält gedrückt. Ist der Balken voll, meldet der Client "Formen".
 --   3. Kühlbecken: Der Server wartet von selbst. Der Spieler darf weggehen.
@@ -289,18 +290,28 @@ local function einlegen(spieler)
 		return
 	end
 
-	local steine, anzahl = {}, 0
-	for _, art in GameConfig.Steinarten do
+	-- Nur so viele, wie in den Ofen passen. Die wertvollsten Steine zuerst.
+	local platz = spieler:GetAttribute("OfenPlatz") or Verarbeitung.OfenPlatz
+	local steine, anzahl, uebrig = {}, 0, 0
+	for i = #GameConfig.Steinarten, 1, -1 do
+		local art = GameConfig.Steinarten[i]
 		local wert = inventar:FindFirstChild(art.Id)
-		if wert and wert.Value > 0 then
-			steine[art.Id] = wert.Value
-			anzahl += wert.Value
-			wert.Value = 0
+		if wert and wert:IsA("IntValue") and wert.Value > 0 then
+			local nehmen = math.min(wert.Value, platz - anzahl)
+			if nehmen > 0 then
+				steine[art.Id] = nehmen
+				anzahl += nehmen
+				wert.Value -= nehmen
+			end
+			uebrig += wert.Value
 		end
 	end
 	if anzahl == 0 then
 		meldung(spieler, "Du hast keine Steine dabei. Hol welche aus der Grube!")
 		return
+	end
+	if uebrig > 0 then
+		meldung(spieler, "In den Ofen passen nur " .. platz .. " Steine. Einen größeren Ofen gibt es im Upgrades-Laden.")
 	end
 
 	naechsteNummer += 1
