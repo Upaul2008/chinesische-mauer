@@ -6,7 +6,8 @@
 --
 -- Steinhauer stehen am Rand der Grube und schlagen mit der Spitzhacke. Alle paar Sekunden
 -- landet ein Stein im Steinlager. Welche Steinart, hängt davon ab, wie tief sie graben
--- (Upgrade "Tiefer graben"): Sie benutzen dieselben Chancen wie die Lagen der Grube.
+-- (Upgrade "Tiefer graben"): Sie benutzen dieselben Chancen wie die Lagen deines BESTEN
+-- Steinbruchs (Automatik.besterBruch). Mit jedem neuen Steinbruch bringen sie also edlere Steine.
 -- Die Grube selbst wird dabei nicht kleiner (sonst wäre sie für dich schnell leer).
 --
 -- Träger holen eine Ladung aus dem Steinlager, tragen sie in zwei Körben an einer Schulterstange die Straße entlang
@@ -629,7 +630,7 @@ local function hauerArbeiten(sekunden)
 	while angefangen >= 1 do
 		angefangen -= 1
 		if Automatik.summe(d.Steinlager) < werte.LagerGroesse then
-			Automatik.dazu(d.Steinlager, Automatik.zufallsStein(werte.HauerLage), 1)
+			Automatik.dazu(d.Steinlager, Automatik.zufallsStein(werte.HauerLage, werte.Bruch), 1)
 			neu = true
 		else
 			angefangen = 0 -- Lager voll: Die Steinhauer machen Pause

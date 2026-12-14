@@ -116,7 +116,7 @@ GameConfig.AnzahlBlumen = 220
 -- Jeder Spieler bekommt beim Beitreten eine eigene Kopie als "Attribut"
 -- (Tragkraft, Kraft), die Upgrades und Werkzeuge dann erhöhen können.
 GameConfig.Abbau = {
-	Tragkraft = 10, -- so viele Steine (alle Arten zusammen) kann man am Anfang tragen
+	Tragkraft = 20, -- so viele Steine (alle Arten zusammen) kann man am Anfang tragen
 	Kraft = 1, -- Stärke eines Schlags: doppelte Kraft = doppelt so viel Stein pro Klick
 	Abklingzeit = 0.7, -- Sekunden Pause zwischen zwei Schlägen
 	Reichweite = 18, -- so nah (in Studs) muss man an der Stelle stehen
@@ -136,23 +136,23 @@ GameConfig.Steinarten = {
 	{
 		Id = "Rohstein",
 		Name = "Rohstein",
-		Wert = 1,
+		Wert = 3,
 		Farbe = Color3.fromRGB(150, 145, 135),
 		Materialien = { Enum.Material.Rock, Enum.Material.Slate, Enum.Material.Basalt },
 	},
-	{ Id = "Sandstein", Name = "Sandstein", Wert = 2, Farbe = Color3.fromRGB(215, 185, 130), Materialien = { Enum.Material.Sandstone } },
-	{ Id = "Granit", Name = "Granit", Wert = 4, Farbe = Color3.fromRGB(175, 105, 95), Materialien = { Enum.Material.Concrete } },
-	{ Id = "Marmor", Name = "Marmor", Wert = 8, Farbe = Color3.fromRGB(235, 235, 228), Materialien = { Enum.Material.Limestone } },
-	{ Id = "Jade", Name = "Jade", Wert = 15, Farbe = Color3.fromRGB(80, 170, 110), Materialien = { Enum.Material.Glacier } },
-	{ Id = "Lavastein", Name = "Lavastein", Wert = 30, Farbe = Color3.fromRGB(70, 40, 35), Materialien = { Enum.Material.CrackedLava } },
+	{ Id = "Sandstein", Name = "Sandstein", Wert = 5, Farbe = Color3.fromRGB(215, 185, 130), Materialien = { Enum.Material.Sandstone } },
+	{ Id = "Granit", Name = "Granit", Wert = 8, Farbe = Color3.fromRGB(175, 105, 95), Materialien = { Enum.Material.Concrete } },
+	{ Id = "Marmor", Name = "Marmor", Wert = 12, Farbe = Color3.fromRGB(235, 235, 228), Materialien = { Enum.Material.Limestone } },
+	{ Id = "Jade", Name = "Jade", Wert = 18, Farbe = Color3.fromRGB(80, 170, 110), Materialien = { Enum.Material.Glacier } },
+	{ Id = "Lavastein", Name = "Lavastein", Wert = 25, Farbe = Color3.fromRGB(70, 40, 35), Materialien = { Enum.Material.CrackedLava } },
 	-- Edle Steine: gibt es nur in den neuen Steinbrüchen (siehe GameConfig.Steinbrueche unten).
 	-- ZiegelProStein = so viele Ziegel macht die Werkstatt aus EINEM Stein (ohne Angabe: 1).
-	{ Id = "Obsidian", Name = "Obsidian", Wert = 40, ZiegelProStein = 2, Farbe = Color3.fromRGB(45, 35, 60), Materialien = { Enum.Material.Asphalt } },
-	{ Id = "Bernstein", Name = "Bernstein", Wert = 60, ZiegelProStein = 2, Farbe = Color3.fromRGB(235, 145, 40), Materialien = { Enum.Material.Salt } },
-	{ Id = "Saphir", Name = "Saphir", Wert = 100, ZiegelProStein = 3, Farbe = Color3.fromRGB(45, 85, 210), Materialien = { Enum.Material.Cobblestone } },
-	{ Id = "Mondstein", Name = "Mondstein", Wert = 150, ZiegelProStein = 3, Farbe = Color3.fromRGB(185, 215, 245), Materialien = { Enum.Material.Snow } },
-	{ Id = "Rubin", Name = "Rubin", Wert = 250, ZiegelProStein = 4, Farbe = Color3.fromRGB(205, 30, 55), Materialien = { Enum.Material.Pavement } },
-	{ Id = "Drachenstein", Name = "Drachenstein", Wert = 500, ZiegelProStein = 5, Farbe = Color3.fromRGB(150, 50, 210), Materialien = { Enum.Material.Brick } },
+	{ Id = "Obsidian", Name = "Obsidian", Wert = 35, ZiegelProStein = 2, Farbe = Color3.fromRGB(45, 35, 60), Materialien = { Enum.Material.Asphalt } },
+	{ Id = "Bernstein", Name = "Bernstein", Wert = 45, ZiegelProStein = 2, Farbe = Color3.fromRGB(235, 145, 40), Materialien = { Enum.Material.Salt } },
+	{ Id = "Saphir", Name = "Saphir", Wert = 60, ZiegelProStein = 2, Farbe = Color3.fromRGB(45, 85, 210), Materialien = { Enum.Material.Cobblestone } },
+	{ Id = "Mondstein", Name = "Mondstein", Wert = 80, ZiegelProStein = 3, Farbe = Color3.fromRGB(185, 215, 245), Materialien = { Enum.Material.Snow } },
+	{ Id = "Rubin", Name = "Rubin", Wert = 110, ZiegelProStein = 3, Farbe = Color3.fromRGB(205, 30, 55), Materialien = { Enum.Material.Pavement } },
+	{ Id = "Drachenstein", Name = "Drachenstein", Wert = 160, ZiegelProStein = 4, Farbe = Color3.fromRGB(150, 50, 210), Materialien = { Enum.Material.Brick } },
 }
 
 -- So viele Ziegel ergibt ein Stein dieser Art in der Werkstatt (normale Steine: 1)
@@ -246,7 +246,7 @@ GameConfig.Steinbrueche = {
 		Groesse = Vector3.new(70, 0, 76),
 		Breite = 48,
 		Laenge = 48,
-		Preis = 2500,
+		Preis = 500,
 		Boden = Color3.fromRGB(165, 95, 70),
 		Fels = Color3.fromRGB(170, 85, 60),
 		Lagen = {
@@ -263,12 +263,12 @@ GameConfig.Steinbrueche = {
 	{
 		Id = "Gletscher",
 		Name = "Mondberg",
-		Text = "Marmor und Jade, tief unten Saphir und Mondstein (3 Ziegel pro Stein).",
+		Text = "Marmor und Jade, tief unten Saphir und Mondstein (2 bis 3 Ziegel pro Stein).",
 		Position = Vector3.new(-700, 0, 180),
 		Groesse = Vector3.new(70, 0, 76),
 		Breite = 48,
 		Laenge = 48,
-		Preis = 15000,
+		Preis = 8000,
 		Boden = Color3.fromRGB(200, 205, 215),
 		Fels = Color3.fromRGB(170, 180, 195),
 		Lagen = {
@@ -287,13 +287,13 @@ GameConfig.Steinbrueche = {
 	{
 		Id = "Vulkan",
 		Name = "Feuerberg",
-		Text = "Lava und Obsidian, tief unten Rubin und Drachenstein (bis 5 Ziegel pro Stein). Braucht 1 Rebirth.",
+		Text = "Lava und Obsidian, tief unten Rubin und Drachenstein (bis 4 Ziegel pro Stein). Braucht 2 Rebirths.",
 		Position = Vector3.new(-560, 0, -180),
 		Groesse = Vector3.new(64, 0, 76),
 		Breite = 48,
 		Laenge = 48,
-		Preis = 75000,
-		BrauchtRebirths = 1,
+		Preis = 150000,
+		BrauchtRebirths = 2,
 		Boden = Color3.fromRGB(55, 45, 45),
 		Fels = Color3.fromRGB(70, 50, 45),
 		Lagen = {
@@ -656,19 +656,19 @@ GameConfig.Upgrades = {
 	--   HauerTempo = +0.15 heißt Steinhauer 15 % schneller   HauerLage = +1 heißt eine Lage tiefer (seltenere Steine)
 	--   TraegerLadung = +10 Steine pro Fahrt                 TraegerTempo = +0.12 heißt Träger 12 % schneller
 	--   LagerGroesse = +100 Platz im Steinlager
-	{ Id = "Hacken", Station = "Arbeiterlager", Name = "Bessere Hacken", Text = "Steinhauer arbeiten schneller", MaxStufe = 10, Preis = 800, PreisFaktor = 1.5, ProStufe = { HauerTempo = 0.15 } },
-	{ Id = "Tiefer", Station = "Arbeiterlager", Name = "Tiefer graben", Text = "Steinhauer finden seltenere Steine", MaxStufe = 7, Preis = 2000, PreisFaktor = 1.8, ProStufe = { HauerLage = 1 } },
-	{ Id = "Karren", Station = "Arbeiterlager", Name = "Größere Körbe", Text = "Träger nehmen mehr Steine mit", MaxStufe = 10, Preis = 1000, PreisFaktor = 1.5, ProStufe = { TraegerLadung = 10 } },
-	{ Id = "Schritte", Station = "Arbeiterlager", Name = "Flinke Träger", Text = "Träger laufen schneller", MaxStufe = 8, Preis = 1200, PreisFaktor = 1.5, ProStufe = { TraegerTempo = 0.12 } },
-	{ Id = "Steinlager", Station = "Arbeiterlager", Name = "Größeres Steinlager", Text = "Mehr Platz im Steinlager", MaxStufe = 10, Preis = 600, PreisFaktor = 1.5, ProStufe = { LagerGroesse = 100 } },
+	{ Id = "Hacken", Station = "Arbeiterlager", Name = "Bessere Hacken", Text = "Steinhauer arbeiten schneller", MaxStufe = 10, Preis = 8000, PreisFaktor = 1.5, ProStufe = { HauerTempo = 0.15 } },
+	{ Id = "Tiefer", Station = "Arbeiterlager", Name = "Tiefer graben", Text = "Steinhauer finden seltenere Steine", MaxStufe = 7, Preis = 20000, PreisFaktor = 1.8, ProStufe = { HauerLage = 1 } },
+	{ Id = "Karren", Station = "Arbeiterlager", Name = "Größere Körbe", Text = "Träger nehmen mehr Steine mit", MaxStufe = 10, Preis = 10000, PreisFaktor = 1.5, ProStufe = { TraegerLadung = 10 } },
+	{ Id = "Schritte", Station = "Arbeiterlager", Name = "Flinke Träger", Text = "Träger laufen schneller", MaxStufe = 8, Preis = 12000, PreisFaktor = 1.5, ProStufe = { TraegerTempo = 0.12 } },
+	{ Id = "Steinlager", Station = "Arbeiterlager", Name = "Größeres Steinlager", Text = "Mehr Platz im Steinlager", MaxStufe = 10, Preis = 6000, PreisFaktor = 1.5, ProStufe = { LagerGroesse = 100 } },
 
 	-- Upgrades in der Fabrik (siehe GameConfig.Fabrik)
 	--   BandZeit = -0.07 heißt Fließbänder 7 % schneller     MaschinenZeit = -0.07 heißt Maschinen 7 % schneller
 	--   Stapel = +1 Stein mehr pro Palette                   FabrikLager = +250 Platz im Fabriklager
-	{ Id = "Baender", Station = "Fabrik", Name = "Schnellere Bänder", Text = "Fließbänder laufen schneller", MaxStufe = 10, Preis = 2000, PreisFaktor = 1.5, ProStufe = { BandZeit = -0.07 } },
-	{ Id = "Motoren", Station = "Fabrik", Name = "Stärkere Motoren", Text = "Maschinen arbeiten schneller", MaxStufe = 10, Preis = 2500, PreisFaktor = 1.5, ProStufe = { MaschinenZeit = -0.07 } },
-	{ Id = "Paletten", Station = "Fabrik", Name = "Größere Paletten", Text = "Mehr Steine pro Palette auf dem Band", MaxStufe = 10, Preis = 3000, PreisFaktor = 1.6, ProStufe = { Stapel = 1 } },
-	{ Id = "Fabriklager", Station = "Fabrik", Name = "Größeres Fabriklager", Text = "Mehr Platz für Rohsteine in der Fabrik", MaxStufe = 10, Preis = 1500, PreisFaktor = 1.5, ProStufe = { FabrikLager = 250 } },
+	{ Id = "Baender", Station = "Fabrik", Name = "Schnellere Bänder", Text = "Fließbänder laufen schneller", MaxStufe = 10, Preis = 20000, PreisFaktor = 1.5, ProStufe = { BandZeit = -0.07 } },
+	{ Id = "Motoren", Station = "Fabrik", Name = "Stärkere Motoren", Text = "Maschinen arbeiten schneller", MaxStufe = 10, Preis = 25000, PreisFaktor = 1.5, ProStufe = { MaschinenZeit = -0.07 } },
+	{ Id = "Paletten", Station = "Fabrik", Name = "Größere Paletten", Text = "Mehr Steine pro Palette auf dem Band", MaxStufe = 10, Preis = 30000, PreisFaktor = 1.6, ProStufe = { Stapel = 1 } },
+	{ Id = "Fabriklager", Station = "Fabrik", Name = "Größeres Fabriklager", Text = "Mehr Platz für Rohsteine in der Fabrik", MaxStufe = 10, Preis = 15000, PreisFaktor = 1.5, ProStufe = { FabrikLager = 250 } },
 }
 
 -- Das Upgrade, das man an dieser Werkstatt-Station kaufen kann (oder nil)
@@ -719,9 +719,9 @@ GameConfig.Rebirth = {
 	GoldBonusProRebirth = 0.5, -- +50 % Gold pro Ziegel für jeden Rebirth (2 Rebirths = x2)
 	SkillpunkteProRebirth = 2, -- so viele Skillpunkte gibt es geschenkt
 	-- Rebirth geht, sobald die Mauer lang genug ist. Das Ziel wird mit jedem Rebirth größer:
-	-- Ziel = ZielAbschnitte + Rebirths * MehrAbschnitteProRebirth (also 2, 4, 6, ... Abschnitte)
-	ZielAbschnitte = 2,
-	MehrAbschnitteProRebirth = 2,
+	-- Ziel = ZielAbschnitte + Rebirths * MehrAbschnitteProRebirth (also 3, 7, 11, ... Abschnitte)
+	ZielAbschnitte = 3,
+	MehrAbschnitteProRebirth = 4,
 	AltarPosition = Vector3.new(428, 0, -50), -- hier steht der Altar (neben dem Anfang der Mauer)
 }
 
@@ -793,8 +793,8 @@ end
 -- Dafür gibt es für immer: mehr Gold, mehr Siegel pro Rebirth, Skillpunkte, einen Titel
 -- über dem Kopf und eine leuchtende Aura in der Farbe deiner Prestige-Stufe.
 GameConfig.Prestige = {
-	ZielRebirths = 5, -- so viele Rebirths braucht das erste Prestige ...
-	MehrRebirthsProPrestige = 2, -- ... und jedes weitere so viele mehr (5, 7, 9, ...)
+	ZielRebirths = 8, -- so viele Rebirths braucht das erste Prestige ...
+	MehrRebirthsProPrestige = 2, -- ... und jedes weitere so viele mehr (8, 10, 12, ...)
 	GoldBonusProPrestige = 1.5, -- Gold pro Ziegel mal (1 + Prestige * 1,5): x2,5, x4, x5,5, ...
 	SiegelBonusProPrestige = 0.5, -- +50 % Kaisersiegel pro Rebirth für jedes Prestige
 	SkillpunkteProPrestige = 5,
@@ -848,9 +848,9 @@ GameConfig.DataStore = {
 
 -- Nur zum Testen in Roblox Studio (im veröffentlichten Spiel gilt das nie):
 GameConfig.Test = {
-	UnendlichTragen = true, -- true = unendlich großer Rucksack, false = normale Tragkraft
+	UnendlichTragen = false, -- true = unendlich großer Rucksack, false = normale Tragkraft (zum Ein- und Ausschalten gibt es auch den Testmodus, Taste P)
 	GoldTaste = true, -- true = mit der Taste H bekommst du Gold (zum Testen der Läden)
-	GoldMenge = 10000, -- so viel Gold gibt die Taste H
+	GoldMenge = 100000, -- so viel Gold gibt die Taste H
 	RebirthOhneMauer = true, -- true = Rebirth geht in Studio auch, wenn die Mauer noch nicht lang genug ist
 	PrestigeOhneRebirths = true, -- true = Prestige geht in Studio auch ohne genug Rebirths
 }
@@ -870,11 +870,11 @@ GameConfig.Test = {
 GameConfig.Mitarbeiter = {
 	BrauchtFaehigkeit = "Vorarbeiter",
 	Arten = {
-		{ Id = "Steinhauer", Name = "Steinhauer", Preis = 1500, PreisFaktor = 1.35, Max = 10, Farbe = Color3.fromRGB(190, 90, 60), Text = "Haut Steine aus der Grube und legt sie ins Steinlager." },
-		{ Id = "Traeger", Name = "Träger", Preis = 2500, PreisFaktor = 1.4, Max = 8, Farbe = Color3.fromRGB(70, 130, 190), Text = "Trägt Steine in zwei Körben vom Steinlager zur Fabrik." },
+		{ Id = "Steinhauer", Name = "Steinhauer", Preis = 25000, PreisFaktor = 1.35, Max = 10, Farbe = Color3.fromRGB(190, 90, 60), Text = "Haut Steine in deinem besten Steinbruch und legt sie ins Steinlager." },
+		{ Id = "Traeger", Name = "Träger", Preis = 30000, PreisFaktor = 1.4, Max = 8, Farbe = Color3.fromRGB(70, 130, 190), Text = "Trägt Steine in zwei Körben vom Steinlager zur Fabrik." },
 	},
-	SteineProMinute = 12, -- so viele Steine haut ein Steinhauer pro Minute (ohne Upgrades)
-	TraegerLadung = 20, -- so viele Steine nimmt ein Träger pro Fahrt mit
+	SteineProMinute = 20, -- so viele Steine haut ein Steinhauer pro Minute (ohne Upgrades)
+	TraegerLadung = 40, -- so viele Steine nimmt ein Träger pro Fahrt mit
 	TraegerTempo = 24, -- so schnell läuft ein Träger (Studs pro Sekunde, Spieler: 16)
 	LagerGroesse = 200, -- so viele Steine passen ins Steinlager am Steinbruch
 	-- Während du nicht im Spiel bist, arbeiten Mitarbeiter und Fabrik weiter, aber höchstens so lange.
@@ -915,25 +915,25 @@ end
 --   Maschinen: Von = was hineinkommt, Zu = was herauskommt, Zeit = Sekunden pro Palette
 GameConfig.Fabrik = {
 	Position = Vector3.new(300, 0, 76), -- Mitte der Halle
-	Preis = 20000,
+	Preis = 150000,
 	BrauchtFaehigkeit = "Fabrikant",
 	Zelle = 6,
 	Breite = 8,
 	Tiefe = 6,
 	Reihe = 3,
 	BandZeit = 1.2,
-	Stapel = 3,
+	Stapel = 5,
 	LagerGroesse = 500, -- so viele Rohsteine passen ins Fabriklager
 	Reichweite = 12, -- so nah muss man am Fabrik-Pult stehen
 	Rand = 12, -- so viel Platz (Studs) ist in der Halle rund um das Raster
 	WandHoehe = 18,
 	Maschinen = {
-		{ Id = "Band", Name = "Fließband", Preis = 100, Taste = "1", Farbe = Color3.fromRGB(60, 62, 70), Text = "Schiebt Paletten in Pfeilrichtung weiter." },
-		{ Id = "Ofen", Name = "Schmelzofen", Preis = 2500, Taste = "2", Von = "Stein", Zu = "Geschmolzen", Zeit = 4, Farbe = Color3.fromRGB(150, 70, 50), Text = "Schmilzt Steine." },
-		{ Id = "Presse", Name = "Formpresse", Preis = 2500, Taste = "3", Von = "Geschmolzen", Zu = "Geformt", Zeit = 3, Farbe = Color3.fromRGB(110, 110, 160), Text = "Presst geschmolzenen Stein in Ziegelform." },
-		{ Id = "Kuehler", Name = "Kühler", Preis = 2500, Taste = "4", Von = "Geformt", Zu = "Ziegel", Zeit = 5, Farbe = Color3.fromRGB(70, 140, 200), Text = "Kühlt die Formen ab, dann sind es fertige Ziegel." },
-		{ Id = "Polierer", Name = "Poliermaschine", Preis = 12000, Taste = "5", Von = "Ziegel", Zu = "Poliert", Zeit = 6, BrauchtFaehigkeit = "Polieren", Farbe = Color3.fromRGB(120, 190, 230), Text = "Poliert Ziegel: +50 % Gold." },
-		{ Id = "Zauberer", Name = "Zaubermaschine", Preis = 40000, Taste = "6", Von = "Ziegel", Zu = "Verzaubert", Zeit = 10, BrauchtFaehigkeit = "Verzaubern", Farbe = Color3.fromRGB(180, 110, 230), Text = "Verzaubert Ziegel: +150 % Gold." },
+		{ Id = "Band", Name = "Fließband", Preis = 500, Taste = "1", Farbe = Color3.fromRGB(60, 62, 70), Text = "Schiebt Paletten in Pfeilrichtung weiter." },
+		{ Id = "Ofen", Name = "Schmelzofen", Preis = 20000, Taste = "2", Von = "Stein", Zu = "Geschmolzen", Zeit = 3, Farbe = Color3.fromRGB(150, 70, 50), Text = "Schmilzt Steine." },
+		{ Id = "Presse", Name = "Formpresse", Preis = 20000, Taste = "3", Von = "Geschmolzen", Zu = "Geformt", Zeit = 2, Farbe = Color3.fromRGB(110, 110, 160), Text = "Presst geschmolzenen Stein in Ziegelform." },
+		{ Id = "Kuehler", Name = "Kühler", Preis = 20000, Taste = "4", Von = "Geformt", Zu = "Ziegel", Zeit = 3, Farbe = Color3.fromRGB(70, 140, 200), Text = "Kühlt die Formen ab, dann sind es fertige Ziegel." },
+		{ Id = "Polierer", Name = "Poliermaschine", Preis = 100000, Taste = "5", Von = "Ziegel", Zu = "Poliert", Zeit = 4, BrauchtFaehigkeit = "Polieren", Farbe = Color3.fromRGB(120, 190, 230), Text = "Poliert Ziegel: +50 % Gold." },
+		{ Id = "Zauberer", Name = "Zaubermaschine", Preis = 300000, Taste = "6", Von = "Ziegel", Zu = "Verzaubert", Zeit = 6, BrauchtFaehigkeit = "Verzaubern", Farbe = Color3.fromRGB(180, 110, 230), Text = "Verzaubert Ziegel: +150 % Gold." },
 	},
 	-- Aussehen der Paletten auf dem Band je nach Zustand
 	Zustaende = {
@@ -1145,9 +1145,9 @@ end
 --   Farbe     = Lackfarbe
 GameConfig.Fahrzeuge = {
 	{ Id = "Handkarren", Name = "Handkarren", Preis = 150, Tempo = 30, Ladeplatz = 15, Art = "Karren", Farbe = Color3.fromRGB(150, 105, 60), Text = "Ein kleiner Holzkarren. Langsam, aber schneller als Laufen." },
-	{ Id = "Transporter", Name = "Kleiner Transporter", Preis = 1200, Tempo = 50, Ladeplatz = 40, Art = "Transporter", Farbe = Color3.fromRGB(235, 235, 230), Text = "Ein Lieferwagen mit Platz für Steine." },
-	{ Id = "Lastwagen", Name = "Lastwagen", Preis = 6000, Tempo = 65, Ladeplatz = 120, Art = "Lastwagen", Farbe = Color3.fromRGB(230, 140, 40), Text = "Ein großer Laster mit riesiger Ladefläche." },
-	{ Id = "Sportwagen", Name = "Sportwagen", Preis = 20000, Tempo = 110, Ladeplatz = 0, Art = "Sportwagen", Farbe = Color3.fromRGB(200, 30, 30), Text = "Superschnell, aber ohne Ladefläche." },
+	{ Id = "Transporter", Name = "Kleiner Transporter", Preis = 2500, Tempo = 50, Ladeplatz = 40, Art = "Transporter", Farbe = Color3.fromRGB(235, 235, 230), Text = "Ein Lieferwagen mit Platz für Steine." },
+	{ Id = "Lastwagen", Name = "Lastwagen", Preis = 20000, Tempo = 65, Ladeplatz = 120, Art = "Lastwagen", Farbe = Color3.fromRGB(230, 140, 40), Text = "Ein großer Laster mit riesiger Ladefläche." },
+	{ Id = "Sportwagen", Name = "Sportwagen", Preis = 50000, Tempo = 110, Ladeplatz = 0, Art = "Sportwagen", Farbe = Color3.fromRGB(200, 30, 30), Text = "Superschnell, aber ohne Ladefläche." },
 }
 
 -- Wie sich die Fahrzeuge fahren (für alle gleich)

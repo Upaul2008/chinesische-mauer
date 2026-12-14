@@ -12,8 +12,14 @@ Für das Spielen in Roblox Studio braucht man diesen Ordner nicht (Rojo lädt nu
 lune run tests/start            # Server + Spieler starten, 2 Minuten laufen lassen, alle Tasten drücken
 lune run tests/start 60 --handy # dasselbe als Handy/Tablet (Touch statt Tastatur), 60 Sekunden
 lune run tests/spielablauf      # Abbau -> Werkstatt -> Mauer -> Gold, Mitarbeiter + Fabrik,
-                                # Speichern/Laden, Rebirth (31 Prüfungen)
+                                # Speichern/Laden, Rebirth (32 Prüfungen)
+lune run tests/wirtschaft 12    # Wirtschaft: ein gedachter Spieler spielt 12 Stunden (dauert ~1 Minute)
 ```
+
+`tests/wirtschaft` liest alle Preise und Belohnungen aus `src/shared/GameConfig.luau` und zeigt,
+wann ein perfekter Spieler ohne Pausen was kauft (Steinbrüche, Fahrzeuge, Mitarbeiter, Fabrik)
+und wann Rebirth und Prestige kommen. Echte Kinder brauchen etwa 1,3- bis 2-mal so lange.
+Nach einer Änderung in GameConfig einfach neu laufen lassen. `-v` zeigt jeden einzelnen Kauf.
 
 `-v` zeigt alle Ausgaben der Skripte und jeden Fehler sofort.
 
@@ -38,6 +44,7 @@ Terrain kennt nur ganze 4er-Würfel.
 - `mock.luau` – die Roblox-Attrappe (Instanzen, Dienste, Terrain, Raycast, Uhr)
 - `welt.luau` – lädt `src/` wie Rojo und startet Server und Spieler
 - `start.luau`, `spielablauf.luau` – die Tests
+- `wirtschaft.luau` – der Wirtschafts-Simulator
 - `bericht.luau` – fasst Fehler und Warnungen zusammen
 - `roblox_api.json` – Klassen und Eigenschaften von Roblox, erzeugt mit
   `python3 tests/gen_api.py globalTypes.d.luau tests/roblox_api.json`

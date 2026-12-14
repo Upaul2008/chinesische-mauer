@@ -197,7 +197,7 @@ server(function()
 	d.Skilltree.Gelernt[GameConfig.Mitarbeiter.BrauchtFaehigkeit] = true
 	d.Skilltree.Gelernt[GameConfig.Fabrik.BrauchtFaehigkeit] = true
 	Fortschritt.aktualisieren(spieler)
-	gold.Value += 100000
+	gold.Value += 1000000
 end)
 local automatikAktion = remote(game, GameConfig.Remotes.AutomatikAktion)
 hinstellen(spieler, GameConfig.Zonen.Arbeiterlager.Position + Vector3.new(0, 3, 0))
@@ -231,6 +231,18 @@ for _, n in Automatik.holen(spieler).Fabriklager do
 	fl += n
 end
 pruefe("Mitarbeiter arbeiten (Steine im Lager oder in der Fabrik)", lager + fl > 0, lager .. " im Steinlager, " .. fl .. " im Fabriklager")
+-- Der Canyon ist gekauft: Die Steinhauer arbeiten im besten Steinbruch, also kein Rohstein
+local arten = {}
+local nurRohstein = true
+for _, lagerTabelle in { Automatik.holen(spieler).Steinlager, Automatik.holen(spieler).Fabriklager } do
+	for id, n in lagerTabelle do
+		table.insert(arten, id .. " " .. n)
+		if id ~= "Rohstein" then
+			nurRohstein = false
+		end
+	end
+end
+pruefe("Steinhauer graben im besten Steinbruch", #arten > 0 and not nurRohstein, table.concat(arten, ", "))
 
 -- Speichern und Laden mit Mitarbeitern und Fabrik
 M.spielerWeg(spieler)

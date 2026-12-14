@@ -109,7 +109,21 @@ end
 -- Werte: Was können die Mitarbeiter und Maschinen dieses Spielers?
 ----------------------------------------------------------------------
 
+-- Der beste Steinbruch, den der Spieler freigeschaltet hat (der letzte in GameConfig.Steinbrueche).
+-- Dort holen die Steinhauer ihre Steine: Mit jedem neuen Steinbruch werden die Mitarbeiter mehr wert.
+function Automatik.besterBruch(spieler)
+	local frei = Fortschritt.holen(spieler).Steinbrueche or {}
+	local beste = GameConfig.Steinbrueche[1]
+	for _, bruch in GameConfig.Steinbrueche do
+		if (bruch.Preis or 0) <= 0 or frei[bruch.Id] then
+			beste = bruch
+		end
+	end
+	return beste
+end
+
 function Automatik.werte(spieler)
+	local bruch = Automatik.besterBruch(spieler)
 	local skill = Fortschritt.wirkung(spieler)
 	local upgrade = Fortschritt.upgradeWirkung(spieler)
 	local function faktor(name)
@@ -121,7 +135,8 @@ function Automatik.werte(spieler)
 	local m, f = GameConfig.Mitarbeiter, GameConfig.Fabrik
 	return {
 		SteineProMinute = m.SteineProMinute * faktor("HauerTempo"),
-		HauerLage = math.clamp(1 + math.floor(plus("HauerLage")), 1, #GameConfig.Grube.Lagen),
+		Bruch = bruch.Id,
+		HauerLage = math.clamp(1 + math.floor(plus("HauerLage")), 1, #bruch.Lagen),
 		TraegerLadung = m.TraegerLadung + plus("TraegerLadung"),
 		TraegerTempo = m.TraegerTempo * faktor("TraegerTempo"),
 		LagerGroesse = m.LagerGroesse + plus("LagerGroesse"),
@@ -371,7 +386,7 @@ local function offlineArbeit(spieler, d, sekunden)
 		local anzahl = math.min(platz, math.floor(hauer * werte.SteineProMinute / 60 * sekunden))
 		local zaehler = {}
 		for _ = 1, math.min(anzahl, 2000) do
-			local id = Automatik.zufallsStein(werte.HauerLage)
+			local id = Automatik.zufallsStein(werte.HauerLage, werte.Bruch)
 			zaehler[id] = (zaehler[id] or 0) + 1
 		end
 		-- sehr viele Steine: den Rest wie die ersten 2000 aufteilen
@@ -450,15 +465,17 @@ local function offlineFabrik(spieler, d, sekunden)
 	local ziegel = {}
 	for id, n in genommen do
 		local name = GameConfig.ziegelName(id, einstellung.Veredelung)
-		Automatik.dazu(d.Ziegellager, name, n)
-		Automatik.dazu(ziegel, name, n)
+		local menge = n * GameConfig.ziegelProStein(id)
+		Automatik.dazu(d.Ziegellager, name, menge)
+		Automatik.dazu(ziegel, name, menge)
 	end
 	return ziegel
 end
 
--- Würfelt die Steinart für einen Stein aus dieser Lage der Grube (wie beim Graben)
-function Automatik.zufallsStein(lage)
-	local einstellung = GameConfig.Grube.Lagen[lage]
+-- Würfelt die Steinart für einen Stein aus dieser Lage eines Steinbruchs (wie beim Graben)
+function Automatik.zufallsStein(lage, bruchId)
+	local bruch = GameConfig.steinbruch(bruchId or "") or GameConfig.Steinbrueche[1]
+	local einstellung = bruch.Lagen[math.clamp(lage or 1, 1, #bruch.Lagen)]
 	local wurf = math.random()
 	for id, chance in einstellung and einstellung.Seltene or {} do
 		if wurf < chance then
@@ -466,7 +483,8 @@ function Automatik.zufallsStein(lage)
 		end
 		wurf -= chance
 	end
-	return GameConfig.Steinarten[1].Id
+	local grundstein = einstellung and GameConfig.steinartVonMaterial(einstellung.Material)
+	return if grundstein then grundstein.Id else GameConfig.Steinarten[1].Id
 end
 
 function Automatik.laden(spieler, stand)

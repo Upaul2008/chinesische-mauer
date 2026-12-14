@@ -844,7 +844,8 @@ local function rasterSchritt()
 					end)
 					local zustand = F.Zustaende[ware.Zustand]
 					if ware.Zustand == "Ziegel" or (zustand and zustand.Veredelung) then
-						Automatik.dazu(d.Ziegellager, GameConfig.ziegelName(ware.Art, zustand.Veredelung), ware.Anzahl)
+						-- edle Steine geben wie in der Werkstatt mehrere Ziegel (GameConfig.Steinarten ZiegelProStein)
+						Automatik.dazu(d.Ziegellager, GameConfig.ziegelName(ware.Art, zustand.Veredelung), ware.Anzahl * GameConfig.ziegelProStein(ware.Art))
 					else
 						-- Unfertig: zurück ins Fabriklager
 						Automatik.dazu(d.Fabriklager, ware.Art, ware.Anzahl)
