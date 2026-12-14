@@ -842,6 +842,10 @@ taeglichAbholen.Size = UDim2.fromOffset(220, 40)
 taeglichAbholen.TextSize = 18
 taeglichAbholen.Activated:Connect(function()
 	aktionEvent:FireServer("Taeglich")
+	-- Kurz den Haken zeigen, dann geht das Fenster von selbst zu
+	task.delay(1.5, function()
+		taeglichFenster.Visible = false
+	end)
 end)
 
 local function taeglichZeigen()

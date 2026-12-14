@@ -661,8 +661,9 @@ local function teleportZiele()
 	end
 
 	dazu("Bauende", "Mauer: Bauende", function()
+		-- wie Taste M: am Straßenrand direkt neben der Mauer, nah genug für "Ziegel setzen"
 		local x = MauerSlots.bauEnde().X - 8
-		return Vector3.new(x, bodenUnter(x, 0, 300), 0)
+		return Vector3.new(x, bodenUnter(x, -6, 300), -6)
 	end)
 
 	return ziele

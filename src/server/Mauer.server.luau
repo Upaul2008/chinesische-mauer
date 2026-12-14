@@ -408,12 +408,9 @@ local function ziegelAnzahl(spieler)
 	return summe
 end
 
-local function abstandZumZiel(spieler)
+local function spielerPosition(spieler)
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-	if not wurzel then
-		return math.huge
-	end
-	return (wurzel.Position - ziel.Position).Magnitude
+	return wurzel and wurzel.Position
 end
 
 local goldRest = {} -- [spieler] = angefangenes Gold (Bruchteile vom Gold-Bonus)
@@ -489,11 +486,14 @@ alleSetzenPrompt.Triggered:Connect(function(spieler)
 	local vorher = ziegelAnzahl(spieler)
 	local gesetzt = 0
 	local goldVorher = spieler.leaderstats.Gold.Value
+	local startPunkt = spielerPosition(spieler)
 	while spieler.Parent and einenZiegelSetzen(spieler) do
 		gesetzt += 1
 		task.wait(spieler:GetAttribute("ZeitProZiegel") or MauerConfig.ZeitProZiegel)
-		-- Wer weggeht, hört auf zu bauen
-		if abstandZumZiel(spieler) > MauerConfig.Reichweite + 15 then
+		-- Wer weggeht, hört auf zu bauen. Gemessen wird, wie weit man vom Startpunkt weggelaufen ist,
+		-- nicht der Abstand zum nächsten Platz: Der wandert beim Bauen ja selbst nach Osten weiter.
+		local jetzt = spielerPosition(spieler)
+		if not jetzt or not startPunkt or (jetzt - startPunkt).Magnitude > MauerConfig.Reichweite then
 			break
 		end
 	end

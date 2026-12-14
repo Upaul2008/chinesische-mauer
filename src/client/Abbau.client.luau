@@ -283,13 +283,14 @@ end
 
 -- Liefert: getroffenes Teil, Treffer-Position, Strahl-Richtung, Strahl-Start
 local function zielen()
-	if not TouchSteuerung.istTouch() then
-		return maus.Target, maus.Hit.Position, maus.UnitRay.Direction, maus.UnitRay.Origin
-	end
+	-- Am PC zielt die Maus. Wir schießen trotzdem selbst einen Strahl, damit die eigene Figur
+	-- (und die Grabmaschine drumherum) nicht im Weg ist, z. B. wenn die Grubenkamera von oben schaut.
 	-- Fingertipps zählen ab unter der Roblox-Leiste oben (ScreenPointToRay),
 	-- die Bildschirmmitte zählt ab ganz oben (ViewportPointToRay)
 	local kamera = workspace.CurrentCamera
-	local strahl = if tippPunkt
+	local strahl = if not TouchSteuerung.istTouch()
+		then maus.UnitRay
+		elseif tippPunkt
 		then kamera:ScreenPointToRay(tippPunkt.X, tippPunkt.Y)
 		else kamera:ViewportPointToRay(fadenkreuzPunkt().X, fadenkreuzPunkt().Y)
 	local filter = RaycastParams.new()

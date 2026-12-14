@@ -88,8 +88,8 @@ gui.Parent = spieler:WaitForChild("PlayerGui")
 
 local oeffnenKnopf = knopf(gui, "TEST (P)", ROT)
 oeffnenKnopf.Size = UDim2.fromOffset(78, 34)
-oeffnenKnopf.AnchorPoint = Vector2.new(0, 0.5)
-oeffnenKnopf.Position = UDim2.new(0, 8, 0.42, 0)
+-- Oben links unter "Zum Bauende", damit er den Auftragskasten links nicht verdeckt
+oeffnenKnopf.Position = UDim2.fromOffset(12, 54)
 
 local fenster = Instance.new("Frame")
 fenster.Name = "Fenster"
