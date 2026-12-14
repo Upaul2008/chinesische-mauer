@@ -121,11 +121,17 @@ local rasterOrdner = BauHelfer.neuerOrdner("Raster", fabrikOrdner) -- die Felder
 teil("Boden", Vector3.new(hallenBreite, BODEN, hallenTiefe), CFrame.new(mitte.X, BODEN / 2, mitte.Z), BETON, Enum.Material.Concrete, halle)
 for x = 1, F.Breite do
 	for z = 1, F.Tiefe do
+		-- Die Reihe von der Steinannahme zur Ziegelkiste ist sandfarben: Dort muss die
+		-- Straße liegen. Im Baumodus sieht man sonst schräg von oben kaum, welche Reihe das ist.
+		local hell, dunkel = Color3.fromRGB(120, 120, 118), Color3.fromRGB(105, 105, 104)
+		if z == F.Reihe then
+			hell, dunkel = Color3.fromRGB(170, 140, 95), Color3.fromRGB(155, 127, 86)
+		end
 		local feld = deko(teil(
 			"Feld",
 			Vector3.new(ZELLE - 0.3, 0.05, ZELLE - 0.3),
 			CFrame.new(GameConfig.fabrikZellenMitte(x, z) + Vector3.new(0, BODEN + 0.02, 0)),
-			if (x + z) % 2 == 0 then Color3.fromRGB(120, 120, 118) else Color3.fromRGB(105, 105, 104),
+			if (x + z) % 2 == 0 then hell else dunkel,
 			Enum.Material.Concrete,
 			rasterOrdner
 		))
