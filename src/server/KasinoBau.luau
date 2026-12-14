@@ -388,7 +388,7 @@ function KasinoBau.bauen(modell, basis, info, maxBreite, maxTiefe)
 	-- Außen: großes Leuchtschild, Lämpchen, Vordach mit goldenen Säulen, roter Teppich
 	local schild = teil("Kasinoschild", Vector3.new(24, 3.6, 0.6), basis, CFrame.new(0, HOEHE - 2.6, -0.4), DUNKELROT, Enum.Material.SmoothPlastic, modell)
 	aufschrift(schild, "KASINO", Color3.fromRGB(255, 215, 80), Enum.Font.Bangers)
-	teil("Schildrahmen", Vector3.new(24.6, 4.2, 0.4), basis, CFrame.new(0, HOEHE - 2.6, -0.2), GOLD, Enum.Material.Neon, modell)
+	teil("Schildrahmen", Vector3.new(24.6, 4.2, 0.4), basis, CFrame.new(0, HOEHE - 2.6, -0.2), GOLD, Enum.Material.Metal, modell)
 	local nummer = 0
 	for x = -halb + 1, halb - 1, 2 do
 		nummer += 1
@@ -412,12 +412,12 @@ function KasinoBau.bauen(modell, basis, info, maxBreite, maxTiefe)
 	end
 	-- Kronleuchter
 	for _, x in { -18, 0, 18 } do
-		local leuchter = teil("Kronleuchter", Vector3.new(2, 2, 2), basis, CFrame.new(x, HOEHE - 2.8, tiefe * 0.45), Color3.fromRGB(255, 220, 140), Enum.Material.Neon, modell, Enum.PartType.Ball)
+		local leuchter = teil("Kronleuchter", Vector3.new(2, 2, 2), basis, CFrame.new(x, HOEHE - 2.8, tiefe * 0.45), Color3.fromRGB(165, 135, 80), Enum.Material.Neon, modell, Enum.PartType.Ball)
 		leuchter.CanCollide = false
 		local licht = Instance.new("PointLight")
 		licht.Color = Color3.fromRGB(255, 210, 150)
-		licht.Range = 26
-		licht.Brightness = 1.5
+		licht.Range = 20
+		licht.Brightness = 0.5
 		licht.Parent = leuchter
 		teil("Kette", Vector3.new(0.15, 2, 0.15), basis, CFrame.new(x, HOEHE - 1.5, tiefe * 0.45), GOLD, Enum.Material.Metal, modell).CanCollide = false
 	end

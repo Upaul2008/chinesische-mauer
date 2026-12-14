@@ -236,7 +236,7 @@ function Ladeneinrichtung.huelle(modell, basis, breite, tiefe, hoehe, farbe, opt
 			local licht = Instance.new("PointLight")
 			licht.Color = Color3.fromRGB(255, 205, 150)
 			licht.Range = 18
-			licht.Brightness = 1.1
+			licht.Brightness = 0.5
 			licht.Shadows = false
 			local halter = teil("Lampenhalter", Vector3.new(0.6, 0.3, 0.6), oben, CFrame.new(0, 0.1, 0), GOLD, Enum.Material.Metal, modell)
 			halter.CanCollide = false
@@ -396,7 +396,7 @@ local function kristall(m, farbe)
 	local licht = Instance.new("PointLight")
 	licht.Color = farbe
 	licht.Range = 8
-	licht.Brightness = 1.5
+	licht.Brightness = 0.8
 	licht.Parent = k
 	zier("Ring", Vector3.new(0.15, 2.4, 2.4), CFrame.new(0, 1.3, 0) * CFrame.Angles(0, 0, math.rad(90)), GOLD, Enum.Material.Metal, m, Enum.PartType.Cylinder).Transparency = 0.3
 end
@@ -704,7 +704,7 @@ local function ausstellen(modell, basis, ladenId, eintrag, ort, ordner)
 		local licht = Instance.new("SpotLight")
 		licht.Face = Enum.NormalId.Top
 		licht.Range = 6
-		licht.Brightness = 2
+		licht.Brightness = 1.1
 		licht.Angle = 50
 		licht.Parent = sockel
 	end

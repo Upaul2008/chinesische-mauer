@@ -299,8 +299,12 @@ function Stadt.bauen(karte)
 	for _, z in STRASSEN_Z do
 		for x = westX, ostX, 30 do
 			if not nahAnKreuzung(x, STRASSEN_X) then
-				laterne(Vector3.new(x, 0, z - laternenAbstand), laternenOrdner)
-				laterne(Vector3.new(x, 0, z + laternenAbstand), laternenOrdner)
+				-- nicht direkt vor einer Ladentür: dort bleibt man sonst hängen
+				for _, seite in { -1, 1 } do
+					if z ~= hauptstrasseZ or not ladenAn(x, seite, 6) then
+						laterne(Vector3.new(x, 0, z + seite * laternenAbstand), laternenOrdner)
+					end
+				end
 			end
 		end
 	end
