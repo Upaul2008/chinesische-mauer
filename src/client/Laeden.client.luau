@@ -383,7 +383,7 @@ local function werkzeugFensterAktualisieren()
 		local rest = w.Haltbarkeit[werkzeug.Id] or 0
 		local stufe = stufen[werkzeug.Id] or 0
 		local voll = GameConfig.werkzeugHaltbarkeit(werkzeug, stufe)
-		local ewig = werkzeug.Haltbarkeit == 0
+		local ewig = GameConfig.werkzeugEwig(werkzeug)
 		local heil = frei and (ewig or rest > 0)
 		local inDerHand = w.Ausgeruestet == werkzeug.Id
 		local gesperrt = werkzeug.BrauchtFaehigkeit ~= nil and not gelernt[werkzeug.BrauchtFaehigkeit]
@@ -394,7 +394,7 @@ local function werkzeugFensterAktualisieren()
 		local pause = werkzeug.Abklingzeit * math.max(0.3, 1 + UP.Abklingzeit * stufe)
 		z.Name.Text = werkzeug.Name .. (if stufe > 0 then "  +" .. stufe else "")
 		z.Werte.Text = "Kuhle " .. zahl(radius) .. "  ·  Pause " .. zahl(pause) .. " s  ·  "
-			.. (if ewig then "hält ewig" else "hält " .. voll .. " Schläge")
+			.. (if ewig then "geht nie kaputt" else "hält " .. voll .. " Schläge")
 
 		z.Zeile.BackgroundColor3 = if inDerHand then Color3.fromRGB(70, 82, 60) else MITTEL
 		z.Balken.Visible = frei and not ewig
@@ -410,7 +410,7 @@ local function werkzeugFensterAktualisieren()
 		end
 
 		-- Knopf 1: freischalten oder Ersatz kaufen
-		if ewig then
+		if werkzeug.Preis == 0 then -- die Faust hat man immer
 			z.Kaufen.Visible = false
 			z.Zustand.Text = ""
 		elseif not frei and gesperrt then
@@ -426,7 +426,7 @@ local function werkzeugFensterAktualisieren()
 			z.Zustand.Text = "Noch nicht freigeschaltet"
 			z.Zustand.TextColor3 = GRAU
 		else
-			z.Kaufen.Visible = rest < voll
+			z.Kaufen.Visible = GameConfig.WerkzeugAbnutzung and rest < voll
 			z.Kaufen.Text = (if rest <= 0 then "Ersatz: " else "Wie neu: ") .. nachkauf .. " Gold"
 			knopfAktiv(z.Kaufen, gold >= nachkauf, Color3.fromRGB(200, 150, 40))
 		end
@@ -1011,7 +1011,7 @@ local function hudAktualisieren()
 	hudDynamit.Visible = dynamit > 0
 	hudDynamit.Text = "TNT " .. dynamit .. TouchSteuerung.tasteText(GameConfig.Dynamit.Taste)
 	hudName.TextColor3 = werkzeug.Farbe:Lerp(Color3.new(1, 1, 1), 0.4)
-	if werkzeug.Haltbarkeit == 0 then
+	if GameConfig.werkzeugEwig(werkzeug) then
 		hudFuellung.Size = UDim2.fromScale(1, 1)
 		hudFuellung.BackgroundColor3 = Color3.fromRGB(110, 100, 90)
 		hudZahl.Text = "hält ewig"

@@ -16,6 +16,7 @@
 --   Automatik     Mitarbeiter, Steinlager, Fabriklager, Ziegel in der Fabrik, Fabrik und ihre
 --                 Maschinen (siehe Automatik.speichern). Steine auf Karren und Bändern
 --                 kommen beim Speichern zurück ins Lager.
+--   Position      wo der Spieler zuletzt stand (siehe Aufenthalt.luau)
 --   Mauer         wie viele Abschnitte fertig sind, ihre Steinart und die Ziegel im aktuellen
 --                 Abschnitt (siehe MauerSlots.speichern). Alte Spielstände mit der Liste
 --                 einzelner Plätze werden beim Laden automatisch umgewandelt.
@@ -49,6 +50,7 @@ local MauerSlots = require(script.Parent.MauerSlots)
 local Ziele = require(script.Parent.Ziele)
 local Meilensteine = require(script.Parent.Meilensteine)
 local Automatik = require(script.Parent.Automatik)
+local Aufenthalt = require(script.Parent.Aufenthalt)
 local Einstellungen = GameConfig.DataStore
 
 ----------------------------------------------------------------------
@@ -139,6 +141,7 @@ local function spielstandSammeln(spieler)
 		Ziele = Ziele.speichern(spieler), -- Statistiken, Tutorial, Aufträge, Erfolge
 		Meilensteine = Meilensteine.speichern(spieler), -- weitester je gebauter Abschnitt
 		Automatik = Automatik.speichern(spieler), -- Mitarbeiter, Lager, Fabrik
+		Position = Aufenthalt.speichern(spieler), -- wo der Spieler zuletzt stand (dort geht es weiter)
 	}
 
 	-- Steine, die noch in der Werkbank liegen, kommen als Rohsteine zurück ins Inventar
@@ -290,6 +293,9 @@ local function laden(spieler)
 
 	-- Mitarbeiter, Lager und Fabrik (alte Spielstände haben das noch nicht)
 	Automatik.laden(spieler, stand.Automatik)
+
+	-- Dort weitermachen, wo der Spieler zuletzt stand (Rueckkehr.server.luau setzt ihn hin)
+	Aufenthalt.laden(spieler, stand.Position)
 
 	print("[DataStore] Geladen: " .. spieler.Name .. " (" .. (stand.Gold or 0) .. " Gold)")
 	meldung(spieler, "Willkommen zurück! Dein Spielstand ist geladen.")

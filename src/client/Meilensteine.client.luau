@@ -15,6 +15,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local MeilensteinConfig = require(ReplicatedStorage.Shared.MeilensteinConfig)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local spieler = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -259,13 +260,20 @@ else
 	end)
 end
 
--- Den Knopf nur zeigen, wenn das Bauende weiter als 60 Studs weg ist
+-- Den Knopf nur zeigen, wenn man an der Mauer steht, die Mauer schon genug fertige Abschnitte
+-- hat und das Bauende weiter als 60 Studs weg ist (die gleichen Regeln prüft der Server)
+local mauerStartX = GameConfig.MauerStrecke.StartX - MeilensteinConfig.ReiseAbstandVorMauer
 task.spawn(function()
 	while true do
 		task.wait(0.5)
 		local endeX = ReplicatedStorage:GetAttribute("MauerEndeX")
+		local fertig = ReplicatedStorage:GetAttribute("MauerAbschnitte") or 0
 		local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-		local weit = endeX ~= nil and wurzel ~= nil and math.abs(endeX - wurzel.Position.X) > 60
+		local weit = endeX ~= nil
+			and wurzel ~= nil
+			and fertig >= MeilensteinConfig.ReiseAbAbschnitten
+			and wurzel.Position.X >= mauerStartX
+			and math.abs(endeX - wurzel.Position.X) > 60
 		local handy = TouchSteuerung ~= nil and TouchSteuerung.istTouch()
 		knopf.Visible = weit and not handy
 		if touchKnopf then

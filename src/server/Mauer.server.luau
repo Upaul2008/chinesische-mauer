@@ -350,6 +350,16 @@ knopfReiseEvent.OnServerEvent:Connect(function(spieler)
 		meldung(spieler, "Gleich wieder! Noch " .. math.ceil(rest) .. " Sekunden.")
 		return
 	end
+	-- Nur an der Mauer und erst ab ein paar fertigen Abschnitten (sonst eine Abkürzung vom Steinbruch)
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	if not wurzel or wurzel.Position.X < Strecke.StartX - MeilensteinConfig.ReiseAbstandVorMauer then
+		meldung(spieler, "Zum Bauende reisen geht nur an der Mauer.")
+		return
+	end
+	if MauerSlots.fertigeAbschnitte() < MeilensteinConfig.ReiseAbAbschnitten then
+		meldung(spieler, "Zum Bauende reisen geht ab " .. MeilensteinConfig.ReiseAbAbschnitten .. " fertigen Abschnitten.")
+		return
+	end
 	letzteKnopfReise[spieler] = jetzt
 	reisen(spieler, strassenPunkt(MauerSlots.bauEnde().X - 8))
 	meldung(spieler, "Willkommen am Bauende!")

@@ -215,7 +215,25 @@ local function fundErscheinen(spieler, position)
 		fundAufheben(werKlickt, modell, fund)
 	end)
 
-	meldung(spieler, "Du hast etwas gefunden: " .. fund.Name .. "! Klick drauf zum Aufheben.")
+	-- Auf Handy und Tablet trifft man den Fund mit dem Finger kaum (ein Tippen in der Grube
+	-- gräbt). Darum gibt es zusätzlich einen Knopf "Aufheben" (E oder antippen), sobald man nah dran ist.
+	local griff = modell.PrimaryPart or modell:FindFirstChildWhichIsA("BasePart", true)
+	if griff then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "Aufheben"
+		prompt.ActionText = "Aufheben"
+		prompt.ObjectText = fund.Name
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = griff
+		prompt.Triggered:Connect(function(werDrueckt)
+			fundAufheben(werDrueckt, modell, fund)
+		end)
+	end
+
+	meldung(spieler, "Du hast etwas gefunden: " .. fund.Name .. "! Klick drauf oder drück E zum Aufheben.")
 
 	-- Liegengelassene Funde verschwinden nach einer Weile wieder
 	task.delay(Grube.FundVerschwindetNach, function()

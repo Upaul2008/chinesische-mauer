@@ -155,7 +155,7 @@ function Fortschritt.werkzeugHeil(spieler, werkzeugId)
 	if not werkzeug or not w.Freigeschaltet[werkzeugId] then
 		return false
 	end
-	return werkzeug.Haltbarkeit == 0 or (w.Haltbarkeit[werkzeugId] or 0) > 0
+	return GameConfig.werkzeugEwig(werkzeug) or (w.Haltbarkeit[werkzeugId] or 0) > 0
 end
 
 -- Upgrade-Stufe eines Werkzeugs (0 = nicht verbessert)
@@ -239,7 +239,7 @@ function Fortschritt.aktualisieren(spieler)
 	end
 
 	spieler:SetAttribute("Werkzeug", werkzeug.Id)
-	spieler:SetAttribute("WerkzeugHaltbarkeit", if werkzeug.Haltbarkeit > 0 then d.Werkzeuge.Haltbarkeit[werkzeug.Id] or 0 else nil)
+	spieler:SetAttribute("WerkzeugHaltbarkeit", if not GameConfig.werkzeugEwig(werkzeug) then d.Werkzeuge.Haltbarkeit[werkzeug.Id] or 0 else nil)
 	-- Werkzeug-Werte mit seiner Upgrade-Stufe
 	local stufe = d.Werkzeuge.Stufen[werkzeug.Id] or 0
 	local up = GameConfig.WerkzeugUpgrade
@@ -321,7 +321,7 @@ function Fortschritt.werkzeugKaufen(spieler, werkzeugId)
 	local schonFrei = w.Freigeschaltet[werkzeugId] == true
 	local preis = if schonFrei then Fortschritt.nachkaufPreis(spieler, werkzeug) else werkzeug.Preis
 	local voll = Fortschritt.maxHaltbarkeit(spieler, werkzeug)
-	if schonFrei and (w.Haltbarkeit[werkzeugId] or 0) >= voll then
+	if schonFrei and (not GameConfig.WerkzeugAbnutzung or (w.Haltbarkeit[werkzeugId] or 0) >= voll) then
 		return false, werkzeug.Name .. ": noch ganz neu."
 	end
 	if gold.Value < preis then
@@ -365,7 +365,7 @@ end
 function Fortschritt.abnutzen(spieler)
 	local w = Fortschritt.holen(spieler).Werkzeuge
 	local werkzeug = GameConfig.werkzeug(w.Ausgeruestet)
-	if not werkzeug or werkzeug.Haltbarkeit == 0 then
+	if not werkzeug or GameConfig.werkzeugEwig(werkzeug) then
 		return nil -- die Faust hält ewig
 	end
 	local rest = (w.Haltbarkeit[werkzeug.Id] or 0) - (spieler:GetAttribute("Abnutzung") or 1)

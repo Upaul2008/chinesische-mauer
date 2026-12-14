@@ -508,6 +508,10 @@ GameConfig.Mauer = {
 --   UpgradePreis  = Preis für die erste Upgrade-Stufe dieses Werkzeugs (siehe GameConfig.WerkzeugUpgrade)
 --   BrauchtFaehigkeit = erst kaufbar, wenn diese Fähigkeit im Skilltree gelernt ist
 -- Ist ein Werkzeug kaputt, nimmt man automatisch das beste andere, das man noch hat.
+--
+-- WerkzeugAbnutzung = false: Werkzeuge gehen nie kaputt (Haltbarkeit wird dann nicht benutzt).
+-- Einmal kaufen reicht. Mit true kommt die alte Abnutzung zurück.
+GameConfig.WerkzeugAbnutzung = false
 GameConfig.Werkzeuge = {
 	{ Id = "Faust", Name = "Faust", Art = "Faust", Preis = 0, NachkaufPreis = 0, Haltbarkeit = 0, Radius = 2.5, Abklingzeit = 0.8, Reichweite = 14, UpgradePreis = 10, Farbe = Color3.fromRGB(230, 180, 140) },
 	{ Id = "Schraubenzieher", Name = "Schraubenzieher", Art = "Schraubenzieher", Preis = 30, NachkaufPreis = 6, Haltbarkeit = 200, Radius = 2.9, Abklingzeit = 0.7, Reichweite = 16, UpgradePreis = 20, Farbe = Color3.fromRGB(220, 60, 50) },
@@ -544,6 +548,11 @@ function GameConfig.werkzeugUpgradePreis(werkzeug, stufe)
 end
 
 -- So viele Schläge hält ein Werkzeug auf dieser Upgrade-Stufe (0 = ewig)
+-- Hält dieses Werkzeug ewig? (Faust immer, alle anderen, wenn die Abnutzung aus ist)
+function GameConfig.werkzeugEwig(werkzeug)
+	return werkzeug.Haltbarkeit == 0 or not GameConfig.WerkzeugAbnutzung
+end
+
 function GameConfig.werkzeugHaltbarkeit(werkzeug, stufe)
 	return math.floor(werkzeug.Haltbarkeit * (1 + GameConfig.WerkzeugUpgrade.Haltbarkeit * (stufe or 0)) + 0.5)
 end

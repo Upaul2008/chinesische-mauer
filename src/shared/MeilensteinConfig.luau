@@ -23,6 +23,11 @@ MeilensteinConfig.Remote = "MeilensteinErreicht" -- Server -> Client: Banner zei
 MeilensteinConfig.ReiseRemote = "ZumBauendeReisen" -- Client -> Server
 MeilensteinConfig.ReiseTaste = Enum.KeyCode.M
 MeilensteinConfig.ReiseAbklingzeit = 8 -- Sekunden
+-- Der Knopf erscheint erst, wenn die Mauer so viele fertige Abschnitte hat, und nur an der Mauer
+-- selbst (östlich von GameConfig.MauerStrecke.StartX). Sonst wäre er eine Abkürzung vom
+-- Steinbruch zur Mauer, und der Transport (Laufen, Bus, Fahrzeuge) wäre egal.
+MeilensteinConfig.ReiseAbAbschnitten = 3
+MeilensteinConfig.ReiseAbstandVorMauer = 30 -- so weit vor dem Mauerbeginn (Studs) zählt man schon als "an der Mauer"
 
 ----------------------------------------------------------------------
 -- Belohnung
