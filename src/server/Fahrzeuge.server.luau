@@ -218,13 +218,34 @@ local function einsteigenVorbereiten(spieler, modell)
 	prompt.Triggered:Connect(function(wer)
 		local humanoid = wer.Character and wer.Character:FindFirstChildOfClass("Humanoid")
 		if wer == spieler and humanoid and humanoid.Health > 0 and not sitz.Occupant then
+			sitz.Disabled = false
 			sitz:Sit(humanoid)
 		end
 	end)
 
+	local letzterFahrer = nil -- wer zuletzt saß (zum Absetzen neben der Tür)
 	sitz:GetPropertyChangedSignal("Occupant"):Connect(function()
 		local humanoid = sitz.Occupant
 		prompt.Enabled = humanoid == nil
+		if not humanoid and letzterFahrer then
+			-- Ausgestiegen: neben die Fahrertür stellen. Sonst landet man auf dem Fahrzeug,
+			-- berührt den Sitz und sitzt sofort wieder drin. Kurz sperren hilft zusätzlich.
+			local figur = letzterFahrer.Parent
+			letzterFahrer = nil
+			sitz.Disabled = true
+			task.delay(1.5, function()
+				if sitz.Parent then
+					sitz.Disabled = false
+				end
+			end)
+			task.defer(function()
+				if figur and figur.Parent and modell.Parent then
+					local breite = modell:GetExtentsSize().X
+					figur:PivotTo(sitz.CFrame * CFrame.new(-(breite / 2 + 2), 2.5, 0))
+				end
+			end)
+		end
+		letzterFahrer = humanoid
 		if humanoid then
 			local wer = Players:GetPlayerFromCharacter(humanoid.Parent)
 			if wer ~= spieler then

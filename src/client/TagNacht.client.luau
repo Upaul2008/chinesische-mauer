@@ -319,6 +319,21 @@ kasten.BackgroundColor3 = farbe(25, 25, 30)
 kasten.BackgroundTransparency = 0.3
 kasten.Parent = anzeige
 Instance.new("UICorner", kasten).CornerRadius = UDim.new(0, 8)
+
+-- Oben rechts steht schon der Steine-Kasten (Abbau.client.luau, "InventarAnzeige").
+-- Uhr und Wetter stehen links daneben, sonst verdecken sie die Steine-Zahlen.
+task.spawn(function()
+	local inventar = spieler.PlayerGui:WaitForChild("InventarAnzeige", 30)
+	local steineKasten = inventar and inventar:WaitForChild("Kasten", 30)
+	if not steineKasten then
+		return
+	end
+	local function nebenDenSteinen()
+		kasten.Position = UDim2.new(1, -(16 + steineKasten.AbsoluteSize.X + 10), 0, 16)
+	end
+	steineKasten:GetPropertyChangedSignal("AbsoluteSize"):Connect(nebenDenSteinen)
+	nebenDenSteinen()
+end)
 local polster = Instance.new("UIPadding")
 polster.PaddingLeft = UDim.new(0, 10)
 polster.PaddingRight = UDim.new(0, 10)
