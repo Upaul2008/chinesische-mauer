@@ -276,7 +276,10 @@ function Fortschritt.aktualisieren(spieler)
 	-- Verzauberte Steine: jeder Rebirth und jedes Prestige gibt mehr Gold pro Ziegel
 	local p = d.Prestige
 	local verzauberung = GameConfig.verzauberungsFaktor(d.Rebirths, p.Stufe)
-	spieler:SetAttribute("GoldFaktor", faktor("Gold") * verzauberung)
+	-- Bessere Werkzeuge = wertvollere Ziegel (das beste Werkzeug, das man besitzt)
+	local werkzeugGold = GameConfig.werkzeugGold(d.Werkzeuge.Freigeschaltet, d.Werkzeuge.Stufen)
+	spieler:SetAttribute("WerkzeugGold", werkzeugGold)
+	spieler:SetAttribute("GoldFaktor", faktor("Gold") * verzauberung * werkzeugGold)
 	spieler:SetAttribute("Rebirths", d.Rebirths)
 	spieler:SetAttribute("Verzauberung", verzauberung) -- Rebirths und Prestige zusammen
 	spieler:SetAttribute("Prestige", p.Stufe)
@@ -347,7 +350,7 @@ function Fortschritt.werkzeugKaufen(spieler, werkzeugId)
 		return true, werkzeug.Name .. " ist wieder wie neu!"
 	end
 	Statistik.zaehlen(spieler, "Werkzeuge", 1)
-	return true, werkzeug.Name .. " freigeschaltet und gleich in der Hand!"
+	return true, werkzeug.Name .. " freigeschaltet! Jeder Ziegel bringt jetzt x" .. string.format("%.1f", spieler:GetAttribute("WerkzeugGold") or 1) .. " Gold."
 end
 
 function Fortschritt.werkzeugAusruesten(spieler, werkzeugId)

@@ -511,18 +511,23 @@ GameConfig.Mauer = {
 --   Reichweite    = so weit weg (in Studs) darf die Stelle sein
 --   UpgradePreis  = Preis für die erste Upgrade-Stufe dieses Werkzeugs (siehe GameConfig.WerkzeugUpgrade)
 --   BrauchtFaehigkeit = erst kaufbar, wenn diese Fähigkeit im Skilltree gelernt ist
+--   Gold          = so viel mal Gold bringt jeder Ziegel, sobald man dieses Werkzeug besitzt.
+--                   Bessere Werkzeuge schlagen sauberere Steine, daraus werden wertvollere Ziegel.
+--                   Es zählt immer das beste Werkzeug, das man hat (auch wenn man es nicht in der Hand hält).
+--                   So merkt man einen großen Kauf sofort am Gold. Jede Upgrade-Stufe des Werkzeugs gibt
+--                   noch mal WerkzeugUpgrade.Gold dazu (malgenommen).
 -- Ist ein Werkzeug kaputt, nimmt man automatisch das beste andere, das man noch hat.
 --
 -- WerkzeugAbnutzung = false: Werkzeuge gehen nie kaputt (Haltbarkeit wird dann nicht benutzt).
 -- Einmal kaufen reicht. Mit true kommt die alte Abnutzung zurück.
 GameConfig.WerkzeugAbnutzung = false
 GameConfig.Werkzeuge = {
-	{ Id = "Faust", Name = "Faust", Art = "Faust", Preis = 0, NachkaufPreis = 0, Haltbarkeit = 0, Radius = 2.5, Abklingzeit = 0.8, Reichweite = 14, UpgradePreis = 10, Farbe = Color3.fromRGB(230, 180, 140) },
-	{ Id = "Schraubenzieher", Name = "Schraubenzieher", Art = "Schraubenzieher", Preis = 30, NachkaufPreis = 6, Haltbarkeit = 200, Radius = 2.9, Abklingzeit = 0.7, Reichweite = 16, UpgradePreis = 20, Farbe = Color3.fromRGB(220, 60, 50) },
-	{ Id = "Schaufel", Name = "Schaufel", Art = "Schaufel", Preis = 150, NachkaufPreis = 25, Haltbarkeit = 300, Radius = 3.5, Abklingzeit = 0.7, Reichweite = 18, UpgradePreis = 60, Farbe = Color3.fromRGB(150, 155, 160) },
-	{ Id = "Spitzhacke", Name = "Spitzhacke", Art = "Spitzhacke", Preis = 700, NachkaufPreis = 100, Haltbarkeit = 400, Radius = 4.3, Abklingzeit = 0.6, Reichweite = 18, UpgradePreis = 250, Farbe = Color3.fromRGB(90, 120, 160) },
-	{ Id = "Bohrer", Name = "Bohrer", Art = "Bohrer", Preis = 3500, NachkaufPreis = 400, Haltbarkeit = 3000, Radius = 3.0, Abklingzeit = 0.12, Halten = true, Reichweite = 16, UpgradePreis = 1000, Farbe = Color3.fromRGB(240, 170, 30), BrauchtFaehigkeit = "Meisterschmied" },
-	{ Id = "Grabmaschine", Name = "Grabmaschine", Art = "Maschine", Preis = 15000, NachkaufPreis = 1500, Haltbarkeit = 5000, Radius = 5.0, Abklingzeit = 0.15, Halten = true, Reichweite = 26, UpgradePreis = 4000, Farbe = Color3.fromRGB(245, 200, 40), BrauchtFaehigkeit = "Drachenschmiede" },
+	{ Id = "Faust", Name = "Faust", Art = "Faust", Preis = 0, NachkaufPreis = 0, Haltbarkeit = 0, Gold = 1, Radius = 2.5, Abklingzeit = 0.8, Reichweite = 14, UpgradePreis = 10, Farbe = Color3.fromRGB(230, 180, 140) },
+	{ Id = "Schraubenzieher", Name = "Schraubenzieher", Art = "Schraubenzieher", Preis = 30, NachkaufPreis = 6, Haltbarkeit = 200, Gold = 1.5, Radius = 2.9, Abklingzeit = 0.7, Reichweite = 16, UpgradePreis = 20, Farbe = Color3.fromRGB(220, 60, 50) },
+	{ Id = "Schaufel", Name = "Schaufel", Art = "Schaufel", Preis = 150, NachkaufPreis = 25, Haltbarkeit = 300, Gold = 2.5, Radius = 3.5, Abklingzeit = 0.7, Reichweite = 18, UpgradePreis = 60, Farbe = Color3.fromRGB(150, 155, 160) },
+	{ Id = "Spitzhacke", Name = "Spitzhacke", Art = "Spitzhacke", Preis = 700, NachkaufPreis = 100, Haltbarkeit = 400, Gold = 4.5, Radius = 4.3, Abklingzeit = 0.6, Reichweite = 18, UpgradePreis = 250, Farbe = Color3.fromRGB(90, 120, 160) },
+	{ Id = "Bohrer", Name = "Bohrer", Art = "Bohrer", Preis = 3500, NachkaufPreis = 400, Haltbarkeit = 3000, Gold = 8, Radius = 3.0, Abklingzeit = 0.12, Halten = true, Reichweite = 16, UpgradePreis = 1000, Farbe = Color3.fromRGB(240, 170, 30), BrauchtFaehigkeit = "Meisterschmied" },
+	{ Id = "Grabmaschine", Name = "Grabmaschine", Art = "Maschine", Preis = 15000, NachkaufPreis = 1500, Haltbarkeit = 5000, Gold = 15, Radius = 5.0, Abklingzeit = 0.15, Halten = true, Reichweite = 26, UpgradePreis = 4000, Farbe = Color3.fromRGB(245, 200, 40), BrauchtFaehigkeit = "Drachenschmiede" },
 }
 
 -- Jedes Werkzeug kann man im Werkzeugladen einzeln verbessern (Stufe 0 bis MaxStufe).
@@ -534,7 +539,21 @@ GameConfig.WerkzeugUpgrade = {
 	Radius = 0.06, -- +6 % Kuhlengröße pro Stufe
 	Abklingzeit = -0.06, -- 6 % kürzere Pause pro Stufe
 	Haltbarkeit = 0.25, -- hält 25 % länger pro Stufe
+	Gold = 0.1, -- jede Stufe: Ziegel bringen 10 % mehr Gold (malgenommen mit dem Gold des Werkzeugs)
 }
+
+-- Gold-Faktor durch Werkzeuge: das beste Werkzeug, das man besitzt, mit seiner Upgrade-Stufe.
+-- frei = { [WerkzeugId] = true }, stufen = { [WerkzeugId] = Stufe }
+function GameConfig.werkzeugGold(frei, stufen)
+	local bester = 1
+	for _, werkzeug in GameConfig.Werkzeuge do
+		if frei[werkzeug.Id] then
+			local wert = (werkzeug.Gold or 1) * (1 + GameConfig.WerkzeugUpgrade.Gold) ^ ((stufen or {})[werkzeug.Id] or 0)
+			bester = math.max(bester, wert)
+		end
+	end
+	return bester
+end
 
 -- Dynamit: kann man im Werkzeugladen immer kaufen, Stange für Stange.
 -- In der Grube mit der Taste T auf die Stelle werfen, auf die die Maus zeigt.
@@ -682,10 +701,19 @@ GameConfig.Upgrades = {
 	-- Upgrades in der Fabrik (siehe GameConfig.Fabrik)
 	--   BandZeit = -0.07 heißt Fließbänder 7 % schneller     MaschinenZeit = -0.07 heißt Maschinen 7 % schneller
 	--   Stapel = +1 Stein mehr pro Palette                   FabrikLager = +250 Platz im Fabriklager
-	{ Id = "Baender", Station = "Fabrik", Name = "Schnellere Bänder", Text = "Fließbänder laufen schneller", MaxStufe = 10, Preis = 20000, PreisFaktor = 1.5, ProStufe = { BandZeit = -0.07 } },
-	{ Id = "Motoren", Station = "Fabrik", Name = "Stärkere Motoren", Text = "Maschinen arbeiten schneller", MaxStufe = 10, Preis = 25000, PreisFaktor = 1.5, ProStufe = { MaschinenZeit = -0.07 } },
-	{ Id = "Paletten", Station = "Fabrik", Name = "Größere Paletten", Text = "Mehr Steine pro Palette auf dem Band", MaxStufe = 10, Preis = 30000, PreisFaktor = 1.6, ProStufe = { Stapel = 1 } },
-	{ Id = "Fabriklager", Station = "Fabrik", Name = "Größeres Fabriklager", Text = "Mehr Platz für Rohsteine in der Fabrik", MaxStufe = 10, Preis = 15000, PreisFaktor = 1.5, ProStufe = { FabrikLager = 250 } },
+	-- Fabrik-Upgrades wirken exponentiell (siehe GameConfig.FabrikWachstum), darum steigen ihre Preise auch stark.
+	{ Id = "Baender", Station = "Fabrik", Name = "Schnellere Bänder", Text = "Fließbänder laufen 20 % schneller (jede Stufe)", MaxStufe = 10, Preis = 20000, PreisFaktor = 1.8, ProStufe = {} },
+	{ Id = "Motoren", Station = "Fabrik", Name = "Stärkere Motoren", Text = "Maschinen arbeiten 25 % schneller (jede Stufe)", MaxStufe = 12, Preis = 25000, PreisFaktor = 1.9, ProStufe = {} },
+	{ Id = "Paletten", Station = "Fabrik", Name = "Größere Paletten", Text = "Doppelt so viele Steine pro Palette (jede Stufe)", MaxStufe = 10, Preis = 30000, PreisFaktor = 2.3, ProStufe = {} },
+	{ Id = "Fabriklager", Station = "Fabrik", Name = "Größeres Fabriklager", Text = "Doppelt so viel Platz für Rohsteine (jede Stufe)", MaxStufe = 10, Preis = 15000, PreisFaktor = 2.1, ProStufe = {} },
+}
+
+-- Wie stark jede Stufe der Fabrik-Upgrades wirkt (malgenommen, also exponentiell)
+GameConfig.FabrikWachstum = {
+	Baender = 0.8, -- Bandzeit mal 0,8 pro Stufe (20 % schneller)
+	Motoren = 0.75, -- Maschinenzeit mal 0,75 pro Stufe
+	Paletten = 2, -- Steine pro Palette mal 2 pro Stufe
+	Lager = 2, -- Fabriklager mal 2 pro Stufe
 }
 
 -- Das Upgrade, das man an dieser Werkstatt-Station kaufen kann (oder nil)

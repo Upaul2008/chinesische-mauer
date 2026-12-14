@@ -393,8 +393,9 @@ local function werkzeugFensterAktualisieren()
 		local radius = werkzeug.Radius * (1 + UP.Radius * stufe)
 		local pause = werkzeug.Abklingzeit * math.max(0.3, 1 + UP.Abklingzeit * stufe)
 		z.Name.Text = werkzeug.Name .. (if stufe > 0 then "  +" .. stufe else "")
-		z.Werte.Text = "Kuhle " .. zahl(radius) .. "  ·  Pause " .. zahl(pause) .. " s  ·  "
-			.. (if ewig then "geht nie kaputt" else "hält " .. voll .. " Schläge")
+		local ziegelGold = (werkzeug.Gold or 1) * (1 + GameConfig.WerkzeugUpgrade.Gold) ^ stufe
+		z.Werte.Text = "Ziegel x" .. zahl(ziegelGold) .. " Gold  ·  Kuhle " .. zahl(radius) .. "  ·  Pause " .. zahl(pause) .. " s"
+			.. (if ewig then "" else "  ·  hält " .. voll .. " Schläge")
 
 		z.Zeile.BackgroundColor3 = if inDerHand then Color3.fromRGB(70, 82, 60) else MITTEL
 		z.Balken.Visible = frei and not ewig

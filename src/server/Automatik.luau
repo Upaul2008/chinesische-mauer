@@ -133,6 +133,10 @@ function Automatik.werte(spieler)
 		return (skill[name] or 0) + (upgrade[name] or 0)
 	end
 	local m, f = GameConfig.Mitarbeiter, GameConfig.Fabrik
+	-- Fabrik-Upgrades wirken exponentiell: jede Stufe verdoppelt Palette und Lager,
+	-- und macht Bänder und Maschinen um einen festen Anteil schneller (siehe GameConfig.FabrikWachstum)
+	local stufen = Fortschritt.holen(spieler).Upgrades
+	local w = GameConfig.FabrikWachstum
 	return {
 		SteineProMinute = m.SteineProMinute * faktor("HauerTempo"),
 		Bruch = bruch.Id,
@@ -140,10 +144,10 @@ function Automatik.werte(spieler)
 		TraegerLadung = m.TraegerLadung + plus("TraegerLadung"),
 		TraegerTempo = m.TraegerTempo * faktor("TraegerTempo"),
 		LagerGroesse = m.LagerGroesse + plus("LagerGroesse"),
-		FabrikLager = f.LagerGroesse + plus("FabrikLager"),
-		BandZeit = math.max(0.25, f.BandZeit * faktor("BandZeit")),
-		MaschinenFaktor = math.max(0.15, faktor("MaschinenZeit")),
-		Stapel = f.Stapel + math.floor(plus("Stapel")),
+		FabrikLager = (f.LagerGroesse + (skill.FabrikLager or 0)) * w.Lager ^ (stufen.Fabriklager or 0),
+		BandZeit = math.max(0.1, f.BandZeit * (1 + (skill.BandZeit or 0)) * w.Baender ^ (stufen.Baender or 0)),
+		MaschinenFaktor = math.max(0.02, (1 + (skill.MaschinenZeit or 0)) * w.Motoren ^ (stufen.Motoren or 0)),
+		Stapel = f.Stapel * w.Paletten ^ (stufen.Paletten or 0),
 	}
 end
 
