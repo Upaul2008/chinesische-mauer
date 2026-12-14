@@ -25,7 +25,7 @@ WetterConfig.LichterAnAb = 0.35
 WetterConfig.SpielerLicht = {
 	An = true,
 	Reichweite = 16,
-	Helligkeit = 0.8,
+	Helligkeit = 0.5,
 }
 
 ----------------------------------------------------------------------
@@ -41,7 +41,10 @@ WetterConfig.Tags = {
 }
 
 WetterConfig.FensterAnteil = 0.6 -- so viele Fenster leuchten nachts (0.6 = 60 %), die anderen bleiben dunkel
-WetterConfig.FensterFarbe = Color3.fromRGB(255, 205, 130)
+WetterConfig.FensterFarbe = Color3.fromRGB(200, 155, 95) -- etwas gedämpft, sonst blendet es nachts
+
+-- Lampen nachts: so hell leuchten Neon-Lampen und Lichter (1 = volle Stärke). Kleiner = weniger grell.
+WetterConfig.LampenHelligkeit = 0.55
 WetterConfig.LichtReichweite = 400 -- Lichter, die weiter weg sind, bleiben aus (spart Leistung)
 
 -- Fackeln entlang der Mauer und rund um die Grube

@@ -1032,6 +1032,7 @@ local function hudAktualisieren()
 	local werkzeug = GameConfig.werkzeug(spieler:GetAttribute("Werkzeug") or "") or GameConfig.Werkzeuge[1]
 	local stufe = spieler:GetAttribute("WerkzeugStufe") or 0
 	hudName.Text = werkzeug.Name .. (if stufe > 0 then " +" .. stufe else "")
+		.. (if spieler:GetAttribute("WerkzeugWeg") then "  (weggepackt)" else "")
 	local dynamit = spieler:GetAttribute("Dynamit") or 0
 	hudDynamit.Visible = dynamit > 0
 	hudDynamit.Text = "TNT " .. dynamit .. TouchSteuerung.tasteText(GameConfig.Dynamit.Taste)
@@ -1052,6 +1053,18 @@ local function hudAktualisieren()
 end
 
 spieler:GetAttributeChangedSignal("Werkzeug"):Connect(hudAktualisieren)
+spieler:GetAttributeChangedSignal("WerkzeugWeg"):Connect(hudAktualisieren)
+
+-- Taste X (Handy: Knopf "Weg"): Werkzeug wegpacken oder wieder in die Hand nehmen
+TouchSteuerung.knopf("WerkzeugWeg", {
+	Text = "Weg",
+	Taste = Enum.KeyCode.X,
+	Farbe = Color3.fromRGB(110, 90, 60),
+	Reihenfolge = 40,
+	Druecken = function()
+		ladenAktionEvent:FireServer("Wegpacken")
+	end,
+})
 spieler:GetAttributeChangedSignal("WerkzeugHaltbarkeit"):Connect(hudAktualisieren)
 spieler:GetAttributeChangedSignal("WerkzeugStufe"):Connect(hudAktualisieren)
 spieler:GetAttributeChangedSignal("Dynamit"):Connect(hudAktualisieren)

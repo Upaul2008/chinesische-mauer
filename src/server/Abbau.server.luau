@@ -410,6 +410,10 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	if not wurzel then
 		return
 	end
+	-- Werkzeug weggepackt? Beim Graben automatisch wieder in die Hand nehmen.
+	if spieler:GetAttribute("WerkzeugWeg") then
+		Fortschritt.wegpacken(spieler, false)
+	end
 	local reichweite = spieler:GetAttribute("Reichweite") or Abbau.Reichweite
 	if (wurzel.Position - punkt).Magnitude > reichweite + 4 then
 		meldung(spieler, "Zu weit weg! Geh näher ran.")

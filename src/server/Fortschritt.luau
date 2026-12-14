@@ -188,7 +188,12 @@ local function werkzeugInDieHand(spieler)
 	if not wurzel then
 		return
 	end
-	local werkzeug = GameConfig.werkzeug(Fortschritt.holen(spieler).Werkzeuge.Ausgeruestet) or GameConfig.Werkzeuge[1]
+	local w = Fortschritt.holen(spieler).Werkzeuge
+	if w.Weggepackt then
+		WerkzeugModelle.entfernen(figur) -- weggepackt: nichts in der Hand, auch keine Grabmaschine
+		return
+	end
+	local werkzeug = GameConfig.werkzeug(w.Ausgeruestet) or GameConfig.Werkzeuge[1]
 	if WerkzeugModelle.hatSchon(figur, werkzeug.Id) then
 		return
 	end
@@ -359,8 +364,25 @@ function Fortschritt.werkzeugAusruesten(spieler, werkzeugId)
 		return false, "Diese Hacke hast du nicht (oder sie ist kaputt)."
 	end
 	Fortschritt.holen(spieler).Werkzeuge.Ausgeruestet = werkzeugId
+	Fortschritt.holen(spieler).Werkzeuge.Weggepackt = false
 	Fortschritt.aktualisieren(spieler)
 	return true, werkzeug.Name .. " ist jetzt in deiner Hand."
+end
+
+-- Werkzeug wegpacken oder wieder in die Hand nehmen (Taste X). weg = nil heißt umschalten.
+-- Weggepackt hat man nichts in der Hand (auch die Grabmaschine ist weg). Wer in der Grube
+-- gräbt, nimmt es automatisch wieder in die Hand. Wird nicht gespeichert.
+function Fortschritt.wegpacken(spieler, weg)
+	local w = Fortschritt.holen(spieler).Werkzeuge
+	if weg == nil then
+		weg = not w.Weggepackt
+	end
+	w.Weggepackt = weg == true
+	spieler:SetAttribute("WerkzeugWeg", w.Weggepackt or nil)
+	werkzeugInDieHand(spieler)
+	local werkzeug = GameConfig.werkzeug(w.Ausgeruestet)
+	local name = if werkzeug then werkzeug.Name else "Werkzeug"
+	return true, if w.Weggepackt then name .. " weggepackt." else name .. " wieder in der Hand."
 end
 
 -- Die beste Hacke, die der Spieler hat und die noch heil ist

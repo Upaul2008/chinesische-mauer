@@ -19,6 +19,9 @@
 -- geht man in den Baumodus (src/client/FabrikBauen.client.luau) und stellt sie aufs Raster.
 -- Der Server prüft alles noch einmal (gehört dir? hast du noch eine? ist das Feld frei?).
 --
+-- Verteiler schicken Paletten abwechselnd geradeaus, links und rechts weiter. Dampfgeneratoren
+-- liefern Strom (siehe GameConfig.Fabrik). Ohne genug Strom arbeiten die Maschinen langsamer.
+--
 -- Jede aufgestellte Maschine ist ein Model in workspace.Fabrik.Maschinen mit den Attributen
 -- Typ, X, Z, Richtung. Der Baumodus liest sie, um freie Felder zu erkennen.
 
@@ -622,6 +625,52 @@ MASCHINEN_BAU.Zauberer = function(m, cf, maschine)
 	laterne(m, cf * CFrame.new(2.9, 3.45 + 1.5 + 0.1, -2.9))
 end
 
+MASCHINEN_BAU.Verteiler = function(m, cf, maschine)
+	bandBauen(m, cf)
+	-- Drehteller in der Mitte und drei goldene Pfeile: geradeaus, links, rechts
+	local teller = deko(teil("Drehteller", Vector3.new(0.3, 3.2, 3.2), cf * CFrame.new(0, BAND_HOEHE + 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)), maschine.Farbe, Enum.Material.Metal, m))
+	teller.Shape = Enum.PartType.Cylinder
+	anim(teller, "Rad", { Achse = "Y" })
+	for _, w in { 0, 90, -90 } do
+		deko(teil("Richtungspfeil", Vector3.new(1.6, 0.08, 0.4), cf * CFrame.Angles(0, math.rad(w), 0) * CFrame.new(2, BAND_HOEHE + 0.3, 0), GELB, Enum.Material.Neon, m))
+	end
+	for _, z in { -1, 1 } do
+		teil("Pfosten", Vector3.new(0.4, 2.4, 0.4), cf * CFrame.new(-2.6, 1.2, z * 2.6), ROT, Enum.Material.SmoothPlastic, m)
+	end
+	namensschild(m, cf, "Verteiler", 2.2)
+end
+
+MASCHINEN_BAU.Generator = function(m, cf, maschine)
+	-- kein Band: Paletten können hier nicht durch
+	teil("Sockel", Vector3.new(ZELLE - 0.4, 0.6, ZELLE - 0.4), cf * CFrame.new(0, 0.3, 0), Color3.fromRGB(120, 115, 108), Enum.Material.Granite, m)
+	local kessel = teil("Kessel", Vector3.new(ZELLE - 2.2, 3.6, 3.6), cf * CFrame.new(0, 2.6, 0) * CFrame.Angles(0, 0, math.rad(90)), maschine.Farbe, Enum.Material.Metal, m)
+	kessel.Shape = Enum.PartType.Cylinder
+	for _, x in { -1.6, 0, 1.6 } do
+		deko(teil("Ring", Vector3.new(0.25, 3.8, 3.8), cf * CFrame.new(x, 2.6, 0) * CFrame.Angles(0, 0, math.rad(90)), GOLD, Enum.Material.Metal, m)).Shape = Enum.PartType.Cylinder
+	end
+	teil("Schornstein", Vector3.new(1, 3.5, 1), cf * CFrame.new(1.6, 5.8, 0), Color3.fromRGB(60, 58, 55), Enum.Material.Metal, m)
+	local rad = deko(teil("Schwungrad", Vector3.new(0.3, 3, 3), cf * CFrame.new(0, 2.6, -2.5) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(70, 70, 75), Enum.Material.Metal, m))
+	rad.Shape = Enum.PartType.Cylinder
+	anim(rad, "Rad", { Achse = "X", Schnell = 6 })
+	local rauch = deko(teil("Rauchquelle", Vector3.new(1, 0.2, 1), cf * CFrame.new(1.6, 7.6, 0), Color3.new(), nil, m))
+	rauch.Transparency = 1
+	local qualm = partikel("Dampf", rauch, {
+		Color = ColorSequence.new(Color3.fromRGB(220, 220, 225)),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 2.5) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }),
+		Lifetime = NumberRange.new(1.5, 2.5),
+		Speed = NumberRange.new(3, 4),
+		Rate = 6,
+		EmissionDirection = Enum.NormalId.Top,
+	})
+	if qualm then
+		qualm:SetAttribute("Immer", true)
+		qualm.Enabled = true
+	end
+	-- Blitz-Schild: zeigt, dass hier Strom herkommt
+	namensschild(m, cf, "Strom +" .. (maschine.Erzeugt or 0), 4.9)
+end
+
 local function maschineBauen(typ, x, z, richtung)
 	local maschine = GameConfig.maschine(typ)
 	local m = Instance.new("Model")
@@ -787,7 +836,7 @@ local function anzeigen()
 	local werte = Automatik.werte(besitzer)
 	eingangText.Text = "Fabriklager  " .. Automatik.summe(d.Fabriklager) .. " / " .. werte.FabrikLager
 	ausgangText.Text = "Ziegel  " .. Automatik.summe(d.Ziegellager)
-	pultText.Text = if d.Fabrik.Gekauft then "Fabrik" else "Zu verkaufen: " .. F.Preis .. " Gold"
+	pultText.Text = if d.Fabrik.Gekauft then "Fabrik  ·  Strom " .. werte.StromErzeugt .. " / " .. werte.StromBedarf else "Zu verkaufen: " .. F.Preis .. " Gold"
 	local kiste = halle:FindFirstChild("Ziegelkiste")
 	local stapel = kiste and kiste:FindFirstChild("Stapel")
 	if stapel then
@@ -804,6 +853,38 @@ end
 local naechsteAnnahme = 0
 local warAktiv = false
 
+-- Kann eine Palette auf dieses Feld fahren? (Ziegelkiste, oder ein freies Feld mit Band/Maschine,
+-- aber kein Generator)
+local function befahrbar(x, z)
+	if x == ausgangZelle[1] and z == ausgangZelle[2] then
+		return true
+	end
+	local ziel = zelle(x, z)
+	return ziel ~= nil and not ziel.Ware and not GameConfig.maschine(ziel.Typ).Erzeugt
+end
+
+-- Wohin will die Palette auf diesem Feld? Bänder und Maschinen: in Pfeilrichtung.
+-- Verteiler: abwechselnd geradeaus, links, rechts (überspringt Richtungen, die gerade nicht gehen).
+local function zielFeld(feld, x, z)
+	local r = RICHTUNGEN[feld.Richtung]
+	if feld.Typ ~= "Verteiler" then
+		return x + r[1], z + r[2]
+	end
+	local reihenfolge = { feld.Richtung, (feld.Richtung + 1) % 4, (feld.Richtung + 3) % 4 }
+	local start = feld.NaechsterAusgang or 1
+	for i = 0, 2 do
+		local nummer = (start - 1 + i) % 3 + 1
+		local d = RICHTUNGEN[reihenfolge[nummer]]
+		if befahrbar(x + d[1], z + d[2]) then
+			feld.NaechsterAusgang = nummer % 3 + 1
+			return x + d[1], z + d[2]
+		end
+	end
+	return x + r[1], z + r[2] -- nichts frei: geradeaus warten
+end
+
+local stromHinweis = false
+
 local function rasterSchritt()
 	local besitzer = Automatik.besitzer()
 	if not besitzer then
@@ -816,6 +897,9 @@ local function rasterSchritt()
 	local werte = Automatik.werte(besitzer)
 	local jetzt = os.clock()
 	local etwasGeaendert = false
+	if werte.Strom > 0 then
+		stromHinweis = false -- beim nächsten Stromausfall wieder Bescheid sagen
+	end
 
 	-- 1. Maschinen, die mit ihrer Palette fertig sind: Zustand ändern
 	for x = 1, F.Breite do
@@ -838,8 +922,7 @@ local function rasterSchritt()
 			local feld = zellen[x][z]
 			local ware = feld and feld.Ware
 			if ware and jetzt >= ware.Bereit and not ware.FertigBei then
-				local r = RICHTUNGEN[feld.Richtung]
-				local zx, zz = x + r[1], z + r[2]
+				local zx, zz = zielFeld(feld, x, z)
 				if zx == ausgangZelle[1] and zz == ausgangZelle[2] then
 					-- In die Ziegelkiste
 					feld.Ware = nil
@@ -863,14 +946,23 @@ local function rasterSchritt()
 					etwasGeaendert = true
 				else
 					local ziel = zelle(zx, zz)
-					if ziel and not ziel.Ware then
+					local zielMaschine = ziel and GameConfig.maschine(ziel.Typ)
+					local ohneStrom = zielMaschine and zielMaschine.Von == ware.Zustand and werte.Strom <= 0
+					if ohneStrom then
+						-- Kein Strom: Die Maschine kann nicht arbeiten, die Palette wartet davor
+						ware.Bereit = jetzt + 1
+						if not stromHinweis then
+							stromHinweis = true
+							Automatik.meldung(besitzer, "Die Maschinen haben keinen Strom! Stell einen Dampfgenerator in die Fabrik.")
+						end
+					elseif ziel and befahrbar(zx, zz) then
 						feld.Ware = nil
 						ziel.Ware = ware
 						paletteBewegen(ware, zx, zz, werte.BandZeit)
-						local maschine = GameConfig.maschine(ziel.Typ)
+						local maschine = zielMaschine
 						if maschine.Von and maschine.Von == ware.Zustand then
-							-- Die Maschine verarbeitet die Palette
-							local zeit = maschine.Zeit * werte.MaschinenFaktor
+							-- Die Maschine verarbeitet die Palette (mit zu wenig Strom langsamer)
+							local zeit = maschine.Zeit * werte.MaschinenFaktor / werte.Strom
 							ware.FertigBei = jetzt + werte.BandZeit + zeit
 							ware.NeuerZustand = maschine.Zu
 							ware.Bereit = ware.FertigBei
@@ -892,7 +984,9 @@ local function rasterSchritt()
 	-- 3. Steinannahme: neue Palette aufs erste Feld legen
 	if jetzt >= naechsteAnnahme then
 		local erstes = zelle(eingangZelle[1] + 1, eingangZelle[2])
-		if erstes and not erstes.Ware and Automatik.summe(d.Fabriklager) > 0 then
+		local ersteMaschine = erstes and GameConfig.maschine(erstes.Typ)
+		local wartetAufStrom = ersteMaschine and ersteMaschine.Von == "Stein" and werte.Strom <= 0
+		if erstes and not wartetAufStrom and befahrbar(eingangZelle[1] + 1, eingangZelle[2]) and Automatik.summe(d.Fabriklager) > 0 then
 			-- immer nur eine Steinart pro Palette, die wertvollste zuerst
 			for i = #GameConfig.Steinarten, 1, -1 do
 				local id = GameConfig.Steinarten[i].Id
@@ -906,7 +1000,7 @@ local function rasterSchritt()
 					ware.Bereit = jetzt + werte.BandZeit
 					local maschine = GameConfig.maschine(erstes.Typ)
 					if maschine.Von == "Stein" then
-						ware.FertigBei = jetzt + werte.BandZeit + maschine.Zeit * werte.MaschinenFaktor
+						ware.FertigBei = jetzt + werte.BandZeit + maschine.Zeit * werte.MaschinenFaktor / werte.Strom
 						ware.NeuerZustand = maschine.Zu
 						ware.Bereit = ware.FertigBei
 						task.delay(werte.BandZeit, arbeitet, erstes.Modell, true)

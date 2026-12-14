@@ -58,6 +58,7 @@ end
 
 -- Die vier unsichtbaren Kugeln, auf denen das Fahrzeug rutscht
 local function rutschKugeln(modell, breite, vorneZ, hintenZ, radius)
+	radius *= 1.4 -- etwas größere Kugeln: rutschen leichter über Kanten
 	for _, x in { -1, 1 } do
 		for _, z in { vorneZ, hintenZ } do
 			local kugel = teil(modell, "Rad", Vector3.one * radius * 2, CFrame.new(x * (breite / 2 - radius), radius, z), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Ball)

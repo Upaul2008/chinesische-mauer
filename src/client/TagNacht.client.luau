@@ -54,23 +54,23 @@ farbKorrektur.Parent = Lighting
 
 local leuchten = Instance.new("BloomEffect")
 leuchten.Name = "WetterLeuchten"
-leuchten.Threshold = 1.6
-leuchten.Size = 30
-leuchten.Intensity = 0.35
+leuchten.Threshold = 2.2 -- erst sehr helle Stellen leuchten nach (sonst blendet Neon)
+leuchten.Size = 24
+leuchten.Intensity = 0.12
 leuchten.Parent = Lighting
 
 Lighting.GlobalShadows = true
 
 -- Tag- und Nachtwerte für das Licht
 local TAG = {
-	Helligkeit = 2.6,
-	Umgebung = farbe(110, 110, 110), -- Lighting.Ambient (in Innenräumen und Schatten)
-	Draussen = farbe(135, 135, 135), -- Lighting.OutdoorAmbient
+	Helligkeit = 2.0,
+	Umgebung = farbe(100, 100, 100), -- Lighting.Ambient (in Innenräumen und Schatten)
+	Draussen = farbe(118, 118, 118), -- Lighting.OutdoorAmbient
 	Atmo = farbe(199, 205, 215),
 	Abfall = farbe(106, 112, 125),
 }
 local NACHT = {
-	Helligkeit = 1.1,
+	Helligkeit = 0.8,
 	Umgebung = farbe(50, 52, 75),
 	Draussen = farbe(70, 75, 110),
 	Atmo = farbe(60, 70, 100),
@@ -221,9 +221,11 @@ CollectionService:GetInstanceRemovedSignal(TAG_FENSTER):Connect(vergessen(fenste
 local function lampeSchalten(teil, info, an)
 	info.An = an
 	local warNeon = info.Material == Enum.Material.Neon
+	local dimmen = WetterConfig.LampenHelligkeit or 1
 	if an then
 		teil.Material = Enum.Material.Neon
-		teil.Color = teil:GetAttribute("NachtFarbe") or info.Farbe
+		-- dunklere Farbe = Neon leuchtet weniger grell
+		teil.Color = (teil:GetAttribute("NachtFarbe") or info.Farbe):Lerp(Color3.new(0, 0, 0), 1 - dimmen)
 	elseif warNeon then
 		teil.Material = Enum.Material.Glass
 		teil.Color = info.Farbe:Lerp(farbe(90, 85, 75), 0.6)
@@ -234,6 +236,12 @@ local function lampeSchalten(teil, info, an)
 	for _, kind in teil:GetDescendants() do
 		if kind:IsA("Light") or kind:IsA("Fire") or kind:IsA("ParticleEmitter") then
 			kind.Enabled = an
+			if kind:IsA("Light") then
+				-- Gebaute Helligkeit merken, dann gedämpft einschalten
+				local voll = kind:GetAttribute("VolleHelligkeit") or kind.Brightness
+				kind:SetAttribute("VolleHelligkeit", voll)
+				kind.Brightness = voll * dimmen
+			end
 		end
 	end
 end

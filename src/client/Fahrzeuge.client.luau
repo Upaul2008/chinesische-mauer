@@ -62,6 +62,8 @@ local function hatFahrzeug()
 	return next(daten.Besitz) ~= nil
 end
 
+local eigenesNah -- weiter unten (Rufen-Knopf)
+
 ----------------------------------------------------------------------
 -- Bau-Werkzeuge für die Oberfläche
 ----------------------------------------------------------------------
@@ -311,6 +313,22 @@ rufenKnopf.Visible = false
 
 local touchRufen -- runder Knopf auf dem Handy (unten angelegt)
 
+-- Steht dein Fahrzeug gerade nah bei dir, und du sitzt nicht drin?
+eigenesNah = function()
+	if not daten.Unterwegs then
+		return false
+	end
+	local figur = spieler.Character
+	local wurzel = figur and figur:FindFirstChild("HumanoidRootPart")
+	local humanoid = figur and figur:FindFirstChildOfClass("Humanoid")
+	local ordner = workspace:FindFirstChild("Fahrzeuge")
+	local modell = ordner and ordner:FindFirstChild(daten.Unterwegs .. "_" .. spieler.Name)
+	if not wurzel or not modell or not modell.PrimaryPart or (humanoid and humanoid.SeatPart) then
+		return false
+	end
+	return (modell.PrimaryPart.Position - wurzel.Position).Magnitude < 40
+end
+
 local function rufenKnopfAktualisieren()
 	-- Auf dem Handy sitzt unten rechts der Springen-Knopf: dort gibt es stattdessen den runden Knopf "Auto"
 	rufenKnopf.Visible = hatFahrzeug() and not TouchSteuerung.istTouch()
@@ -319,11 +337,16 @@ local function rufenKnopfAktualisieren()
 	end
 	local id = daten.Ausgewaehlt
 	local fahrzeug = id and GameConfig.fahrzeug(id)
-	rufenKnopf.Text = (if fahrzeug then fahrzeug.Name else "Fahrzeug") .. " rufen (" .. Fahren.RufenTaste.Name .. ")"
+	local name = if fahrzeug then fahrzeug.Name else "Fahrzeug"
+	rufenKnopf.Text = if eigenesNah() then name .. " wegpacken (" .. Fahren.RufenTaste.Name .. ")"
+		else name .. " rufen (" .. Fahren.RufenTaste.Name .. ")"
 end
 
 local function rufen()
-	if hatFahrzeug() then
+	-- Steht das eigene Fahrzeug schon neben dir (und du sitzt nicht drin)? Dann wird es weggepackt.
+	if eigenesNah() then
+		aktionEvent:FireServer("Wegschicken")
+	elseif hatFahrzeug() then
 		aktionEvent:FireServer("Rufen", daten.Ausgewaehlt)
 	else
 		aktionEvent:FireServer("Rufen") -- der Server sagt dann, wo es Fahrzeuge gibt
@@ -341,6 +364,12 @@ touchRufen = TouchSteuerung.knopf("FahrzeugRufen", {
 	Sichtbar = false,
 })
 TouchSteuerung.Geaendert:Connect(rufenKnopfAktualisieren)
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		rufenKnopfAktualisieren() -- "rufen" oder "wegpacken", je nachdem, wie nah das Fahrzeug ist
+	end
+end)
 
 local tacho = label(gui, 18, true)
 tacho.AnchorPoint = Vector2.new(0.5, 1)
@@ -447,6 +476,28 @@ local function fahrtStarten(sitz)
 	tacho.Visible = true
 	local tempo = 0 -- Soll-Tempo in Studs pro Sekunde (minus = rückwärts)
 
+	-- Stufenhilfe: Kommt vorne (oder beim Rückwärtsfahren hinten) eine Kante, die höher ist als der
+	-- Boden unter den Rädern, wird das Fahrzeug darüber gehoben. So bleibt man an Bordsteinen,
+	-- Brückenrampen und kleinen Absätzen nicht hängen.
+	local _, groesse = modell:GetBoundingBox()
+	local halbeLaenge = groesse.Z / 2
+	local strahl = RaycastParams.new()
+	strahl.FilterType = Enum.RaycastFilterType.Exclude
+	local function kanteVorne(richtung)
+		strahl.FilterDescendantsInstances = { modell, spieler.Character }
+		local hoechste = nil
+		for _, x in { -1, 0, 1 } do
+			for _, abstand in { 0.5, 2 } do
+				local punkt = fahrgestell.CFrame * Vector3.new(x * groesse.X * 0.35, Fahren.StufeMax + 1, richtung * -(halbeLaenge + abstand))
+				local treffer = workspace:Raycast(punkt, Vector3.new(0, -(Fahren.StufeMax + 4), 0), strahl)
+				if treffer and (not hoechste or treffer.Position.Y > hoechste) then
+					hoechste = treffer.Position.Y
+				end
+			end
+		end
+		return hoechste
+	end
+
 	fahrtVerbindung = RunService.Heartbeat:Connect(function(dt)
 		if not sitz.Parent or not fahrgestell.Parent then
 			fahrtBeenden()
@@ -484,6 +535,20 @@ local function fahrtStarten(sitz)
 			tempo = math.max(ziel, tempo - rate * dt)
 		end
 		vorwaerts.VectorVelocity = Vector3.new(0, 0, -tempo) -- vorne ist -Z
+
+		-- Stufenhilfe (siehe oben)
+		if math.abs(tempo) > 1 then
+			local boden = fahrgestell.Position.Y - 1 -- Unterkante der Räder
+			local kante = kanteVorne(if tempo > 0 then 1 else -1)
+			local stufe = kante and kante - boden
+			if stufe and stufe > 0.15 and stufe <= Fahren.StufeMax then
+				local v = fahrgestell.AssemblyLinearVelocity
+				local hoch = stufe * 10 + 6
+				if v.Y < hoch then
+					fahrgestell.AssemblyLinearVelocity = Vector3.new(v.X, hoch, v.Z)
+				end
+			end
+		end
 
 		-- Lenken: im Stand dreht man sich nicht, rückwärts ist die Lenkung umgekehrt (wie bei echten Autos)
 		local lenkFaktor = math.clamp(math.abs(tempo) / 10, 0, 1)

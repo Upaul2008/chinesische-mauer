@@ -105,17 +105,22 @@ SoundConfig.Effekte = {
 -- werden beim Gebietswechsel weich übergeblendet.
 -- Gebiete stehen in GameConfig.Zonen (Steinbruch bei X = -900, Stadt bei 0, Mauer ab 450).
 SoundConfig.Musik = {
+	-- Alle Lieder im Stil von "Tiny Pickaxe BGM" (fröhliche Spielmusik von DistrokidOfficial, frei nutzbar).
+	-- "Pickaxe (60)" und die kurzen "Pickaxe (30)"-Lieder sind raus (gefielen nicht).
 	Steinbruch = {
 		{ Id = "rbxassetid://76678784642927", Name = "Tiny Pickaxe BGM", Lautstaerke = 0.5 },
-		{ Id = "rbxassetid://1841788978", Name = "Pickaxe (60)", Lautstaerke = 0.5 },
+		{ Id = "rbxassetid://84770156902104", Name = "Mining Fun BGM", Lautstaerke = 0.5 },
+		{ Id = "rbxassetid://74986983996622", Name = "Pixel Pickaxe", Lautstaerke = 0.5 },
 	},
 	Stadt = {
 		{ Id = "rbxassetid://114497440331006", Name = "The Oak Wheel", Lautstaerke = 0.4 },
 		{ Id = "rbxassetid://76678784642927", Name = "Tiny Pickaxe BGM", Lautstaerke = 0.4 },
+		{ Id = "rbxassetid://93310229093873", Name = "Green Hill Cubes BGM", Lautstaerke = 0.4 },
 	},
 	Mauer = {
-		{ Id = "rbxassetid://1841768463", Name = "Pickaxe (30a)", Lautstaerke = 0.5 },
-		{ Id = "rbxassetid://1841768490", Name = "Pickaxe (30b)", Lautstaerke = 0.5 },
+		{ Id = "rbxassetid://93310229093873", Name = "Green Hill Cubes BGM", Lautstaerke = 0.5 },
+		{ Id = "rbxassetid://84770156902104", Name = "Mining Fun BGM", Lautstaerke = 0.5 },
+		{ Id = "rbxassetid://74986983996622", Name = "Pixel Pickaxe", Lautstaerke = 0.5 },
 	},
 }
 SoundConfig.UeberblendZeit = 2.5 -- Sekunden

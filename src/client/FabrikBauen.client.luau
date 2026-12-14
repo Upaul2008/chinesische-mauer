@@ -367,6 +367,8 @@ local TASTEN = {
 	[Enum.KeyCode.Four] = 4,
 	[Enum.KeyCode.Five] = 5,
 	[Enum.KeyCode.Six] = 6,
+	[Enum.KeyCode.Seven] = 7,
+	[Enum.KeyCode.Eight] = 8,
 }
 
 UserInputService.InputBegan:Connect(function(eingabe, vomSpielBenutzt)

@@ -1017,13 +1017,21 @@ GameConfig.Fabrik = {
 	Reichweite = 12, -- so nah muss man am Fabrik-Pult stehen
 	Rand = 12, -- so viel Platz (Studs) ist in der Halle rund um das Raster
 	WandHoehe = 18,
+	-- Strom: Ofen, Presse und Co. brauchen Strom (Feld "Strom"). Den erzeugen Dampfgeneratoren
+	-- ("Erzeugt"). Ist zu wenig Strom da, arbeiten alle Maschinen langsamer (halb so viel Strom
+	-- = halb so schnell). Ganz ohne Generator arbeiten sie gar nicht. Generatoren stehen im Raster,
+	-- aber Paletten können nicht über sie fahren. Man muss also Platz für sie einplanen.
+	-- Verteiler: schickt Paletten abwechselnd geradeaus, nach links und nach rechts. Damit baut man
+	-- mehrere Straßen nebeneinander (eine Straße allein ist so schnell wie ihre langsamste Maschine).
 	Maschinen = {
 		{ Id = "Band", Name = "Fließband", Preis = 500, Taste = "1", Farbe = Color3.fromRGB(60, 62, 70), Text = "Schiebt Paletten in Pfeilrichtung weiter." },
-		{ Id = "Ofen", Name = "Schmelzofen", Preis = 20000, Taste = "2", Von = "Stein", Zu = "Geschmolzen", Zeit = 3, Farbe = Color3.fromRGB(150, 70, 50), Text = "Schmilzt Steine." },
-		{ Id = "Presse", Name = "Formpresse", Preis = 20000, Taste = "3", Von = "Geschmolzen", Zu = "Geformt", Zeit = 2, Farbe = Color3.fromRGB(110, 110, 160), Text = "Presst geschmolzenen Stein in Ziegelform." },
-		{ Id = "Kuehler", Name = "Kühler", Preis = 20000, Taste = "4", Von = "Geformt", Zu = "Ziegel", Zeit = 3, Farbe = Color3.fromRGB(70, 140, 200), Text = "Kühlt die Formen ab, dann sind es fertige Ziegel." },
-		{ Id = "Polierer", Name = "Poliermaschine", Preis = 100000, Taste = "5", Von = "Ziegel", Zu = "Poliert", Zeit = 4, BrauchtFaehigkeit = "Polieren", Farbe = Color3.fromRGB(120, 190, 230), Text = "Poliert Ziegel: +50 % Gold." },
-		{ Id = "Zauberer", Name = "Zaubermaschine", Preis = 300000, Taste = "6", Von = "Ziegel", Zu = "Verzaubert", Zeit = 6, BrauchtFaehigkeit = "Verzaubern", Farbe = Color3.fromRGB(180, 110, 230), Text = "Verzaubert Ziegel: +150 % Gold." },
+		{ Id = "Ofen", Name = "Schmelzofen", Preis = 20000, Taste = "2", Von = "Stein", Zu = "Geschmolzen", Zeit = 3, Strom = 4, Farbe = Color3.fromRGB(150, 70, 50), Text = "Schmilzt Steine." },
+		{ Id = "Presse", Name = "Formpresse", Preis = 20000, Taste = "3", Von = "Geschmolzen", Zu = "Geformt", Zeit = 2, Strom = 3, Farbe = Color3.fromRGB(110, 110, 160), Text = "Presst geschmolzenen Stein in Ziegelform." },
+		{ Id = "Kuehler", Name = "Kühler", Preis = 20000, Taste = "4", Von = "Geformt", Zu = "Ziegel", Zeit = 3, Strom = 3, Farbe = Color3.fromRGB(70, 140, 200), Text = "Kühlt die Formen ab, dann sind es fertige Ziegel." },
+		{ Id = "Polierer", Name = "Poliermaschine", Preis = 100000, Taste = "5", Von = "Ziegel", Zu = "Poliert", Zeit = 4, Strom = 5, BrauchtFaehigkeit = "Polieren", Farbe = Color3.fromRGB(120, 190, 230), Text = "Poliert Ziegel: +50 % Gold." },
+		{ Id = "Zauberer", Name = "Zaubermaschine", Preis = 300000, Taste = "6", Von = "Ziegel", Zu = "Verzaubert", Zeit = 6, Strom = 8, BrauchtFaehigkeit = "Verzaubern", Farbe = Color3.fromRGB(180, 110, 230), Text = "Verzaubert Ziegel: +150 % Gold." },
+		{ Id = "Verteiler", Name = "Verteiler", Preis = 8000, Taste = "7", Farbe = Color3.fromRGB(190, 150, 60), Text = "Schickt Paletten abwechselnd geradeaus, links und rechts weiter. Für mehrere Straßen nebeneinander." },
+		{ Id = "Generator", Name = "Dampfgenerator", Preis = 15000, Taste = "8", Erzeugt = 10, Farbe = Color3.fromRGB(95, 95, 100), Text = "Erzeugt 10 Strom für die Maschinen. Paletten können nicht darüber fahren." },
 	},
 	-- Aussehen der Paletten auf dem Band je nach Zustand
 	Zustaende = {
@@ -1254,6 +1262,7 @@ GameConfig.Fahren = {
 	Lenken = 1.6, -- so schnell dreht sich das Fahrzeug beim Lenken (1.6 = etwa 90° pro Sekunde)
 	RufenTaste = Enum.KeyCode.V, -- Taste zum Herbeirufen
 	RufenPause = 3, -- Sekunden zwischen zwei Mal Rufen
+	StufeMax = 3.5, -- so hohe Kanten (Studs) fährt ein Fahrzeug einfach hoch (Bordstein, Rampe, Absatz)
 	-- Namen der RemoteEvents für die Fahrzeuge (liegen wie die anderen in ReplicatedStorage.Remotes)
 	RemoteAktion = "FahrzeugAktion", -- Client -> Server: "Kaufen", "Rufen", "Wegschicken", "Daten"
 	RemoteDaten = "FahrzeugDaten", -- Server -> Client: was du besitzt, was gerade unterwegs ist

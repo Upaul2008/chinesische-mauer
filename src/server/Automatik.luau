@@ -137,6 +137,15 @@ function Automatik.werte(spieler)
 	-- und macht Bänder und Maschinen um einen festen Anteil schneller (siehe GameConfig.FabrikWachstum)
 	local stufen = Fortschritt.holen(spieler).Upgrades
 	local w = GameConfig.FabrikWachstum
+	-- Strom: was die aufgestellten Maschinen brauchen und die Generatoren erzeugen
+	local d = Automatik.holen(spieler)
+	local bedarf, erzeugt = 0, 0
+	for _, maschine in GameConfig.Fabrik.Maschinen do
+		local anzahl = Automatik.platziertAnzahl(d, maschine.Id)
+		bedarf += (maschine.Strom or 0) * anzahl
+		erzeugt += (maschine.Erzeugt or 0) * anzahl
+	end
+	local strom = if bedarf == 0 then 1 else math.min(1, erzeugt / bedarf)
 	return {
 		SteineProMinute = m.SteineProMinute * faktor("HauerTempo"),
 		Bruch = bruch.Id,
@@ -148,6 +157,9 @@ function Automatik.werte(spieler)
 		BandZeit = math.max(0.1, f.BandZeit * (1 + (skill.BandZeit or 0)) * w.Baender ^ (stufen.Baender or 0)),
 		MaschinenFaktor = math.max(0.02, (1 + (skill.MaschinenZeit or 0)) * w.Motoren ^ (stufen.Motoren or 0)),
 		Stapel = f.Stapel * w.Paletten ^ (stufen.Paletten or 0),
+		StromBedarf = bedarf,
+		StromErzeugt = erzeugt,
+		Strom = strom, -- 1 = genug Strom, 0.5 = Maschinen halb so schnell, 0 = stehen still
 	}
 end
 

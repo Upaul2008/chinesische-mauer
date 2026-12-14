@@ -351,6 +351,9 @@ local function fabrikZeigen()
 		14
 	)
 	text(inhalt, string.format("Band: %.1f s pro Feld   ·   %d Steine pro Palette   ·   Maschinen x%.2f", w.BandZeit, w.Stapel, 1 / w.MaschinenFaktor), 14)
+	local stromOk = (w.StromErzeugt or 0) >= (w.StromBedarf or 0)
+	text(inhalt, string.format('<font color="%s">Strom: %d erzeugt / %d gebraucht%s</font>', if stromOk then "#8CE08C" else "#FF8C6E", w.StromErzeugt or 0, w.StromBedarf or 0,
+		if stromOk then "" elseif (w.StromErzeugt or 0) == 0 then "  ·  Maschinen stehen still! Stell einen Dampfgenerator auf." else string.format("  ·  Maschinen laufen nur mit %d %%", math.floor((w.Strom or 0) * 100))), 14)
 
 	-- Maschinen kaufen
 	local k = karte(Color3.fromRGB(110, 170, 180))

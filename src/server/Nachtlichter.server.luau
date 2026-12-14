@@ -95,8 +95,8 @@ local function fackel(boden, eltern)
 
 	local licht = Instance.new("PointLight")
 	licht.Color = Color3.fromRGB(255, 160, 80)
-	licht.Range = 20
-	licht.Brightness = 1.4
+	licht.Range = 18
+	licht.Brightness = 1
 	licht.Shadows = false
 	licht.Parent = flamme
 

@@ -170,7 +170,10 @@ ladenAktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 	letzteAktion[spieler] = jetzt
 
 	local ok, text
-	if aktion == "WerkzeugKaufen" or aktion == "Ausruesten" or aktion == "WerkzeugUpgraden" or aktion == "DynamitKaufen" then
+	if aktion == "Wegpacken" then
+		-- Werkzeug wegpacken/auspacken geht überall (Taste X)
+		ok, text = Fortschritt.wegpacken(spieler)
+	elseif aktion == "WerkzeugKaufen" or aktion == "Ausruesten" or aktion == "WerkzeugUpgraden" or aktion == "DynamitKaufen" then
 		if not amLaden(spieler, "Werkzeuge") then
 			meldung(spieler, "Geh näher an den Werkzeugladen.")
 			return
