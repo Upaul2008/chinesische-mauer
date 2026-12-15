@@ -339,11 +339,12 @@ pruefe("Erbe: 20 % der Upgrade-Stufen bleiben", Fortschritt.holen(spieler).Upgra
 -- 7. Neuer Skilltree: Sperren nach Rebirth, Kräfte, Runen, Zwillingsschlag
 ----------------------------------------------------------------------
 local kaiser = GameConfig.faehigkeit("Kaiserschmied")
-local okKaiser, grundKaiser = server(function()
+local antwort = server(function()
 	Fortschritt.holen(spieler).Skilltree.Gelernt.Jadeschmied = true
 	Fortschritt.holen(spieler).Skilltree.Punkte += 20
-	return Fortschritt.kannLernen(spieler, kaiser)
+	return { Fortschritt.kannLernen(spieler, kaiser) }
 end)
+local okKaiser, grundKaiser = antwort[1], antwort[2]
 pruefe("Fähigkeit ab 2. Rebirth ist nach 1 Rebirth gesperrt", not okKaiser and tostring(grundKaiser):find("Rebirth") ~= nil, tostring(grundKaiser))
 local radiusVorher = spieler:GetAttribute("Radius") or 0
 server(function()

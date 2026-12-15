@@ -832,23 +832,29 @@ end
 -- Jeder Rebirth wird teurer, wirkt aber auch stärker, und er schaltet Neues frei
 -- (alles mit AbRebirth im Skilltree, bei Upgrades und Werkzeugen; siehe GameConfig.rebirthFreischaltungen).
 GameConfig.Rebirth = {
-	-- Gold pro Ziegel: Jeder Rebirth multipliziert, und jeder spätere noch stärker:
-	-- 1. Rebirth x1,5, 2. x1,75, 3. x2, 4. x2,25, ... (zusammen: x1,5, x2,6, x5,3, x11,8, x29,5, ...)
+	-- Gold pro Ziegel: Jeder Rebirth legt mehr drauf als der davor:
+	-- 1. Rebirth +50 %, 2. +75 %, 3. +100 %, ... (zusammen: x1,5, x2,25, x3,25, x4,5, x6, ...)
 	GoldBonusErster = 0.5,
 	GoldBonusPlus = 0.25,
+	-- Kaiserlicher Segen: Jeder Rebirth macht dich auch schneller, und jeder spätere noch mehr.
+	-- Nach r Rebirths: Tragkraft + TragkraftProRebirth * (1 + 2 + ... + r), Werkstatt mal
+	-- (1 - WerkstattProRebirth) ^ r, Lauftempo + LaufenProRebirth * r (siehe GameConfig.rebirthWirkung)
+	TragkraftProRebirth = 15,
+	WerkstattProRebirth = 0.08,
+	LaufenProRebirth = 1,
 	-- Skillpunkte geschenkt: beim 1. Rebirth 3, beim 2. Rebirth 4, beim 3. Rebirth 5, ...
 	SkillpunkteProRebirth = 3,
 	SkillpunkteMehrProRebirth = 1,
 	-- Bedingungen für den nächsten Rebirth (r = so viele Rebirths hat man schon):
-	--   Mauer:  Abschnitte = ZielAbschnitte * ZielFaktor ^ r   (4, 7, 12, 20, 33, 57, ...)
+	--   Mauer:  Abschnitte = ZielAbschnitte * ZielFaktor ^ r   (10, 16, 24, 37, 58, 90, ...)
 	--   Ziegel: so viele Ziegel musst du seit dem letzten Rebirth selbst gesetzt haben
 	--           (Abschnitte * Ziegel pro Abschnitt * ZielZiegelAnteil)
-	--   Gold:   GoldPreis * GoldPreisFaktor ^ r   (10.000, 40.000, 160.000, ...), wird beim Rebirth bezahlt
-	ZielAbschnitte = 4,
-	ZielFaktor = 1.7,
+	--   Gold:   GoldPreis * GoldPreisFaktor ^ r   (50.000, 300.000, 1,8 Mio., ...), wird beim Rebirth bezahlt
+	ZielAbschnitte = 10,
+	ZielFaktor = 1.55,
 	ZielZiegelAnteil = 1,
-	GoldPreis = 10000,
-	GoldPreisFaktor = 4,
+	GoldPreis = 50000,
+	GoldPreisFaktor = 6,
 	AltarPosition = Vector3.new(428, 0, -50), -- hier steht der Altar (neben dem Anfang der Mauer)
 }
 
@@ -882,9 +888,24 @@ function GameConfig.rebirthGoldFaktor(rebirths)
 	local r = GameConfig.Rebirth
 	local faktor = 1
 	for i = 1, (rebirths or 0) do
-		faktor *= 1 + r.GoldBonusErster + r.GoldBonusPlus * (i - 1)
+		faktor += r.GoldBonusErster + r.GoldBonusPlus * (i - 1)
 	end
 	return faktor
+end
+
+-- Kaiserlicher Segen nach so vielen Rebirths: Wirkung wie bei Fähigkeiten,
+-- z. B. { Tragkraft = 45, ZeitProStein = -0.15, Laufen = 2 } nach 2 Rebirths
+function GameConfig.rebirthWirkung(rebirths)
+	local r = GameConfig.Rebirth
+	local n = rebirths or 0
+	if n <= 0 then
+		return {}
+	end
+	return {
+		Tragkraft = r.TragkraftProRebirth * n * (n + 1) / 2,
+		ZeitProStein = (1 - r.WerkstattProRebirth) ^ n - 1,
+		Laufen = r.LaufenProRebirth * n,
+	}
 end
 
 -- Was schaltet dieser Rebirth frei? (rebirthsGesamt = Zahl nach dem Rebirth, z. B. 1 für den ersten)
@@ -986,8 +1007,8 @@ end
 -- Dafür gibt es für immer: mehr Gold, mehr Siegel pro Rebirth, Skillpunkte, einen Titel
 -- über dem Kopf und eine leuchtende Aura in der Farbe deiner Prestige-Stufe.
 GameConfig.Prestige = {
-	ZielRebirths = 8, -- so viele Rebirths braucht das erste Prestige ...
-	MehrRebirthsProPrestige = 2, -- ... und jedes weitere so viele mehr (8, 10, 12, ...)
+	ZielRebirths = 6, -- so viele Rebirths braucht das erste Prestige ...
+	MehrRebirthsProPrestige = 1, -- ... und jedes weitere so viele mehr (6, 7, 8, ...)
 	GoldBonusProPrestige = 1.5, -- Gold pro Ziegel mal (1 + Prestige * 1,5): x2,5, x4, x5,5, ...
 	SiegelBonusProPrestige = 0.5, -- +50 % Kaisersiegel pro Rebirth für jedes Prestige
 	SkillpunkteProPrestige = 5,

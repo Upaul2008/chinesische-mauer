@@ -336,6 +336,14 @@ function Fortschritt.aktualisieren(spieler)
 	local siegel = Fortschritt.siegelWirkung(spieler)
 	local rune = Fortschritt.runenWirkung(spieler) -- Runen auf dem Werkzeug in der Hand
 	local kraft = Fortschritt.kraftWirkung(spieler) -- gerade laufende Kräfte
+	-- Kaiserlicher Segen aus den Rebirths (seit dem letzten Prestige) zählt wie eine Fähigkeit
+	for name, wert in GameConfig.rebirthWirkung(d.Rebirths) do
+		if name == "Tragkraft" or name == "Laufen" then
+			skill[name] = (skill[name] or 0) + wert
+		else
+			skill[name] = (1 + (skill[name] or 0)) * (1 + wert) - 1
+		end
+	end
 	local werkzeug = GameConfig.werkzeug(d.Werkzeuge.Ausgeruestet) or GameConfig.Werkzeuge[1]
 
 	-- Skilltree, Upgrades, Siegel-Boni, Runen und Kräfte zusammen:

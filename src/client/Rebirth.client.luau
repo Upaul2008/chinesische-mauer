@@ -327,6 +327,10 @@ local function anzeigen(neu)
 	if stufeDanach ~= stufe then
 		gewinn ..= "  (" .. stufeDanach.Name .. "!)"
 	end
+	-- Kaiserlicher Segen: jeder Rebirth macht dich stärker (GameConfig.rebirthWirkung)
+	local segen = GameConfig.rebirthWirkung(info.Rebirths + 1)
+	gewinn ..= "\n• Kaiserlicher Segen: +" .. math.floor(segen.Tragkraft or 0) .. " Tragkraft, Werkstatt "
+		.. math.floor(-(segen.ZeitProStein or 0) * 100 + 0.5) .. " % schneller, +" .. (segen.Laufen or 0) .. " Lauftempo"
 	gewinn ..= "\n• " .. info.Punkte .. " Skillpunkte geschenkt"
 	gewinn ..= "\n• " .. info.SiegelGewinn .. " Kaisersiegel"
 	if info.StartGold > 0 then
