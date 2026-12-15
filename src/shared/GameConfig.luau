@@ -1122,7 +1122,7 @@ end
 -- Spieleinstellungen -> Sicherheit "Studio-Zugriff auf API-Dienste" eingeschaltet ist.
 GameConfig.DataStore = {
 	Name = "Spielstand", -- Name des Speichers bei Roblox
-	Version = 1, -- Version hochzählen = alle fangen mit einem leeren Spielstand neu an (alte Daten bleiben liegen)
+	Version = 2, -- Version hochzählen = alle fangen mit einem leeren Spielstand neu an (alte Daten bleiben liegen)
 	AutoSpeichernSekunden = 120, -- alle so viele Sekunden zwischendurch speichern (0 = nur beim Verlassen)
 	InStudioSpeichern = true, -- false = in Studio nichts laden und speichern (jeder Test startet leer)
 }
