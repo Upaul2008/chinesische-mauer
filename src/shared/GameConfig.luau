@@ -132,28 +132,53 @@ GameConfig.Abbau = {
 --   Darum bekommen Granit, Marmor und Jade ähnlich aussehende Terrain-Materialien, umgefärbt.
 --   Jedes Terrain-Material darf nur zu EINER Steinart gehören (die Farbe gilt überall).
 -- Farbe = so sieht die Steinart aus (auch in der Anzeige oben rechts).
+-- Haerte = wie schwer der Stein abzubauen ist. Haerte 2 = man braucht doppelt so viel
+--   abgegrabenen Stein (doppelt so viele Schläge) für 1 Stein im Inventar. Edle Steine sind
+--   viel mehr wert, sollen aber Arbeit kosten, damit man nicht zu schnell reich wird.
+--   Gilt auch für Dynamit und die Steinhauer (Mitarbeiter).
 GameConfig.Steinarten = {
 	{
 		Id = "Rohstein",
 		Name = "Rohstein",
+		Haerte = 1,
 		Wert = 3,
 		Farbe = Color3.fromRGB(150, 145, 135),
 		Materialien = { Enum.Material.Rock, Enum.Material.Slate, Enum.Material.Basalt },
 	},
-	{ Id = "Sandstein", Name = "Sandstein", Wert = 5, Farbe = Color3.fromRGB(215, 185, 130), Materialien = { Enum.Material.Sandstone } },
-	{ Id = "Granit", Name = "Granit", Wert = 8, Farbe = Color3.fromRGB(175, 105, 95), Materialien = { Enum.Material.Concrete } },
-	{ Id = "Marmor", Name = "Marmor", Wert = 12, Farbe = Color3.fromRGB(235, 235, 228), Materialien = { Enum.Material.Limestone } },
-	{ Id = "Jade", Name = "Jade", Wert = 18, Farbe = Color3.fromRGB(80, 170, 110), Materialien = { Enum.Material.Glacier } },
-	{ Id = "Lavastein", Name = "Lavastein", Wert = 25, Farbe = Color3.fromRGB(70, 40, 35), Materialien = { Enum.Material.CrackedLava } },
+	{ Id = "Sandstein", Name = "Sandstein", Haerte = 1.3, Wert = 5, Farbe = Color3.fromRGB(215, 185, 130), Materialien = { Enum.Material.Sandstone } },
+	{ Id = "Granit", Name = "Granit", Haerte = 2, Wert = 8, Farbe = Color3.fromRGB(175, 105, 95), Materialien = { Enum.Material.Concrete } },
+	{ Id = "Marmor", Name = "Marmor", Haerte = 2.8, Wert = 12, Farbe = Color3.fromRGB(235, 235, 228), Materialien = { Enum.Material.Limestone } },
+	{ Id = "Jade", Name = "Jade", Haerte = 4, Wert = 18, Farbe = Color3.fromRGB(80, 170, 110), Materialien = { Enum.Material.Glacier } },
+	{ Id = "Lavastein", Name = "Lavastein", Haerte = 5, Wert = 25, Farbe = Color3.fromRGB(70, 40, 35), Materialien = { Enum.Material.CrackedLava } },
 	-- Edle Steine: gibt es nur in den neuen Steinbrüchen (siehe GameConfig.Steinbrueche unten).
 	-- ZiegelProStein = so viele Ziegel macht die Werkstatt aus EINEM Stein (ohne Angabe: 1).
-	{ Id = "Obsidian", Name = "Obsidian", Wert = 35, ZiegelProStein = 2, Farbe = Color3.fromRGB(45, 35, 60), Materialien = { Enum.Material.Asphalt } },
-	{ Id = "Bernstein", Name = "Bernstein", Wert = 45, ZiegelProStein = 2, Farbe = Color3.fromRGB(235, 145, 40), Materialien = { Enum.Material.Salt } },
-	{ Id = "Saphir", Name = "Saphir", Wert = 60, ZiegelProStein = 2, Farbe = Color3.fromRGB(45, 85, 210), Materialien = { Enum.Material.Cobblestone } },
-	{ Id = "Mondstein", Name = "Mondstein", Wert = 80, ZiegelProStein = 3, Farbe = Color3.fromRGB(185, 215, 245), Materialien = { Enum.Material.Snow } },
-	{ Id = "Rubin", Name = "Rubin", Wert = 110, ZiegelProStein = 3, Farbe = Color3.fromRGB(205, 30, 55), Materialien = { Enum.Material.Pavement } },
-	{ Id = "Drachenstein", Name = "Drachenstein", Wert = 160, ZiegelProStein = 4, Farbe = Color3.fromRGB(150, 50, 210), Materialien = { Enum.Material.Brick } },
+	{ Id = "Obsidian", Name = "Obsidian", Haerte = 10, Wert = 35, ZiegelProStein = 2, Farbe = Color3.fromRGB(45, 35, 60), Materialien = { Enum.Material.Asphalt } },
+	{ Id = "Bernstein", Name = "Bernstein", Haerte = 12, Wert = 45, ZiegelProStein = 2, Farbe = Color3.fromRGB(235, 145, 40), Materialien = { Enum.Material.Salt } },
+	{ Id = "Saphir", Name = "Saphir", Haerte = 15, Wert = 60, ZiegelProStein = 2, Farbe = Color3.fromRGB(45, 85, 210), Materialien = { Enum.Material.Cobblestone } },
+	{ Id = "Mondstein", Name = "Mondstein", Haerte = 25, Wert = 80, ZiegelProStein = 3, Farbe = Color3.fromRGB(185, 215, 245), Materialien = { Enum.Material.Snow } },
+	{ Id = "Rubin", Name = "Rubin", Haerte = 32, Wert = 110, ZiegelProStein = 3, Farbe = Color3.fromRGB(205, 30, 55), Materialien = { Enum.Material.Pavement } },
+	{ Id = "Drachenstein", Name = "Drachenstein", Haerte = 55, Wert = 160, ZiegelProStein = 4, Farbe = Color3.fromRGB(150, 50, 210), Materialien = { Enum.Material.Brick } },
 }
+
+-- Wie hart ist diese Steinart? (ohne Angabe: 1)
+function GameConfig.haerte(id)
+	local art = GameConfig.steinart(id)
+	return art and art.Haerte or 1
+end
+
+-- Durchschnittliche Härte beim Graben in einer Lage eines Steinbruchs: so viel länger dauert
+-- ein Stein dort als in weichem Rohstein (die Steinhauer rechnen damit, siehe Automatik.luau).
+function GameConfig.lagenHaerte(bruch, lageNummer)
+	local lage = bruch.Lagen[math.clamp(lageNummer or 1, 1, #bruch.Lagen)]
+	local rest, steineProVolumen = 1, 0
+	for id, anteil in lage.Seltene do
+		steineProVolumen += anteil / GameConfig.haerte(id)
+		rest -= anteil
+	end
+	local grund = GameConfig.steinartVonMaterial(lage.Material)
+	steineProVolumen += math.max(0, rest) / GameConfig.haerte(grund and grund.Id or "Rohstein")
+	return 1 / math.max(0.001, steineProVolumen)
+end
 
 -- So viele Ziegel ergibt ein Stein dieser Art in der Werkstatt (normale Steine: 1)
 function GameConfig.ziegelProStein(id)
@@ -222,6 +247,8 @@ GameConfig.Grube = {
 --                   Material = Grundgestein der Lage, Seltene = Chancen auf bessere Steine
 --   Preis         = Gold zum Freischalten (0 = von Anfang an offen)
 --   BrauchtRebirths = so oft muss man schon neu angefangen haben (ohne Angabe: 0)
+--   BrauchtWerkzeug = der Stein ist so hart, dass man mindestens dieses Werkzeug braucht
+--                   (Id aus GameConfig.Werkzeuge; bessere Werkzeuge gehen auch). Dynamit geht immer.
 --   Boden/Fels    = Farbe von Felsboden und Felsbrocken
 ----------------------------------------------------------------------
 local M = Enum.Material
@@ -240,13 +267,14 @@ GameConfig.Steinbrueche = {
 	},
 	{
 		Id = "Canyon",
+		BrauchtWerkzeug = "Schaufel",
 		Name = "Roter Canyon",
-		Text = "Granit und Marmor, tief unten Obsidian und Bernstein (2 Ziegel pro Stein).",
+		Text = "Granit und Marmor, tief unten Obsidian und Bernstein (2 Ziegel pro Stein). Harter Stein: braucht mindestens eine Schaufel.",
 		Position = Vector3.new(-700, 0, -180),
 		Groesse = Vector3.new(70, 0, 76),
 		Breite = 48,
 		Laenge = 48,
-		Preis = 500,
+		Preis = 1500,
 		Boden = Color3.fromRGB(165, 95, 70),
 		Fels = Color3.fromRGB(170, 85, 60),
 		Lagen = {
@@ -262,13 +290,14 @@ GameConfig.Steinbrueche = {
 	},
 	{
 		Id = "Gletscher",
+		BrauchtWerkzeug = "Spitzhacke",
 		Name = "Mondberg",
-		Text = "Marmor und Jade, tief unten Saphir und Mondstein (2 bis 3 Ziegel pro Stein).",
+		Text = "Marmor und Jade, tief unten Saphir und Mondstein (2 bis 3 Ziegel pro Stein). Sehr harter Stein: braucht mindestens eine Spitzhacke.",
 		Position = Vector3.new(-700, 0, 180),
 		Groesse = Vector3.new(70, 0, 76),
 		Breite = 48,
 		Laenge = 48,
-		Preis = 8000,
+		Preis = 25000,
 		Boden = Color3.fromRGB(200, 205, 215),
 		Fels = Color3.fromRGB(170, 180, 195),
 		Lagen = {
@@ -286,13 +315,14 @@ GameConfig.Steinbrueche = {
 	},
 	{
 		Id = "Vulkan",
+		BrauchtWerkzeug = "Bohrer",
 		Name = "Feuerberg",
-		Text = "Lava und Obsidian, tief unten Rubin und Drachenstein (bis 4 Ziegel pro Stein). Braucht 2 Rebirths.",
+		Text = "Lava und Obsidian, tief unten Rubin und Drachenstein (bis 4 Ziegel pro Stein). Braucht 2 Rebirths und mindestens einen Bohrer.",
 		Position = Vector3.new(-560, 0, -180),
 		Groesse = Vector3.new(64, 0, 76),
 		Breite = 48,
 		Laenge = 48,
-		Preis = 150000,
+		Preis = 500000,
 		BrauchtRebirths = 2,
 		Boden = Color3.fromRGB(55, 45, 45),
 		Fels = Color3.fromRGB(70, 50, 45),
@@ -315,6 +345,22 @@ GameConfig.Steinbrueche = {
 GameConfig.Steinbrueche[1].Lagen = GameConfig.Grube.Lagen
 GameConfig.Steinbrueche[1].Breite = GameConfig.Grube.Breite
 GameConfig.Steinbrueche[1].Laenge = GameConfig.Grube.Laenge
+
+-- Reicht das Werkzeug (Id) für den Stein in diesem Steinbruch? Gibt außerdem das nötige Werkzeug zurück.
+function GameConfig.werkzeugReicht(bruch, werkzeugId)
+	if not bruch.BrauchtWerkzeug then
+		return true, nil
+	end
+	local function rang(id)
+		for i, w in GameConfig.Werkzeuge do
+			if w.Id == id then
+				return i
+			end
+		end
+		return 0
+	end
+	return rang(werkzeugId) >= rang(bruch.BrauchtWerkzeug), GameConfig.werkzeug(bruch.BrauchtWerkzeug)
+end
 
 -- Steinbruch über seine Id finden
 function GameConfig.steinbruch(id)

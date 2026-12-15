@@ -51,22 +51,29 @@ local function grubenWert(lagen, abLage, bisAnteil)
 	local n = #lagen
 	local von = abLage or 1
 	local bis = math.max(von, math.min(n, math.ceil(n * (bisAnteil or A.LagenAnteil)) + (von - 1)))
-	local summe, fund, k = 0, 0, 0
+	-- Harte Steine (Haerte) geben pro abgegrabenem Volumen weniger Steine:
+	-- Man gräbt in jeder Lage gleich viel Volumen, harte Steine machen davon einen kleineren Teil aus.
+	local summe, fund, k, steine = 0, 0, 0, 0
 	for i = von, bis do
 		local lage = lagen[i]
 		local basis = G.steinartVonMaterial(lage.Material)
 		local rest = 1
-		local w = 0
+		local w, n = 0, 0 -- Gold und Steine pro Volumen-Einheit
 		for id, anteil in lage.Seltene do
-			w += anteil * steinWert(id)
+			w += anteil / G.haerte(id) * steinWert(id)
+			n += anteil / G.haerte(id)
 			rest -= anteil
 		end
-		w += rest * steinWert(basis and basis.Id or "Rohstein")
+		local grund = basis and basis.Id or "Rohstein"
+		w += rest / G.haerte(grund) * steinWert(grund)
+		n += rest / G.haerte(grund)
 		summe += w
+		steine += n
 		fund += lage.FundChance
 		k += 1
 	end
-	return summe / k, fund / k
+	-- Wert pro Stein, Fund-Chance pro Stein, mittlere Härte (Volumen pro Stein im Vergleich zu Rohstein)
+	return summe / steine, fund / k, k / steine
 end
 
 local FUND_WERT = 0
@@ -180,14 +187,14 @@ local function runde(s, bruchId)
 	local stufe = s.Werkzeuge[w.Id] or 0
 	local up = G.WerkzeugUpgrade
 	local radius = w.Radius * (1 + up.Radius * stufe) * faktor(s, "Kraft") ^ (1 / 3)
-	local proSchlag = (4 / 3 * math.pi * radius ^ 3) * A.TerrainAnteil / G.Abbau.VolumenProStein
+	local bruch = G.steinbruch(bruchId)
+	local wert, fundChance, haerte = grubenWert(bruch.Lagen)
+	local proSchlag = (4 / 3 * math.pi * radius ^ 3) * A.TerrainAnteil / (G.Abbau.VolumenProStein * haerte)
 	local pause = math.max(0.08, w.Abklingzeit * math.max(0.3, 1 + up.Abklingzeit * stufe) * faktor(s, "Abklingzeit")) + (if w.Halten then 0.02 else A.Netz)
 	local tragen = G.Abbau.Tragkraft + plus(s, "Tragkraft")
 	local ladung = if s.Fahrzeug then G.fahrzeug(s.Fahrzeug).Ladeplatz else 0
 	local n = tragen + ladung
 
-	local bruch = G.steinbruch(bruchId)
-	local wert, fundChance = grubenWert(bruch.Lagen)
 	-- Rohsteine bilden auch Funde
 	local zeit = 0
 	local grabZeit = n / proSchlag * pause
@@ -245,6 +252,7 @@ local function automatik(s)
 	end
 	local lage = 1 + plus(s, "HauerLage")
 	local wert = grubenWert(bruch.Lagen, math.min(lage, #bruch.Lagen), 0.01)
+	hauer /= G.lagenHaerte(bruch, math.floor(lage)) -- harter Stein dauert auch für Steinhauer länger
 	if not s.Fabrik or s.Mitarbeiter.Traeger == 0 then
 		-- Ohne Fabrik: Steine liegen im Steinlager, der Spieler nimmt sie mit (spart nur Graben).
 		return 0, 0, hauer
@@ -270,6 +278,10 @@ end
 local function tempo(s)
 	local beste, besterBruch = 0, "Alt"
 	for id in s.Brueche do
+		-- Harter Stein: ohne das nötige Werkzeug kann man dort nicht graben
+		if not G.werkzeugReicht(G.steinbruch(id), bestesWerkzeug(s).Id) then
+			continue
+		end
 		local t, n, gold = runde(s, id)
 		local _, autoGold, hauer = automatik(s)
 		local g = gold / t + autoGold
@@ -351,9 +363,18 @@ local function moeglichkeiten(s)
 	-- Steinbrüche
 	for _, b in G.Steinbrueche do
 		if not s.Brueche[b.Id] and s.RebirthsGesamt >= (b.BrauchtRebirths or 0) then
-			table.insert(liste, { Name = "Steinbruch " .. b.Name, Preis = b.Preis, Art = "Bruch", tun = function(x)
-				x.Brueche[b.Id] = true
-			end })
+			-- Harter Stein: Fehlt das nötige Werkzeug, kauft man es gleich mit
+			local reicht, noetig = G.werkzeugReicht(b, bestesWerkzeug(s).Id)
+			if reicht then
+				table.insert(liste, { Name = "Steinbruch " .. b.Name, Preis = b.Preis, Art = "Bruch", tun = function(x)
+					x.Brueche[b.Id] = true
+				end })
+			elseif not noetig.BrauchtFaehigkeit or s.Gelernt[noetig.BrauchtFaehigkeit] then
+				table.insert(liste, { Name = "Steinbruch " .. b.Name .. " + " .. noetig.Name, Preis = b.Preis + noetig.Preis, Art = "Bruch", tun = function(x)
+					x.Brueche[b.Id] = true
+					x.Werkzeuge[noetig.Id] = x.Werkzeuge[noetig.Id] or 0
+				end })
+			end
 		end
 	end
 	-- Fahrzeuge (nur besser als das jetzige)
@@ -577,7 +598,8 @@ while s.Zeit < ende do
 	end
 	if s.Zeit >= naechsterBericht then
 		local g = tempo(s)
-		table.insert(verlauf, { s.Zeit, g, s.Gold, s.Abschnitte, s.RebirthsGesamt, s.Prestige, bruch, bestesWerkzeug(s).Name })
+		local t, _, _, grab = runde(s, bruch)
+		table.insert(verlauf, { s.Zeit, g, s.Gold, s.Abschnitte, s.RebirthsGesamt, s.Prestige, bruch, bestesWerkzeug(s).Name, grab / t })
 		naechsterBericht += 15 * 60
 	end
 	if s.Abschnitte >= G.rebirthZiel(s.Rebirths) then
@@ -604,9 +626,10 @@ for _, e in s.Ereignisse do
 	end
 end
 print("\nVerlauf alle 15 Minuten:")
-print("     Zeit   Gold/min    Gold  Abschn. Rebirths Prestige  Steinbruch  Werkzeug")
+-- Graben = Anteil einer Runde, den man mit Graben verbringt (der Rest: Wege, Werkstatt, Mauer)
+print("     Zeit   Gold/min    Gold  Abschn. Rebirths Prestige  Steinbruch  Graben  Werkzeug")
 for _, v in verlauf do
-	print(("%9s %9.0f %8.0f %6d %7d %8d    %-10s %s"):format(zeit(v[1]), v[2] * 60, v[3], v[4], v[5], v[6], v[7], v[8]))
+	print(("%9s %9.0f %8.0f %6d %7d %8d    %-10s %4.0f %%  %s"):format(zeit(v[1]), v[2] * 60, v[3], v[4], v[5], v[6], v[7], v[9] * 100, v[8]))
 end
 
 -- Kasino: Wie viel kommt im Schnitt zurück? (muss unter 1 sein)
