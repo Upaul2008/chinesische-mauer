@@ -82,13 +82,13 @@ SkilltreeConfig.Skilltree = {
 		{ Id = "Drachenschmiede", Zweig = "Abbau", Platz = { 1, 3 }, Name = "Ingenieur", Kosten = 5, AbLevel = 18, Braucht = { "Meisterschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Grabmaschine." },
 		{ Id = "StarkeArme3", Zweig = "Abbau", Platz = { 0, 4 }, Name = "Starke Arme III", Kosten = 4, AbLevel = 24, Braucht = { "Sprengmeister1" }, Wirkung = { Kraft = 0.4 } },
 		{ Id = "Steinkenner2", Zweig = "Abbau", Platz = { 0.5, 4 }, Name = "Steinkenner II", Kosten = 5, AbRebirth = 1, Braucht = { "Zwillingsschlag2" }, Wirkung = { Edelader = 0.04 } },
-		{ Id = "Jadeschmied", Zweig = "Abbau", Platz = { 1, 4 }, Name = "Jadeschmied", Kosten = 4, AbRebirth = 1, Braucht = { "Drachenschmiede" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Jadehacke: riesige Kuhlen, jeder Ziegel x22 Gold." },
+		{ Id = "Jadeschmied", Zweig = "Abbau", Platz = { 1, 4 }, Name = "Jadeschmied", Kosten = 4, AbRebirth = 1, Braucht = { "Drachenschmiede" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Jadehacke: riesige Kuhlen, jeder Ziegel x3,2 Gold." },
 		{ Id = "SchnellerSchlag3", Zweig = "Abbau", Platz = { 0, 5 }, Name = "Schneller Schlag III", Kosten = 5, AbLevel = 35, Braucht = { "StarkeArme3" }, Wirkung = { Abklingzeit = -0.15 } },
 		{ Id = "Zwillingsschlag3", Zweig = "Abbau", Platz = { 0.5, 5 }, Name = "Zwillingsschlag III", Kosten = 6, AbRebirth = 2, Braucht = { "Steinkenner2" }, Wirkung = { Doppelschlag = 0.1 } },
-		{ Id = "Kaiserschmied", Zweig = "Abbau", Platz = { 1, 5 }, Name = "Kaiserschmied", Kosten = 6, AbRebirth = 2, Braucht = { "Jadeschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir den Kaiserbohrer: bohrt fast ohne Pause, jeder Ziegel x35 Gold." },
+		{ Id = "Kaiserschmied", Zweig = "Abbau", Platz = { 1, 5 }, Name = "Kaiserschmied", Kosten = 6, AbRebirth = 2, Braucht = { "Jadeschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir den Kaiserbohrer: bohrt fast ohne Pause, jeder Ziegel x4 Gold." },
 		{ Id = "Sprengmeister2", Zweig = "Abbau", Platz = { 0, 6 }, Name = "Sprengmeister II", Kosten = 4, AbLevel = 50, Braucht = { "SchnellerSchlag3" }, Wirkung = { DynamitRadius = 0.4 } },
 		{ Id = "Steinkenner3", Zweig = "Abbau", Platz = { 0.5, 6 }, Name = "Steinkenner III", Kosten = 7, AbRebirth = 3, Braucht = { "Zwillingsschlag3" }, Wirkung = { Edelader = 0.05 } },
-		{ Id = "Drachenschmied", Zweig = "Abbau", Platz = { 1, 6 }, Name = "Drachenschmied", Kosten = 8, AbRebirth = 4, Braucht = { "Kaiserschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Drachenhacke: das stärkste Werkzeug, jeder Ziegel x70 Gold." },
+		{ Id = "Drachenschmied", Zweig = "Abbau", Platz = { 1, 6 }, Name = "Drachenschmied", Kosten = 8, AbRebirth = 4, Braucht = { "Kaiserschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Drachenhacke: das stärkste Werkzeug, jeder Ziegel x5 Gold." },
 		{ Id = "HerrDerBerge", Zweig = "Abbau", Platz = { 0.5, 7 }, Name = "Herr der Berge", Kosten = 10, AbRebirth = 5, Braucht = { "Sprengmeister2", "Steinkenner3", "Drachenschmied" }, Wirkung = { Kraft = 1.0, Abklingzeit = -0.1, Doppelschlag = 0.1 } },
 
 		------------------------------------------------------------------
