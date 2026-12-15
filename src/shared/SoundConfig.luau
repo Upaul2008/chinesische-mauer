@@ -105,22 +105,27 @@ SoundConfig.Effekte = {
 -- werden beim Gebietswechsel weich übergeblendet.
 -- Gebiete stehen in GameConfig.Zonen (Steinbruch bei X = -900, Stadt bei 0, Mauer ab 450).
 SoundConfig.Musik = {
-	-- Alle Lieder im Stil von "Tiny Pickaxe BGM" (fröhliche Spielmusik von DistrokidOfficial, frei nutzbar).
-	-- "Pickaxe (60)" und die kurzen "Pickaxe (30)"-Lieder sind raus (gefielen nicht).
+	-- Nur noch Lieder von "Happy Voxel" (fröhliche Spielmusik ohne Gesang, DistrokidOfficial, frei nutzbar),
+	-- im Stil von "Tiny Pickaxe BGM" und "Mining Fun BGM", die Paul an der Grube und Fabrik gefallen.
+	-- Raus (15.12.2026): "The Oak Wheel" und "Pixel Pickaxe" (andere Künstler, Lied mit Gesang in der Stadt).
+	-- Früher schon raus: "Pickaxe (60)" und die kurzen "Pickaxe (30)"-Lieder.
 	Steinbruch = {
 		{ Id = "rbxassetid://76678784642927", Name = "Tiny Pickaxe BGM", Lautstaerke = 0.5 },
 		{ Id = "rbxassetid://84770156902104", Name = "Mining Fun BGM", Lautstaerke = 0.5 },
-		{ Id = "rbxassetid://74986983996622", Name = "Pixel Pickaxe", Lautstaerke = 0.5 },
+		{ Id = "rbxassetid://127582244484162", Name = "Sunny Mine Day BGM", Lautstaerke = 0.5 },
+		{ Id = "rbxassetid://87764582879259", Name = "Pixel Picnic BGM", Lautstaerke = 0.5 },
 	},
 	Stadt = {
-		{ Id = "rbxassetid://114497440331006", Name = "The Oak Wheel", Lautstaerke = 0.4 },
+		{ Id = "rbxassetid://94358108977594", Name = "Happy Day Theme", Lautstaerke = 0.4 },
+		{ Id = "rbxassetid://78812250134250", Name = "Playful Pixel World BGM", Lautstaerke = 0.4 },
+		{ Id = "rbxassetid://125576180665799", Name = "Soft Pop BGM", Lautstaerke = 0.4 },
 		{ Id = "rbxassetid://76678784642927", Name = "Tiny Pickaxe BGM", Lautstaerke = 0.4 },
-		{ Id = "rbxassetid://93310229093873", Name = "Green Hill Cubes BGM", Lautstaerke = 0.4 },
 	},
 	Mauer = {
 		{ Id = "rbxassetid://93310229093873", Name = "Green Hill Cubes BGM", Lautstaerke = 0.5 },
+		{ Id = "rbxassetid://93300608336548", Name = "Sunny Steps BGM", Lautstaerke = 0.5 },
+		{ Id = "rbxassetid://117688539187648", Name = "Light Adventure BGM", Lautstaerke = 0.5 },
 		{ Id = "rbxassetid://84770156902104", Name = "Mining Fun BGM", Lautstaerke = 0.5 },
-		{ Id = "rbxassetid://74986983996622", Name = "Pixel Pickaxe", Lautstaerke = 0.5 },
 	},
 }
 SoundConfig.UeberblendZeit = 2.5 -- Sekunden
