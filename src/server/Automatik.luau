@@ -71,7 +71,7 @@ local function neueDaten()
 		Steinlager = {},
 		Fabriklager = {},
 		Ziegellager = {},
-		Fabrik = { Gekauft = false, Besitz = {}, Platziert = {} },
+		Fabrik = { Gekauft = false, Besitz = {}, Platziert = {}, Ausbau = 0, Module = {} },
 	}
 end
 
@@ -140,16 +140,28 @@ function Automatik.werte(spieler)
 	-- Strom: was die aufgestellten Maschinen brauchen und die Generatoren erzeugen
 	local d = Automatik.holen(spieler)
 	local bedarf, erzeugt = 0, 0
-	for _, maschine in GameConfig.Fabrik.Maschinen do
-		local anzahl = Automatik.platziertAnzahl(d, maschine.Id)
-		bedarf += (maschine.Strom or 0) * anzahl
-		erzeugt += (maschine.Erzeugt or 0) * anzahl
+	for _, eintrag in d.Fabrik.Platziert do
+		local maschine = GameConfig.maschine(eintrag[1])
+		if maschine then
+			bedarf += (maschine.Strom or 0) * GameConfig.modulWirkung(eintrag[5]).Strom
+			erzeugt += maschine.Erzeugt or 0
+		end
 	end
+	bedarf = math.ceil(bedarf)
 	local strom = if bedarf == 0 then 1 else math.min(1, erzeugt / bedarf)
+	-- Wie viele Steine schafft jede Maschine auf einmal? (Kapazitäts-Upgrades der Gruppen)
+	local kapazitaet = {}
+	for _, maschine in GameConfig.Fabrik.Maschinen do
+		if maschine.Kapazitaet then
+			kapazitaet[maschine.Id] = GameConfig.maschinenKapazitaet(maschine, stufen)
+		end
+	end
+	local hauerLage = math.clamp(1 + math.floor(plus("HauerLage")), 1, #bruch.Lagen)
 	return {
-		SteineProMinute = m.SteineProMinute * faktor("HauerTempo"),
+		-- Harter Stein (GameConfig.Steinarten, Haerte) dauert auch für Steinhauer länger
+		SteineProMinute = m.SteineProMinute * faktor("HauerTempo") / GameConfig.lagenHaerte(bruch, hauerLage),
 		Bruch = bruch.Id,
-		HauerLage = math.clamp(1 + math.floor(plus("HauerLage")), 1, #bruch.Lagen),
+		HauerLage = hauerLage,
 		TraegerLadung = m.TraegerLadung + plus("TraegerLadung"),
 		TraegerTempo = m.TraegerTempo * faktor("TraegerTempo"),
 		LagerGroesse = m.LagerGroesse + plus("LagerGroesse"),
@@ -160,6 +172,8 @@ function Automatik.werte(spieler)
 		StromBedarf = bedarf,
 		StromErzeugt = erzeugt,
 		Strom = strom, -- 1 = genug Strom, 0.5 = Maschinen halb so schnell, 0 = stehen still
+		Kapazitaet = kapazitaet, -- [MaschinenId] = Steine auf einmal
+		Tiefe = GameConfig.fabrikTiefe(d.Fabrik.Ausbau), -- so viele Reihen sind frei
 	}
 end
 
@@ -243,6 +257,31 @@ function Automatik.geaendert(spieler)
 	end
 end
 
+-- Darf der Spieler die Fabrik kaufen? Gibt true zurück oder false und einen Text, warum nicht.
+-- (Die eine Stelle für die Freischaltung: Wer die Fabrik später z. B. erst nach einem Rebirth
+-- freischalten will, ändert nur diese Funktion. Fenster und Kauf fragen beide hier nach.)
+function Automatik.fabrikErlaubt(spieler)
+	local f = GameConfig.Fabrik
+	if not Fortschritt.hatGelernt(spieler, f.BrauchtFaehigkeit) then
+		local faehigkeit = GameConfig.faehigkeit(f.BrauchtFaehigkeit)
+		return false, "Lerne zuerst \"" .. (faehigkeit and faehigkeit.Name or f.BrauchtFaehigkeit) .. "\" im Skilltree (Zweig Betrieb)."
+	end
+	return true, nil
+end
+
+-- Wie viele Module dieser Sorte stecken gerade in aufgestellten Maschinen?
+function Automatik.modulBenutzt(d, id)
+	local n = 0
+	for _, eintrag in d.Fabrik.Platziert do
+		for _, m in GameConfig.modulListe(eintrag[5]) do
+			if m == id then
+				n += 1
+			end
+		end
+	end
+	return n
+end
+
 -- Wie viele Maschinen dieser Sorte stehen gerade auf dem Raster?
 function Automatik.platziertAnzahl(d, typ)
 	local n = 0
@@ -276,7 +315,15 @@ local function datenBauen(spieler)
 			gelernt[maschine.BrauchtFaehigkeit] = Fortschritt.hatGelernt(spieler, maschine.BrauchtFaehigkeit)
 		end
 	end
+	local module = {}
+	for _, modul in GameConfig.Fabrik.Module do
+		module[modul.Id] = { Besitz = d.Fabrik.Module[modul.Id] or 0, Benutzt = Automatik.modulBenutzt(d, modul.Id) }
+	end
+	local erlaubt, erlaubtText = Automatik.fabrikErlaubt(spieler)
 	return {
+		FabrikErlaubt = erlaubt,
+		FabrikErlaubtText = erlaubtText,
+		Module = module,
 		IstBesitzer = besitzer == spieler,
 		Besitzer = besitzer and besitzer.DisplayName,
 		Gelernt = gelernt,
@@ -284,7 +331,8 @@ local function datenBauen(spieler)
 		Steinlager = table.clone(d.Steinlager),
 		Fabriklager = table.clone(d.Fabriklager),
 		Ziegellager = table.clone(d.Ziegellager),
-		Fabrik = { Gekauft = d.Fabrik.Gekauft, Besitz = table.clone(d.Fabrik.Besitz), Platziert = platziert },
+		Fabrik = { Gekauft = d.Fabrik.Gekauft, Besitz = table.clone(d.Fabrik.Besitz), Platziert = platziert, Ausbau = d.Fabrik.Ausbau or 0 },
+		Level = Fortschritt.level(spieler),
 		Stufen = stufen,
 		Werte = Automatik.werte(spieler),
 	}
@@ -366,14 +414,18 @@ function Automatik.speichern(spieler)
 	end
 	local platziert = {}
 	for _, eintrag in d.Fabrik.Platziert do
-		table.insert(platziert, { eintrag[1], eintrag[2], eintrag[3], eintrag[4] })
+		local kopie = { eintrag[1], eintrag[2], eintrag[3], eintrag[4] }
+		if eintrag[5] and eintrag[5] ~= "" then
+			kopie[5] = eintrag[5]
+		end
+		table.insert(platziert, kopie)
 	end
 	return {
 		Mitarbeiter = table.clone(d.Mitarbeiter),
 		Steinlager = steinlager,
 		Fabriklager = fabriklager,
 		Ziegellager = table.clone(d.Ziegellager),
-		Fabrik = { Gekauft = d.Fabrik.Gekauft, Besitz = table.clone(d.Fabrik.Besitz), Platziert = platziert },
+		Fabrik = { Gekauft = d.Fabrik.Gekauft, Besitz = table.clone(d.Fabrik.Besitz), Platziert = platziert, Ausbau = d.Fabrik.Ausbau or 0, Module = table.clone(d.Fabrik.Module) },
 		Zeit = os.time(), -- für die Arbeit, während der Spieler weg ist
 	}
 end
@@ -439,6 +491,9 @@ function Automatik.fertigungsstrasse(spieler)
 		return nil
 	end
 	local werte = Automatik.werte(spieler)
+	if werte.Strom <= 0 then
+		return nil -- ohne Strom steht alles still
+	end
 	local felder = {}
 	for _, eintrag in d.Fabrik.Platziert do
 		felder[eintrag[2] .. "," .. eintrag[3]] = eintrag
@@ -457,7 +512,9 @@ function Automatik.fertigungsstrasse(spieler)
 		local zeit = werte.BandZeit
 		if maschine.Von == zustand then
 			zustand = maschine.Zu
-			zeit += maschine.Zeit * werte.MaschinenFaktor
+			-- eine volle Palette braucht so viele Durchgänge, wie die Kapazität verlangt (mit den Modulen der Maschine)
+			local modul = GameConfig.modulWirkung(feld[5])
+			zeit += GameConfig.paletteZeit(maschine, werte.Stapel, werte.Kapazitaet[maschine.Id] * modul.Kapazitaet, werte.MaschinenFaktor * modul.Zeit) / werte.Strom
 		end
 		langsamste = math.max(langsamste, zeit)
 		local r = GameConfig.FabrikRichtungen[feld[4]]
@@ -518,16 +575,38 @@ function Automatik.laden(spieler, stand)
 	local fabrik = if type(stand.Fabrik) == "table" then stand.Fabrik else {}
 	d.Fabrik.Gekauft = fabrik.Gekauft == true
 	d.Fabrik.Besitz = zahlenKopie(fabrik.Besitz, GameConfig.maschine)
+	d.Fabrik.Module = zahlenKopie(fabrik.Module, GameConfig.fabrikModul)
 	d.Fabrik.Platziert = {}
+	d.Fabrik.Ausbau = if type(fabrik.Ausbau) == "number" then math.clamp(math.floor(fabrik.Ausbau), 0, #GameConfig.Fabrik.Ausbau.Preise) else 0
 	local f = GameConfig.Fabrik
+	local tiefe = GameConfig.fabrikTiefe(d.Fabrik.Ausbau)
 	local belegt = {}
 	for _, eintrag in if type(fabrik.Platziert) == "table" then fabrik.Platziert else {} do
 		local typ, x, z, r = eintrag[1], eintrag[2], eintrag[3], eintrag[4]
 		if GameConfig.maschine(typ) and type(x) == "number" and type(z) == "number" and type(r) == "number"
-			and x >= 1 and x <= f.Breite and z >= 1 and z <= f.Tiefe and not belegt[x .. "," .. z]
+			and x >= 1 and x <= f.Breite and z >= 1 and z <= tiefe and not belegt[x .. "," .. z]
 			and Automatik.platziertAnzahl(d, typ) < (d.Fabrik.Besitz[typ] or 0) then
 			belegt[x .. "," .. z] = true
-			table.insert(d.Fabrik.Platziert, { typ, x, z, r % 4 })
+			local neu = { typ, x, z, r % 4 }
+			-- Module nur, wenn die Maschine etwas verarbeitet und man so viele besitzt
+			if GameConfig.maschine(typ).Von then
+				local erlaubt = {}
+				for _, id in GameConfig.modulListe(eintrag[5]) do
+					local schon = 0
+					for _, e in erlaubt do
+						if e == id then
+							schon += 1
+						end
+					end
+					if Automatik.modulBenutzt(d, id) + schon < (d.Fabrik.Module[id] or 0) then
+						table.insert(erlaubt, id)
+					end
+				end
+				if #erlaubt > 0 then
+					neu[5] = table.concat(erlaubt, ",")
+				end
+			end
+			table.insert(d.Fabrik.Platziert, neu)
 		end
 	end
 

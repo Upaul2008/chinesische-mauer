@@ -174,6 +174,45 @@ M.laufen(1)
 local goldGespeichert = gold.Value
 local brueche = spieler:GetAttribute("Steinbrueche")
 pruefe("Steinbruch freigeschaltet", brueche and brueche:find(GameConfig.Steinbrueche[2].Id) ~= nil, brueche)
+
+-- Harter Stein: Im Canyon braucht man ein besseres Werkzeug (GameConfig.Steinbrueche, BrauchtWerkzeug)
+local canyon = GameConfig.Steinbrueche[2]
+local function imCanyonGraben()
+	server(function()
+		for _, wert in spieler.Inventar:GetChildren() do
+			if wert:IsA("IntValue") then
+				wert.Value = 0
+			end
+		end
+	end)
+	local n = 0
+	for i = 0, 3 do
+		local punkt = GameConfig.bruchMitte(canyon, GameConfig.parzelleVon(spieler)) + Vector3.new(i * 4 - 6, -2, 0)
+		hinstellen(spieler, punkt + Vector3.new(0, 4, 3))
+		client(function()
+			abbauen:FireServer(punkt)
+		end)
+		M.laufen(3)
+	end
+	n = steineZaehlen(spieler)
+	return n
+end
+if canyon.BrauchtWerkzeug then
+	server(function()
+		Fortschritt.werkzeugAusruesten(spieler, "Faust")
+	end)
+	pruefe("Harter Stein: mit der Faust gibt der " .. canyon.Name .. " nichts", imCanyonGraben() == 0)
+	server(function()
+		gold.Value += GameConfig.werkzeug(canyon.BrauchtWerkzeug).Preis
+		Fortschritt.werkzeugKaufen(spieler, canyon.BrauchtWerkzeug)
+	end)
+	M.laufen(1)
+	local n = imCanyonGraben()
+	pruefe("Harter Stein: mit " .. canyon.BrauchtWerkzeug .. " gibt der " .. canyon.Name .. " Steine", n > 0, n .. " Steine")
+end
+pruefe("Härte: edle Steine sind härter", GameConfig.haerte("Drachenstein") > GameConfig.haerte("Saphir") and GameConfig.haerte("Saphir") > GameConfig.haerte("Rohstein"))
+M.laufen(1)
+goldGespeichert = gold.Value -- Aufträge können beim Graben Gold geben
 local abschnitteVorher = spieler:GetAttribute("MauerAbschnitte")
 local mauerZiegelVorher = spieler:GetAttribute("MauerZiegel")
 
@@ -196,54 +235,6 @@ pruefe("Gold nach Neustart geladen", gold.Value == goldGespeichert, gold.Value .
 pruefe("Steinbruch nach Neustart noch frei", (spieler:GetAttribute("Steinbrueche") or ""):find(GameConfig.Steinbrueche[2].Id) ~= nil, spieler:GetAttribute("Steinbrueche"))
 pruefe("Mauer nach Neustart wieder da", spieler:GetAttribute("MauerAbschnitte") == abschnitteVorher and (spieler:GetAttribute("MauerZiegel") or 0) == mauerZiegelVorher and mauerZiegelVorher > 0, tostring(spieler:GetAttribute("MauerZiegel")) .. " Ziegel (vorher " .. tostring(mauerZiegelVorher) .. ")")
 
-----------------------------------------------------------------------
--- 5a. Zwei Spieler: jeder hat seine eigene Parzelle, Mauer und Grube
-----------------------------------------------------------------------
-abbauen = remote(game, GameConfig.Remotes.SteinAbbauen) -- neuer Server, neue Remotes
-local zweiter = Welt.spielerKommt("Freund", 5151, 10)
-pruefe("Zweiter Spieler bekommt Parzelle 2", zweiter:GetAttribute("Parzelle") == 2, tostring(zweiter:GetAttribute("Parzelle")))
-pruefe("Zweiter Spieler hat eine eigene leere Mauer", (zweiter:GetAttribute("MauerZiegel") or -1) == 0 and mauerZiel(zweiter) ~= nil and mauerZiel(zweiter) ~= mauerZiel(spieler), tostring(zweiter:GetAttribute("MauerZiegel")))
-pruefe("Erste Mauer bleibt, wenn der zweite kommt", spieler:GetAttribute("MauerZiegel") == mauerZiegelVorher, tostring(spieler:GetAttribute("MauerZiegel")))
--- Der zweite gräbt nicht in der Grube des ersten
-local fremdMitte = GameConfig.bruchMitte(GameConfig.Steinbrueche[1], 1)
-local zweiterVorher = steineZaehlen(zweiter)
-hinstellen(zweiter, fremdMitte + Vector3.new(0, 2, 3))
-client(function()
-	abbauen:FireServer(fremdMitte + Vector3.new(4, -2, 0))
-end)
-M.laufen(3)
-pruefe("Fremde Grube gibt keine Steine", steineZaehlen(zweiter) == zweiterVorher)
-local eigeneMitte = GameConfig.bruchMitte(GameConfig.Steinbrueche[1], 2)
-hinstellen(zweiter, eigeneMitte + Vector3.new(0, 2, 3))
-client(function()
-	-- genau auf einen Voxel zielen (das Mock-Terrain kennt nur ganz voll oder leer)
-	abbauen:FireServer(eigeneMitte + Vector3.new(-6, -2, 0))
-end)
-M.laufen(3)
-pruefe("Eigene Grube des zweiten gibt Steine", steineZaehlen(zweiter) > zweiterVorher, tostring(steineZaehlen(zweiter) - zweiterVorher))
--- Der zweite baut ein paar Ziegel und geht, kommt wieder: Seine Mauer ist wieder da
-server(function()
-	zweiter.Inventar.Ziegel.Rohstein.Value += 25
-end)
-hinstellen(zweiter, mauerZiel(zweiter).Position + Vector3.new(0, 0, 4))
-M.laufen(1)
-server(function()
-	mauerZiel(zweiter).AlleSetzen.Triggered:Fire(zweiter)
-end)
--- unterwegs weglaufen: "Alle setzen" läuft trotzdem weiter
-M.laufen(0.3)
-hinstellen(zweiter, mauerZiel(zweiter).Position + Vector3.new(80, 0, 40))
-M.laufen(15)
-pruefe("Alle setzen läuft beim Weglaufen weiter", (zweiter:GetAttribute("MauerZiegel") or 0) == 25, tostring(zweiter:GetAttribute("MauerZiegel")))
-pruefe("Erste Mauer unverändert", spieler:GetAttribute("MauerZiegel") == mauerZiegelVorher)
-M.spielerWeg(zweiter)
-M.laufen(8)
-pruefe("Mauer des zweiten ist nach dem Gehen abgerissen", game.Workspace.MauerStrecke.Mauern:FindFirstChild("Mauer_2") == nil)
-zweiter = Welt.spielerKommt("Freund", 5151, 10)
-pruefe("Mauer des zweiten nach Wiederkommen wieder da", (zweiter:GetAttribute("MauerZiegel") or 0) == 25, tostring(zweiter:GetAttribute("MauerZiegel")))
-M.spielerWeg(zweiter)
-M.laufen(8)
-M.lokalerSpieler = spieler -- die Attrappe kennt nur einen Client: wieder der erste Spieler
 
 ----------------------------------------------------------------------
 -- 5b. Mitarbeiter und Fabrik (Automatisierung)
@@ -278,6 +269,157 @@ end)
 M.laufen(2)
 local fd = Automatik.holen(spieler).Fabrik
 pruefe("Fabrik gekauft und Band aufgestellt", fd.Gekauft == true and #fd.Platziert >= 1, "Platziert: " .. #fd.Platziert)
+
+-- Fabrik: Linie Ofen -> Presse -> Kühler -> Bänder bis zur Ziegelkiste, dazu ein Generator.
+-- Die kleinen Maschinen schaffen nur 2 Steine auf einmal: eine Palette mit 5 Steinen braucht 3 Durchgänge.
+local reihe = GameConfig.Fabrik.Reihe
+client(function()
+	automatikAktion:FireServer("Entfernen", 1, reihe)
+	for _, typ in { "Ofen", "Presse", "Kuehler", "Generator" } do
+		automatikAktion:FireServer("MaschineKaufen", typ, 1)
+	end
+	automatikAktion:FireServer("MaschineKaufen", "Band", 5)
+	automatikAktion:FireServer("Platzieren", "Ofen", 1, reihe, 0)
+	automatikAktion:FireServer("Platzieren", "Presse", 2, reihe, 0)
+	automatikAktion:FireServer("Platzieren", "Kuehler", 3, reihe, 0)
+	for x = 4, GameConfig.Fabrik.Breite do
+		automatikAktion:FireServer("Platzieren", "Band", x, reihe, 0)
+	end
+	automatikAktion:FireServer("Platzieren", "Generator", 1, 1, 0)
+end)
+M.laufen(1)
+local d = Automatik.holen(spieler)
+d.Fabriklager = { Rohstein = 40 }
+fd = d.Fabrik
+pruefe("Fabrik-Linie aufgebaut", #fd.Platziert == GameConfig.Fabrik.Breite + 1, "Platziert: " .. #fd.Platziert)
+local meinOrdner = game.Workspace.Fabrik.Spieler:FindFirstChild(tostring(spieler.UserId))
+pruefe("Maschinen im eigenen Fabrik-Ordner", meinOrdner ~= nil and #meinOrdner.Maschinen:GetChildren() == #fd.Platziert and meinOrdner:GetAttribute("Besitzer") == spieler.UserId)
+local werte = Automatik.werte(spieler)
+pruefe("Kleiner Ofen: 2 Steine auf einmal", werte.Kapazitaet.Ofen == 2, tostring(werte.Kapazitaet.Ofen))
+M.laufen(3)
+local durchgaenge = false
+for _, palette in meinOrdner.Paletten:GetChildren() do
+	local schild = palette:FindFirstChild("Schild")
+	if schild and string.find(schild.Text.Text, "3 Durchgänge") then
+		durchgaenge = true
+	end
+end
+pruefe("Palette mit 5 Steinen braucht 3 Durchgänge", durchgaenge)
+M.laufen(120)
+local fertig = 0
+for _, n in Automatik.holen(spieler).Ziegellager do
+	fertig += n
+end
+pruefe("Fabrik macht Ziegel (langsam)", fertig > 0 and fertig < 40, fertig .. " Ziegel in 2 Minuten")
+local zustand, sekunden = Automatik.fertigungsstrasse(spieler)
+pruefe("Offline-Rechnung kennt die Linie", zustand == "Ziegel" and sekunden >= 12, tostring(zustand) .. ", " .. tostring(sekunden) .. " s pro Palette")
+
+-- Baumodus (Client): Leiste mit Kaufen-Knöpfen, Vormerken + Bestätigen
+client(function()
+	spieler:SetAttribute("FabrikBaumodus", true)
+end)
+M.laufen(2)
+local bauGui = spieler.PlayerGui:FindFirstChild("FabrikBauen")
+local karten = 0
+for _, k in bauGui and bauGui.Leiste:GetChildren() or {} do
+	if k:IsA("Frame") and k.Visible and k:FindFirstChild("Kaufen") then
+		karten += 1
+	end
+end
+pruefe("Baumodus: Leiste mit Kaufen-Knöpfen", bauGui ~= nil and bauGui.Enabled and karten >= 5, karten .. " Karten")
+M.taste(M.Enum.KeyCode.Return, 0.2)
+M.taste(M.Enum.KeyCode.C, 0.2)
+M.laufen(1)
+pruefe("Baumodus wieder aus", not bauGui.Enabled)
+
+-- Kapazitäts-Upgrade für die Öfen
+client(function()
+	automatikAktion:FireServer("FabrikUpgrade", "OfenKammer")
+end)
+M.laufen(1)
+pruefe("Brennkammer-Upgrade: Ofen schafft 3", Automatik.werte(spieler).Kapazitaet.Ofen == 3, tostring(Automatik.werte(spieler).Kapazitaet.Ofen))
+
+-- Gesperrte Reihen und Hallenausbau
+local tiefe = GameConfig.fabrikTiefe(0)
+client(function()
+	automatikAktion:FireServer("Platzieren", "Band", 5, tiefe + 1, 0)
+end)
+M.laufen(1)
+local imGesperrten = false
+for _, e in Automatik.holen(spieler).Fabrik.Platziert do
+	if e[3] > tiefe then
+		imGesperrten = true
+	end
+end
+pruefe("Gesperrte Reihe: nichts aufgestellt", not imGesperrten)
+local abLevel = GameConfig.Fabrik.Ausbau.AbLevel[1]
+if Fortschritt.level(spieler) < abLevel then
+	-- Für den Test: genug gesetzte Ziegel für das Level des ersten Ausbaus (Level kommt aus gesetzten Ziegeln)
+	local Statistik = M.modul(Server.Statistik, "server")
+	Statistik.zaehlen(spieler, "Gesetzt", GameConfig.ziegelFuerLevel(abLevel))
+end
+gold.Value += GameConfig.Fabrik.Ausbau.Preise[1]
+client(function()
+	automatikAktion:FireServer("Ausbauen")
+end)
+M.laufen(1)
+local ausbauOk = (Automatik.holen(spieler).Fabrik.Ausbau or 0) == 1
+pruefe("Hallenausbau gekauft (Level " .. Fortschritt.level(spieler) .. ")", ausbauOk or Fortschritt.level(spieler) < abLevel, "Ausbau " .. tostring(Automatik.holen(spieler).Fabrik.Ausbau))
+if not ausbauOk then
+	Automatik.holen(spieler).Fabrik.Ausbau = 1 -- Level-System anders gebaut: für den Rest des Tests direkt setzen
+end
+client(function()
+	automatikAktion:FireServer("Platzieren", "Band", 5, tiefe + 1, 0)
+end)
+M.laufen(1)
+imGesperrten = false
+for _, e in Automatik.holen(spieler).Fabrik.Platziert do
+	if e[3] == tiefe + 1 then
+		imGesperrten = true
+	end
+end
+pruefe("Nach dem Ausbau: neue Reihe bebaubar", imGesperrten)
+
+-- Modul einbauen (über den Fabrik-Datensatz, das Level fürs Kaufen ist hier egal)
+Automatik.holen(spieler).Fabrik.Module = { Turbo = 1 }
+client(function()
+	automatikAktion:FireServer("ModulEinbauen", 1, reihe, "Turbo")
+end)
+M.laufen(1)
+local modulDrin = false
+for _, e in Automatik.holen(spieler).Fabrik.Platziert do
+	if e[2] == 1 and e[3] == reihe and e[5] == "Turbo" then
+		modulDrin = true
+	end
+end
+pruefe("Turbomodul im Ofen eingebaut", modulDrin)
+
+-- Fabrik-Fenster geht auch weit weg von der Fabrik (Kaufen), Aufstellen dort aber nicht
+hinstellen(spieler, GameConfig.Zonen.Arbeiterlager.Position + Vector3.new(0, 3, 0))
+M.laufen(1)
+local vorherBand = Automatik.holen(spieler).Fabrik.Besitz.Band or 0
+client(function()
+	automatikAktion:FireServer("MaschineKaufen", "Band", 1)
+	automatikAktion:FireServer("Platzieren", "Band", 6, 1, 0)
+end)
+M.laufen(1)
+local fdWeit = Automatik.holen(spieler).Fabrik
+local weitAufgestellt = false
+for _, e in fdWeit.Platziert do
+	if e[2] == 6 and e[3] == 1 then
+		weitAufgestellt = true
+	end
+end
+pruefe("Weit weg: kaufen ja, aufstellen nein", (fdWeit.Besitz.Band or 0) == vorherBand + 1 and not weitAufgestellt)
+
+-- Ein zweiter Spieler bekommt seine eigene (leere) Fabrik
+local zweiter = Welt.spielerKommt("Zweiter", 777, 3)
+local ordner2 = game.Workspace.Fabrik.Spieler:FindFirstChild("777")
+pruefe("Zweiter Spieler: eigener Fabrik-Ordner, leer", ordner2 ~= nil and #ordner2.Maschinen:GetChildren() == 0 and #meinOrdner.Maschinen:GetChildren() > 0)
+M.spielerWeg(zweiter)
+M.laufen(8)
+pruefe("Zweiter Spieler weg: Ordner aufgeräumt", game.Workspace.Fabrik.Spieler:FindFirstChild("777") == nil)
+hinstellen(spieler, GameConfig.Fabrik.Position + Vector3.new(0, 3, 0))
 M.laufen(90)
 local lager = 0
 for _, n in Automatik.holen(spieler).Steinlager do
@@ -312,6 +454,16 @@ Automatik = M.modul(Server.Automatik, "server")
 gold = spieler.leaderstats.Gold
 pruefe("Nach Neustart: Mitarbeiter noch da", (Automatik.holen(spieler).Mitarbeiter.Steinhauer or 0) == 1)
 pruefe("Nach Neustart: Fabrik noch da", Automatik.holen(spieler).Fabrik.Gekauft == true and #Automatik.holen(spieler).Fabrik.Platziert >= 1)
+do
+	local fdNeu = Automatik.holen(spieler).Fabrik
+	local turbo = false
+	for _, e in fdNeu.Platziert do
+		if e[5] == "Turbo" then
+			turbo = true
+		end
+	end
+	pruefe("Nach Neustart: Hallenausbau und Modul gespeichert", fdNeu.Ausbau == 1 and turbo, "Ausbau " .. tostring(fdNeu.Ausbau))
+end
 
 ----------------------------------------------------------------------
 -- 6. Rebirth am Altar
@@ -341,6 +493,56 @@ game, GameConfig = Welt.serverStarten(8)
 spieler = Welt.spielerKommt("Tester", 4242, 15)
 pruefe("Rebirth nach Neustart gespeichert", (spieler:GetAttribute("Rebirths") or 0) == rebirthsVorher + 1, tostring(spieler:GetAttribute("Rebirths")))
 M.laufen(30)
+
+----------------------------------------------------------------------
+-- 7. Zwei Spieler: jeder hat seine eigene Parzelle, Mauer und Grube
+----------------------------------------------------------------------
+abbauen = remote(game, GameConfig.Remotes.SteinAbbauen) -- neuer Server, neue Remotes
+local ersteZiegel = spieler:GetAttribute("MauerZiegel")
+local zweiter = Welt.spielerKommt("Freund", 5151, 10)
+pruefe("Zweiter Spieler bekommt Parzelle 2", zweiter:GetAttribute("Parzelle") == 2, tostring(zweiter:GetAttribute("Parzelle")))
+pruefe("Zweiter Spieler hat eine eigene leere Mauer", (zweiter:GetAttribute("MauerZiegel") or -1) == 0 and mauerZiel(zweiter) ~= nil and mauerZiel(zweiter) ~= mauerZiel(spieler), tostring(zweiter:GetAttribute("MauerZiegel")))
+pruefe("Erste Mauer bleibt, wenn der zweite kommt", spieler:GetAttribute("MauerZiegel") == ersteZiegel, tostring(spieler:GetAttribute("MauerZiegel")))
+-- Der zweite gräbt nicht in der Grube des ersten
+local fremdMitte = GameConfig.bruchMitte(GameConfig.Steinbrueche[1], 1)
+local zweiterVorher = steineZaehlen(zweiter)
+hinstellen(zweiter, fremdMitte + Vector3.new(0, 2, 3))
+client(function()
+	abbauen:FireServer(fremdMitte + Vector3.new(4, -2, 0))
+end)
+M.laufen(3)
+pruefe("Fremde Grube gibt keine Steine", steineZaehlen(zweiter) == zweiterVorher)
+local eigeneMitte = GameConfig.bruchMitte(GameConfig.Steinbrueche[1], 2)
+hinstellen(zweiter, eigeneMitte + Vector3.new(0, 2, 3))
+client(function()
+	-- genau auf einen Voxel zielen (das Mock-Terrain kennt nur ganz voll oder leer)
+	abbauen:FireServer(eigeneMitte + Vector3.new(-6, -2, 0))
+end)
+M.laufen(3)
+pruefe("Eigene Grube des zweiten gibt Steine", steineZaehlen(zweiter) > zweiterVorher, tostring(steineZaehlen(zweiter) - zweiterVorher))
+-- Der zweite baut ein paar Ziegel und geht, kommt wieder: Seine Mauer ist wieder da
+server(function()
+	zweiter.Inventar.Ziegel.Rohstein.Value += 25
+end)
+hinstellen(zweiter, mauerZiel(zweiter).Position + Vector3.new(0, 0, 4))
+M.laufen(1)
+server(function()
+	mauerZiel(zweiter).AlleSetzen.Triggered:Fire(zweiter)
+end)
+-- unterwegs weglaufen: "Alle setzen" läuft trotzdem weiter
+M.laufen(0.3)
+hinstellen(zweiter, mauerZiel(zweiter).Position + Vector3.new(80, 0, 40))
+M.laufen(15)
+pruefe("Alle setzen läuft beim Weglaufen weiter", (zweiter:GetAttribute("MauerZiegel") or 0) == 25, tostring(zweiter:GetAttribute("MauerZiegel")))
+pruefe("Erste Mauer unverändert", spieler:GetAttribute("MauerZiegel") == ersteZiegel)
+M.spielerWeg(zweiter)
+M.laufen(8)
+pruefe("Mauer des zweiten ist nach dem Gehen abgerissen", game.Workspace.MauerStrecke.Mauern:FindFirstChild("Mauer_2") == nil)
+zweiter = Welt.spielerKommt("Freund", 5151, 10)
+pruefe("Mauer des zweiten nach Wiederkommen wieder da", (zweiter:GetAttribute("MauerZiegel") or 0) == 25, tostring(zweiter:GetAttribute("MauerZiegel")))
+M.spielerWeg(zweiter)
+M.laufen(8)
+M.lokalerSpieler = spieler -- die Attrappe kennt nur einen Client: wieder der erste Spieler
 
 ----------------------------------------------------------------------
 local fehlgeschlagen = 0

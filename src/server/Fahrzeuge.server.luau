@@ -6,6 +6,7 @@
 --        "Kaufen", Id     -> Fahrzeug kaufen (nur direkt am Händler)
 --        "Rufen", Id      -> Fahrzeug neben dir hinstellen (überall auf der Karte; ohne Id: das ausgewählte)
 --        "Wegschicken"    -> dein Fahrzeug verschwindet wieder
+--        "Upgrade", Id    -> Wagen-Upgrade kaufen (Ladefläche, Zugtiere, Räder; nur direkt am Händler)
 --        "Daten"          -> "Schick mir bitte meine Fahrzeug-Daten"
 --   3. Jeder Spieler hat höchstens ein Fahrzeug auf der Karte (Ordner workspace.Fahrzeuge).
 --   4. Steigt der Besitzer ein, übernimmt sein Computer die Physik des Fahrzeugs.
@@ -27,9 +28,13 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local FahrzeugModelle = require(script.Parent.FahrzeugModelle)
 local FahrzeugBesitz = require(script.Parent.FahrzeugBesitz)
 local Fortschritt = require(script.Parent.Fortschritt)
+local Kollision = require(script.Parent.Kollision)
+
+-- Fahrzeuge stoßen nicht mit anderen Fahrzeugen und nicht mit Spielern zusammen
+Kollision.einrichten()
 
 local Fahren = GameConfig.Fahren
-local REICHWEITE = 14 -- so nah (in Studs) muss man zum Kaufen an der Ladentür stehen
+local REICHWEITE = 22 -- so nah (in Studs) muss man zum Kaufen an der Theke oder einem Wagen stehen
 
 ----------------------------------------------------------------------
 -- RemoteEvents und Vorlagen
@@ -73,6 +78,7 @@ if not fahrzeugOrdner then
 	fahrzeugOrdner.Parent = workspace
 end
 
+local ausgestiegenUm = {} -- [modell] = Zeit, wann der Fahrer ausgestiegen ist (oder es gerufen wurde)
 local unterwegs = {} -- [spieler] = Modell des Fahrzeugs, das gerade auf der Karte steht
 
 local function datenSenden(spieler, oeffnen)
@@ -80,6 +86,21 @@ local function datenSenden(spieler, oeffnen)
 	local modell = unterwegs[spieler]
 	d.Unterwegs = if modell and modell.Parent then modell:GetAttribute("FahrzeugId") else nil
 	d.Oeffnen = oeffnen == true
+	-- Wagen-Upgrades (gibt es nur hier beim Wagenhändler)
+	local stufen = Fortschritt.holen(spieler).Upgrades
+	local level = Fortschritt.level(spieler)
+	d.Upgrades = {}
+	for _, upgrade in GameConfig.Upgrades do
+		if upgrade.Station == "Wagenhaendler" then
+			local stufe = stufen[upgrade.Id] or 0
+			table.insert(d.Upgrades, {
+				Id = upgrade.Id,
+				Stufe = stufe,
+				Preis = if stufe < upgrade.MaxStufe then GameConfig.upgradePreis(upgrade, stufe) else 0,
+				Gesperrt = upgrade.AbLevel ~= nil and level < upgrade.AbLevel,
+			})
+		end
+	end
 	datenEvent:FireClient(spieler, d)
 end
 
@@ -100,7 +121,7 @@ local function eingangVorbereiten(eingang)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "Einkaufen"
 	prompt.ActionText = eingang:GetAttribute("Aktion") or "Einkaufen"
-	prompt.ObjectText = eingang:GetAttribute("Anzeige") or "Fahrzeughändler"
+	prompt.ObjectText = eingang:GetAttribute("Anzeige") or "Wagenhändler"
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = eingang:GetAttribute("PromptWeite") or 10
 	prompt.RequiresLineOfSight = false
@@ -136,6 +157,7 @@ local function wegschicken(spieler)
 	local modell = unterwegs[spieler]
 	unterwegs[spieler] = nil
 	if modell then
+		ausgestiegenUm[modell] = nil
 		modell:Destroy() -- wer drin sitzt, steht danach einfach auf dem Boden
 	end
 end
@@ -204,6 +226,31 @@ local function stelleFinden(spieler, modell)
 	return CFrame.lookAt(Vector3.new(x, 0.2, 4), Vector3.new(x + 1, 0.2, 4))
 end
 
+----------------------------------------------------------------------
+-- Parken: Ein Fahrzeug ohne Fahrer, das steht, wird festgemacht (Anchored).
+-- Dann rutscht oder rollt es nicht weg, auch nicht beim Beladen. Beim Einsteigen wird es gelöst.
+----------------------------------------------------------------------
+
+local function festmachen(modell)
+	local fahrgestell = modell.PrimaryPart
+	local sitz = modell:FindFirstChild("Sitz")
+	if sitz and sitz.Occupant then
+		return -- wer drin sitzt, will gleich weiterfahren
+	end
+	if fahrgestell and not fahrgestell.Anchored then
+		fahrgestell.AssemblyLinearVelocity = Vector3.zero
+		fahrgestell.AssemblyAngularVelocity = Vector3.zero
+		fahrgestell.Anchored = true
+	end
+end
+
+local function loesen(modell)
+	local fahrgestell = modell.PrimaryPart
+	if fahrgestell then
+		fahrgestell.Anchored = false
+	end
+end
+
 local function einsteigenVorbereiten(spieler, modell)
 	local sitz = modell:FindFirstChild("Sitz")
 	local fahrgestell = modell.PrimaryPart
@@ -263,14 +310,16 @@ local function einsteigenVorbereiten(spieler, modell)
 				return
 			end
 			-- Der Computer des Fahrers rechnet jetzt die Physik: Lenken ohne Verzögerung
+			loesen(modell)
 			pcall(function()
 				fahrgestell:SetNetworkOwner(spieler)
 			end)
 		else
-			-- Ausgestiegen: Der Server übernimmt wieder, das Fahrzeug bleibt stehen
+			-- Ausgestiegen: Der Server übernimmt wieder. Sobald es steht, wird es festgemacht.
 			pcall(function()
 				fahrgestell:SetNetworkOwner(nil)
 			end)
+			ausgestiegenUm[modell] = os.clock()
 		end
 	end)
 end
@@ -384,47 +433,84 @@ local function stehtDabei(spieler, kante)
 	return wurzel and kante.Parent and (wurzel.Position - kante.Position).Magnitude <= Beladen.Reichweite + 6, wurzel
 end
 
+-- Wie viele Steine pro Takt? Klein: einer nach dem anderen. Groß: mehrere auf einmal, damit
+-- auch ein voller Wagen in höchstens Beladen.DauerMax Sekunden fertig ist.
+local function steineProTakt(menge)
+	local takte = math.max(1, math.floor(Beladen.DauerMax / Beladen.Takt))
+	return math.max(1, math.ceil(menge / takte))
+end
+
+-- Rohsteine im Inventar zählen
+local function rohsteineImInventar(inventar)
+	local summe = 0
+	for _, art in GameConfig.Steinarten do
+		local wert = inventar:FindFirstChild(art.Id)
+		if wert and wert:IsA("IntValue") then
+			summe += math.max(0, wert.Value)
+		end
+	end
+	return summe
+end
+
 local function beladen(spieler, modell, kante)
 	local id = modell:GetAttribute("FahrzeugId")
 	local platz = ladeplatz(modell)
 	local ladung = FahrzeugBesitz.ladung(spieler, id)
 	local inventar = spieler:FindFirstChild("Inventar")
+	if not inventar then
+		return
+	end
+	festmachen(modell) -- beim Beladen steht der Wagen fest, er rutscht nicht weg
 	local geladen = 0
-	while modell.Parent and inventar do
-		local anzahl = FahrzeugBesitz.ladungAnzahl(spieler, id)
-		if anzahl >= platz then
+	local proTakt = steineProTakt(math.min(rohsteineImInventar(inventar), platz - FahrzeugBesitz.ladungAnzahl(spieler, id)))
+	while modell.Parent do
+		if FahrzeugBesitz.ladungAnzahl(spieler, id) >= platz then
 			break
 		end
 		local dabei, wurzel = stehtDabei(spieler, kante)
 		if not dabei then
-			meldung(spieler, "Zu weit weg vom Fahrzeug, Beladen gestoppt.")
+			meldung(spieler, "Zu weit weg vom Wagen, Beladen gestoppt.")
 			break
 		end
-		-- Den wertvollsten Stein zuerst
-		local art = nil
-		for i = #GameConfig.Steinarten, 1, -1 do
-			local wert = inventar:FindFirstChild(GameConfig.Steinarten[i].Id)
-			if wert and wert:IsA("IntValue") and wert.Value > 0 then
-				art = GameConfig.Steinarten[i]
-				wert.Value -= 1
+		local fertig = false
+		for i = 1, proTakt do
+			local anzahl = FahrzeugBesitz.ladungAnzahl(spieler, id)
+			if anzahl >= platz then
 				break
 			end
+			-- Den wertvollsten Stein zuerst
+			local art = nil
+			for k = #GameConfig.Steinarten, 1, -1 do
+				local wert = inventar:FindFirstChild(GameConfig.Steinarten[k].Id)
+				if wert and wert:IsA("IntValue") and wert.Value > 0 then
+					art = GameConfig.Steinarten[k]
+					wert.Value -= 1
+					break
+				end
+			end
+			if not art then
+				fertig = true
+				break
+			end
+			ladung[art.Id] = (ladung[art.Id] or 0) + 1
+			geladen += 1
+			local nummer = anzahl + 1
+			-- Pro Takt fliegt ein Stein sichtbar (bei vielen Steinen steht er für die ganze Gruppe)
+			if i == 1 then
+				local ziel = steinPlatz(modell, nummer)
+				flugEvent:FireAllClients(wurzel.Position + Vector3.new(0, 1, 0), modell.PrimaryPart, modell.PrimaryPart.CFrame:ToObjectSpace(ziel), art.Farbe, Beladen.FlugDauer)
+			end
+			task.delay(Beladen.FlugDauer, function()
+				-- Erst hinlegen, wenn der fliegende Stein angekommen ist
+				if modell.Parent and FahrzeugBesitz.ladungAnzahl(spieler, id) >= nummer then
+					steinHinlegen(modell, nummer, art.Farbe)
+				end
+			end)
 		end
-		if not art then
+		if fertig then
 			break
 		end
-		ladung[art.Id] = (ladung[art.Id] or 0) + 1
-		geladen += 1
-		local nummer = anzahl + 1
-		local ziel = steinPlatz(modell, nummer)
-		flugEvent:FireAllClients(wurzel.Position + Vector3.new(0, 1, 0), modell.PrimaryPart, modell.PrimaryPart.CFrame:ToObjectSpace(ziel), art.Farbe, Beladen.FlugDauer)
-		task.delay(Beladen.FlugDauer, function()
-			-- Erst hinlegen, wenn der fliegende Stein angekommen ist
-			if modell.Parent and FahrzeugBesitz.ladungAnzahl(spieler, id) >= nummer then
-				steinHinlegen(modell, nummer, art.Farbe)
-			end
-		end)
-		task.wait(Beladen.ZeitProStein)
+		task.wait(Beladen.Takt)
 	end
 	local jetzt = FahrzeugBesitz.ladungAnzahl(spieler, id)
 	if geladen > 0 then
@@ -441,10 +527,14 @@ local function abladen(spieler, modell, kante, automatisch)
 	local id = modell:GetAttribute("FahrzeugId")
 	local ladung = FahrzeugBesitz.ladung(spieler, id)
 	local inventar = spieler:FindFirstChild("Inventar")
+	if not inventar then
+		return
+	end
+	festmachen(modell)
 	local abgeladen = 0
-	while modell.Parent and inventar do
-		local anzahl = FahrzeugBesitz.ladungAnzahl(spieler, id)
-		if anzahl <= 0 then
+	local proTakt = steineProTakt(FahrzeugBesitz.ladungAnzahl(spieler, id))
+	while modell.Parent do
+		if FahrzeugBesitz.ladungAnzahl(spieler, id) <= 0 then
 			break
 		end
 		local dabei, wurzel = stehtDabei(spieler, kante)
@@ -453,36 +543,43 @@ local function abladen(spieler, modell, kante, automatisch)
 				break
 			end
 		elseif not dabei then
-			meldung(spieler, "Zu weit weg vom Fahrzeug, Abladen gestoppt.")
+			meldung(spieler, "Zu weit weg vom Wagen, Abladen gestoppt.")
 			break
 		end
-		local art = nil
-		for _, a in GameConfig.Steinarten do
-			if (ladung[a.Id] or 0) > 0 then
-				art = a
+		for i = 1, proTakt do
+			local anzahl = FahrzeugBesitz.ladungAnzahl(spieler, id)
+			if anzahl <= 0 then
 				break
 			end
+			local art = nil
+			for _, a in GameConfig.Steinarten do
+				if (ladung[a.Id] or 0) > 0 then
+					art = a
+					break
+				end
+			end
+			if not art then
+				break
+			end
+			ladung[art.Id] -= 1
+			if ladung[art.Id] <= 0 then
+				ladung[art.Id] = nil
+			end
+			local start = steinPlatz(modell, anzahl)
+			steinWegnehmen(modell, anzahl)
+			if i == 1 then
+				flugEvent:FireAllClients(start.Position, wurzel, CFrame.new(0, 0.5, 0), art.Farbe, Beladen.FlugDauer)
+			end
+			local wert = inventar:FindFirstChild(art.Id)
+			if not wert then
+				wert = Instance.new("IntValue")
+				wert.Name = art.Id
+				wert.Parent = inventar
+			end
+			wert.Value += 1
+			abgeladen += 1
 		end
-		if not art then
-			break
-		end
-		ladung[art.Id] -= 1
-		if ladung[art.Id] <= 0 then
-			ladung[art.Id] = nil
-		end
-		local start = steinPlatz(modell, anzahl)
-		steinWegnehmen(modell, anzahl)
-		flugEvent:FireAllClients(start.Position, wurzel, CFrame.new(0, 0.5, 0), art.Farbe, Beladen.FlugDauer)
-		local wert = inventar:FindFirstChild(art.Id)
-		if not wert then
-			wert = Instance.new("IntValue")
-			wert.Name = art.Id
-			wert.Parent = inventar
-		end
-		wert.Value += 1
-		abgeladen += 1
-		-- Große Ladungen gehen schneller (sonst dauert ein voller Laster ewig)
-		task.wait(Beladen.ZeitProStein / math.max(1, anzahl / 40))
+		task.wait(Beladen.Takt)
 	end
 	if abgeladen > 0 then
 		meldung(spieler, abgeladen .. " Steine abgeladen. Bring sie in der Werkstatt zum Ofen!")
@@ -584,10 +681,19 @@ local function aufAbladestelle(modell)
 end
 
 -- Zweimal pro Sekunde: "Beladen" oder "Abladen"? Und wie voll ist die Ladefläche?
+-- Außerdem: Steht ein Fahrzeug ohne Fahrer still, wird es festgemacht.
 task.spawn(function()
 	while true do
 		task.wait(0.5)
 		for spieler, modell in unterwegs do
+			local fahrgestell = modell.Parent and modell.PrimaryPart
+			local fahrersitz = modell.Parent and modell:FindFirstChild("Sitz")
+			if fahrgestell and fahrersitz and not fahrersitz.Occupant and not fahrgestell.Anchored then
+				local seit = os.clock() - (ausgestiegenUm[modell] or 0)
+				if seit > 1 and fahrgestell.AssemblyLinearVelocity.Magnitude < 1.5 then
+					festmachen(modell)
+				end
+			end
 			local kante = modell.Parent and modell:FindFirstChild("Ladekante")
 			local prompt = kante and kante:FindFirstChild("Laden")
 			if prompt then
@@ -638,14 +744,14 @@ local letztesRufen = {} -- [spieler] = Zeit
 local function rufen(spieler, fahrzeugId)
 	fahrzeugId = fahrzeugId or FahrzeugBesitz.ausgewaehlt(spieler)
 	if not fahrzeugId then
-		return false, "Du hast noch kein Fahrzeug. Kauf eins beim Fahrzeughändler in der Stadt!"
+		return false, "Du hast noch keinen Wagen. Kauf einen beim Wagenhändler in der Stadt!"
 	end
 	if not FahrzeugBesitz.besitzt(spieler, fahrzeugId) then
 		return false, nil
 	end
 	local jetzt = os.clock()
 	if letztesRufen[spieler] and jetzt - letztesRufen[spieler] < Fahren.RufenPause then
-		return false, "Moment, dein Fahrzeug ist schon unterwegs."
+		return false, "Moment, dein Wagen ist schon unterwegs."
 	end
 	local humanoid = spieler.Character and spieler.Character:FindFirstChildOfClass("Humanoid")
 	if not humanoid or humanoid.Health <= 0 then
@@ -678,8 +784,10 @@ local function rufen(spieler, fahrzeugId)
 	end
 	-- Das Fahrgestell liegt 1 Stud über dem Boden des Modells, dazu ein kleines bisschen Luft
 	modell:PivotTo(boden * CFrame.new(0, 1.3, 0))
+	Kollision.fahrzeug(modell)
 	modell.Parent = fahrzeugOrdner
 	unterwegs[spieler] = modell
+	ausgestiegenUm[modell] = os.clock() -- erst auf den Boden fallen lassen, dann festmachen
 	einsteigenVorbereiten(spieler, modell)
 	ladeKnopfVorbereiten(spieler, modell)
 	ladungZeigen(spieler, modell)
@@ -711,15 +819,25 @@ aktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 	local ok, text
 	if aktion == "Kaufen" then
 		if not amHaendler(spieler) then
-			meldung(spieler, "Geh näher an den Fahrzeughändler.")
+			meldung(spieler, "Geh näher an den Wagenhändler.")
 			return
 		end
 		ok, text = FahrzeugBesitz.kaufen(spieler, id)
 	elseif aktion == "Rufen" then
 		ok, text = rufen(spieler, id)
+	elseif aktion == "Upgrade" then
+		local upgrade = GameConfig.upgrade(id or "")
+		if not upgrade or upgrade.Station ~= "Wagenhaendler" then
+			return
+		end
+		if not amHaendler(spieler) then
+			meldung(spieler, "Wagen-Upgrades gibt es nur beim Wagenhändler in der Stadt.")
+			return
+		end
+		ok, text = Fortschritt.upgradeKaufen(spieler, upgrade.Id)
 	elseif aktion == "Wegschicken" then
 		wegschicken(spieler)
-		ok, text = true, "Fahrzeug weggeschickt. Mit V kommt es wieder."
+		ok, text = true, "Wagen weggeschickt. Mit V kommt er wieder."
 	else
 		return
 	end

@@ -28,6 +28,7 @@ local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge 
 local Fortschritt = require(script.Parent.Fortschritt)
 local FundModelle = require(script.Parent.FundModelle)
 local GrubeBau = require(script.Parent.Grube)
+local Grabmaschine = require(script.Parent.Grabmaschine)
 
 local Abbau = GameConfig.Abbau
 local Grube = GameConfig.Grube
@@ -354,13 +355,14 @@ local function graben(spieler, grube, punkt, radius)
 		end
 	end
 
-	-- Volumen in Steine umrechnen und ins Inventar legen (nie mehr, als hineinpasst)
+	-- Volumen in Steine umrechnen und ins Inventar legen (nie mehr, als hineinpasst).
+	-- Harter Stein (GameConfig.Steinarten, Haerte) braucht mehr Volumen für einen Stein.
 	angefangen[spieler] = angefangen[spieler] or {}
 	local rest = angefangen[spieler]
 	local bekommen = 0
 	for _, art in GameConfig.Steinarten do
 		if volumen[art.Id] then
-			rest[art.Id] = math.min((rest[art.Id] or 0) + volumen[art.Id] / Abbau.VolumenProStein, platz + 1)
+			rest[art.Id] = math.min((rest[art.Id] or 0) + volumen[art.Id] / (Abbau.VolumenProStein * (art.Haerte or 1)), platz + 1)
 			local ganze = math.min(math.floor(rest[art.Id]), platz)
 			rest[art.Id] -= ganze
 			platz -= ganze
@@ -389,22 +391,31 @@ local function graben(spieler, grube, punkt, radius)
 end
 
 -- Ist das die eigene Grube, und ist der Steinbruch für den Spieler freigeschaltet?
-local function darfGraben(spieler, grube)
+-- mitWerkzeug = true: Ist das Werkzeug in der Hand stark genug für den harten Stein dort?
+-- (Dynamit geht immer, darum prüft der Dynamit-Wurf das Werkzeug nicht.)
+local function darfGraben(spieler, grube, mitWerkzeug)
 	if grube.Parzelle ~= GameConfig.parzelleVon(spieler) then
 		meldung(spieler, "Das ist nicht deine Grube! Deine Steinbrüche liegen auf deiner Parzelle (Fahne mit deinem Namen).")
 		return false
 	end
-	if GameConfig.steinbruchFrei(spieler, grube.Bruch) then
-		return true
+	if not GameConfig.steinbruchFrei(spieler, grube.Bruch) then
+		meldung(spieler, grube.Bruch.Name .. " ist noch gesperrt. Schalte ihn am Zaun frei (" .. grube.Bruch.Preis .. " Gold).")
+		return false
 	end
-	meldung(spieler, grube.Bruch.Name .. " ist noch gesperrt. Schalte ihn am Zaun frei (" .. grube.Bruch.Preis .. " Gold).")
-	return false
+	if mitWerkzeug then
+		local reicht, noetig = GameConfig.werkzeugReicht(grube.Bruch, spieler:GetAttribute("Werkzeug") or "Faust")
+		if not reicht then
+			meldung(spieler, "Der Stein hier ist zu hart! Im " .. grube.Bruch.Name .. " brauchst du mindestens: " .. noetig.Name .. " (oder Dynamit).")
+			return false
+		end
+	end
+	return true
 end
 
 steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	-- 1. Liegt die Stelle wirklich in einer Grube? (Der Client könnte irgendwas schicken.)
 	local grube = typeof(punkt) == "Vector3" and GrubeBau.finden(punkt)
-	if not grube or not darfGraben(spieler, grube) then
+	if not grube or not darfGraben(spieler, grube, true) then
 		return
 	end
 
@@ -417,6 +428,13 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	-- Werkzeug weggepackt? Beim Graben automatisch wieder in die Hand nehmen.
 	if spieler:GetAttribute("WerkzeugWeg") then
 		Fortschritt.wegpacken(spieler, false)
+	end
+	-- Grabmaschine: gebohrt wird nur aus der Kabine. Wer daneben steht, steigt automatisch ein.
+	local inDerHand = GameConfig.werkzeug(spieler:GetAttribute("Werkzeug") or "")
+	if inDerHand and inDerHand.Art == "Maschine" and not Grabmaschine.sitztDrin(spieler) then
+		local _, text = Grabmaschine.rufen(spieler, inDerHand)
+		meldung(spieler, text)
+		return
 	end
 	local reichweite = spieler:GetAttribute("Reichweite") or Abbau.Reichweite
 	if (wurzel.Position - punkt).Magnitude > reichweite + 4 then

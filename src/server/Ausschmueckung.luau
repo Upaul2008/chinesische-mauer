@@ -92,7 +92,7 @@ local function alleSperrBereiche()
 	dazu({ WEST_RAND - 50, P.SammelStrasseWestX + 14, GameConfig.parzelleZ(1) - 60, GameConfig.parzelleZ(P.Anzahl) + 70 })
 	-- Alle Mauerspuren mit Sammelstraße
 	dazu({ P.SammelStrasseOstX - 14, OST_RAND + 200, GameConfig.parzelleZ(1) - 40, GameConfig.parzelleZ(P.Anzahl) + 20 })
-	dazu({ 255, 345, 38, 115 }) -- Fabrik
+	dazu({ 255, 345, 38, 165 }) -- Fabrik (ganz ausgebaut)
 	dazu({ -190, -80, 0, 110 }) -- Kasino mit Parkplatz
 	dazu({ 440, OST_RAND + 60, -45, 25 }) -- Mauer mit Türmen
 	local altar = GameConfig.Rebirth.AltarPosition

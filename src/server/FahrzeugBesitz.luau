@@ -83,7 +83,7 @@ function FahrzeugBesitz.kaufen(spieler, fahrzeugId)
 	end
 	local d = FahrzeugBesitz.holen(spieler)
 	if d.Besitz[info.Id] then
-		return false, "Den " .. info.Name .. " hast du schon."
+		return false, info.Name .. ": den hast du schon."
 	end
 	if (info.AbLevel or 1) > (spieler:GetAttribute("Level") or 1) then
 		return false, info.Name .. " gibt es erst ab Level " .. info.AbLevel .. ". Setz mehr Ziegel in die Mauer!"

@@ -621,6 +621,7 @@ function Auslagen.Fahrzeuge()
 			bauen = function()
 				local m = FahrzeugModelle.bauen(fahrzeug)
 				m:SetAttribute("FahrzeugId", nil) -- nur zum Anschauen, kein echtes Fahrzeug
+				CollectionService:RemoveTag(m, GameConfig.Tags.WagenAnimation) -- steht still, keine Animation
 				return m
 			end,
 		})
@@ -672,7 +673,13 @@ end
 -- Ein Sockel mit Ausstellungsstück. ort = Stelle auf dem Boden (lokal im Laden).
 local function ausstellen(modell, basis, ladenId, eintrag, ort, ordner)
 	local fahrzeug = eintrag.Fahrzeug
-	local groesse = if fahrzeug then Vector3.new(11, 0.6, 15) else SOCKEL
+	local stueck = eintrag.bauen()
+	local groesse = SOCKEL
+	if fahrzeug then
+		-- Das Podest ist so groß wie der Wagen (mit Zugtieren) plus etwas Rand
+		local _, masse = stueck:GetBoundingBox()
+		groesse = Vector3.new(masse.X + 2, 0.6, masse.Z + 2)
+	end
 	local sockel = teil("Sockel", groesse, basis, CFrame.new(ort.X, groesse.Y / 2 + 0.2, ort.Z), if fahrzeug then F.Stein else HOLZ_DUNKEL, if fahrzeug then Enum.Material.Granite else Enum.Material.Wood, ordner)
 	if not fahrzeug then
 		-- rotes Seidentuch mit goldener Quaste an den Ecken
@@ -691,7 +698,6 @@ local function ausstellen(modell, basis, ladenId, eintrag, ort, ordner)
 	sockel:SetAttribute("PromptWeite", if fahrzeug then 12 else 7)
 	CollectionService:AddTag(sockel, GameConfig.Tags.Laden)
 
-	local stueck = eintrag.bauen()
 	stueck.Name = "Auslage"
 	nurAnschauen(stueck)
 	local oben = basis * CFrame.new(ort.X, groesse.Y + 0.35 + (if fahrzeug then 0 else 0.45), ort.Z)
@@ -882,11 +888,15 @@ function Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, hoehe)
 	end
 	local eintraege = auslage()
 	if info.Id == "Fahrzeuge" then
-		-- Fahrzeuge stehen nebeneinander auf flachen Podesten
-		local abstand = (breite - 8) / #eintraege
+		-- Wagen stehen in zwei Reihen auf flachen Podesten, in der Mitte bleibt der Weg zur Theke frei
+		local proReihe = math.ceil(#eintraege / 2)
+		local abstand = (breite - 8) / proReihe
+		local reihenZ = { (thekeZ - 4) * 0.27, (thekeZ - 4) * 0.7 }
 		for i, eintrag in eintraege do
-			local x = (i - (#eintraege + 1) / 2) * abstand
-			ausstellen(modell, basis, info.Id, eintrag, Vector3.new(x, 0, tiefe * 0.42), ordner)
+			local reihe = if i <= proReihe then 1 else 2
+			local spalte = if reihe == 1 then i else i - proReihe
+			local x = (spalte - (proReihe + 1) / 2) * abstand
+			ausstellen(modell, basis, info.Id, eintrag, Vector3.new(x, 0, reihenZ[reihe]), ordner)
 		end
 	else
 		for i, ort in plaetze(breite, tiefe, #eintraege) do

@@ -14,7 +14,7 @@
 --   FundFaktor                        -> Abbau.server.luau (Chance auf Funde)
 --   Laufen                            -> Lauftempo der Spielfigur
 --   OfenPlatz                         -> Verarbeitung.server.luau (so viele Steine pro Ladung)
---   LadeplatzFaktor, FahrTempoFaktor  -> Fahrzeuge (Upgrades "Größere Ladefläche", "Stärkerer Motor")
+--   LadeplatzFaktor, FahrTempoFaktor, FahrAnzugFaktor -> Wagen (Upgrades beim Wagenhändler)
 --   Level, LevelZiegel                -> Level-Anzeige (Level steigt mit gesetzten Ziegeln)
 --
 -- Benutzt von: Laeden.server.luau (kaufen, lernen), Abbau.server.luau (Hacke nutzt sich ab)
@@ -30,6 +30,7 @@ local RunService = game:GetService("RunService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
 local WerkzeugModelle = require(script.Parent.WerkzeugModelle)
+local Grabmaschine = require(script.Parent.Grabmaschine) -- die fahrbare Grabmaschine
 
 local Fortschritt = {}
 
@@ -189,17 +190,22 @@ local function werkzeugInDieHand(spieler)
 		return
 	end
 	local w = Fortschritt.holen(spieler).Werkzeuge
+	local werkzeug = GameConfig.werkzeug(w.Ausgeruestet) or GameConfig.Werkzeuge[1]
+	-- Die Grabmaschine ist ein Fahrzeug (src/server/Grabmaschine.luau). Sie bleibt nur, solange
+	-- sie ausgerüstet und nicht weggepackt ist. Geholt wird sie mit X oder einem Klick in die Grube.
+	if w.Weggepackt or werkzeug.Art ~= "Maschine" then
+		Grabmaschine.entfernen(spieler)
+	end
 	if w.Weggepackt then
-		WerkzeugModelle.entfernen(figur) -- weggepackt: nichts in der Hand, auch keine Grabmaschine
+		WerkzeugModelle.entfernen(figur) -- weggepackt: nichts in der Hand
 		return
 	end
-	local werkzeug = GameConfig.werkzeug(w.Ausgeruestet) or GameConfig.Werkzeuge[1]
 	if WerkzeugModelle.hatSchon(figur, werkzeug.Id) then
 		return
 	end
 	WerkzeugModelle.entfernen(figur)
 	if werkzeug.Art == "Maschine" then
-		WerkzeugModelle.maschineBauen(werkzeug, wurzel)
+		return -- in der Hand ist nichts, man sitzt in der Maschine (oder läuft ganz normal)
 	else
 		local tool = WerkzeugModelle.toolBauen(werkzeug) -- die Faust hat kein Modell
 		if tool then
@@ -297,6 +303,7 @@ function Fortschritt.aktualisieren(spieler)
 	spieler:SetAttribute("OfenPlatz", GameConfig.ofenPlatz(d.Upgrades.Ofen))
 	spieler:SetAttribute("LadeplatzFaktor", faktor("Ladeplatz"))
 	spieler:SetAttribute("FahrTempoFaktor", faktor("FahrTempo"))
+	spieler:SetAttribute("FahrAnzugFaktor", faktor("FahrAnzug"))
 	local ziegel = Statistik.wert(spieler, "Gesetzt")
 	spieler:SetAttribute("LevelZiegel", ziegel)
 	spieler:SetAttribute("Level", GameConfig.levelAus(ziegel))
@@ -366,6 +373,9 @@ function Fortschritt.werkzeugAusruesten(spieler, werkzeugId)
 	Fortschritt.holen(spieler).Werkzeuge.Ausgeruestet = werkzeugId
 	Fortschritt.holen(spieler).Werkzeuge.Weggepackt = false
 	Fortschritt.aktualisieren(spieler)
+	if werkzeug.Art == "Maschine" then
+		return true, werkzeug.Name .. " ausgerüstet! Drück X oder klick in die Grube, dann steigst du ein."
+	end
 	return true, werkzeug.Name .. " ist jetzt in deiner Hand."
 end
 
@@ -374,6 +384,21 @@ end
 -- gräbt, nimmt es automatisch wieder in die Hand. Wird nicht gespeichert.
 function Fortschritt.wegpacken(spieler, weg)
 	local w = Fortschritt.holen(spieler).Werkzeuge
+	local maschine = GameConfig.werkzeug(w.Ausgeruestet)
+	if maschine and maschine.Art == "Maschine" then
+		-- Grabmaschine: X heißt einsteigen (sie kommt zu dir) oder, wenn du drin sitzt, wegpacken
+		if weg == nil then
+			weg = Grabmaschine.sitztDrin(spieler)
+		end
+		w.Weggepackt = weg == true
+		spieler:SetAttribute("WerkzeugWeg", w.Weggepackt or nil)
+		werkzeugInDieHand(spieler)
+		if w.Weggepackt then
+			return true, maschine.Name .. " weggepackt."
+		end
+		local ok, text = Grabmaschine.rufen(spieler, maschine)
+		return ok, text
+	end
 	if weg == nil then
 		weg = not w.Weggepackt
 	end
