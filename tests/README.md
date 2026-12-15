@@ -13,6 +13,7 @@ lune run tests/start            # Server + Spieler starten, 2 Minuten laufen las
 lune run tests/start 60 --handy # dasselbe als Handy/Tablet (Touch statt Tastatur), 60 Sekunden
 lune run tests/spielablauf      # Abbau -> Werkstatt -> Mauer -> Gold, Mitarbeiter + Fabrik,
                                 # Speichern/Laden, Rebirth (32 Prüfungen)
+lune run tests/fahrzeuge        # Wagen: Händler, Upgrades, Kollision, Festmachen, Beladen, Postkutsche
 lune run tests/wirtschaft 12    # Wirtschaft: ein gedachter Spieler spielt 12 Stunden (dauert ~1 Minute)
 ```
 

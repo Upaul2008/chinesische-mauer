@@ -14,7 +14,7 @@
 --   FundFaktor                        -> Abbau.server.luau (Chance auf Funde)
 --   Laufen                            -> Lauftempo der Spielfigur
 --   OfenPlatz                         -> Verarbeitung.server.luau (so viele Steine pro Ladung)
---   LadeplatzFaktor, FahrTempoFaktor  -> Fahrzeuge (Upgrades "Größere Ladefläche", "Stärkerer Motor")
+--   LadeplatzFaktor, FahrTempoFaktor, FahrAnzugFaktor -> Wagen (Upgrades beim Wagenhändler)
 --   Level, LevelZiegel                -> Level-Anzeige (Level steigt mit gesetzten Ziegeln)
 --
 -- Benutzt von: Laeden.server.luau (kaufen, lernen), Abbau.server.luau (Hacke nutzt sich ab)
@@ -297,6 +297,7 @@ function Fortschritt.aktualisieren(spieler)
 	spieler:SetAttribute("OfenPlatz", GameConfig.ofenPlatz(d.Upgrades.Ofen))
 	spieler:SetAttribute("LadeplatzFaktor", faktor("Ladeplatz"))
 	spieler:SetAttribute("FahrTempoFaktor", faktor("FahrTempo"))
+	spieler:SetAttribute("FahrAnzugFaktor", faktor("FahrAnzug"))
 	local ziegel = Statistik.wert(spieler, "Gesetzt")
 	spieler:SetAttribute("LevelZiegel", ziegel)
 	spieler:SetAttribute("Level", GameConfig.levelAus(ziegel))

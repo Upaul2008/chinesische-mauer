@@ -61,9 +61,9 @@ GameConfig.StadtStrassenZ = { -100, 0, 100 } -- Straßen von Ost nach West
 -- Läden in der Stadt, alle an der Hauptstraße rund um den Stadtplatz.
 -- Was man dort kaufen kann, kommt in einem späteren Schritt.
 -- X = Mitte des Grundstücks, Seite = -1: nördlich der Hauptstraße, 1: südlich.
--- Der Fahrzeughändler steht in der Mitte eines Blocks und bekommt die ganze Reihe plus Parkplatz.
+-- Der Fahrzeughändler steht in der Mitte eines Blocks und bekommt den ganzen Block (große Halle).
 GameConfig.Laeden = {
-	{ Id = "Fahrzeuge", Name = "Fahrzeughändler", X = -135, Seite = -1, Farbe = Color3.fromRGB(70, 110, 180) },
+	{ Id = "Fahrzeuge", Name = "Wagenhändler", X = -135, Seite = -1, Farbe = Color3.fromRGB(70, 110, 180) },
 	{ Id = "Werkzeuge", Name = "Werkzeugladen", X = -26.5, Seite = -1, Farbe = Color3.fromRGB(190, 90, 60) },
 	{ Id = "Upgrades", Name = "Upgrades", X = 26.5, Seite = 1, Farbe = Color3.fromRGB(90, 160, 90) },
 	{ Id = "Faehigkeiten", Name = "Fähigkeiten", X = 63.5, Seite = 1, Farbe = Color3.fromRGB(150, 90, 170) },
@@ -672,8 +672,13 @@ GameConfig.Skilltree = {
 GameConfig.Upgrades = {
 	{ Id = "Rucksack", Name = "Größerer Rucksack", MaxStufe = 30, Preis = 25, PreisFaktor = 1.35, ProStufe = { Tragkraft = 5 } },
 	{ Id = "Kiepe", Name = "Lastenkiepe", MaxStufe = 15, Preis = 2000, PreisFaktor = 1.5, AbLevel = 8, ProStufe = { Tragkraft = 20 } },
-	{ Id = "Laderaum", Name = "Größere Ladefläche", MaxStufe = 20, Preis = 300, PreisFaktor = 1.45, AbLevel = 2, ProStufe = { Ladeplatz = 0.15 } },
-	{ Id = "Motor", Name = "Stärkerer Motor", MaxStufe = 15, Preis = 400, PreisFaktor = 1.5, AbLevel = 3, ProStufe = { FahrTempo = 0.06 } },
+	-- Wagen-Upgrades: die gibt es NUR beim Wagenhändler (Fahrzeughändler), nicht im Upgrades-Laden.
+	-- Sie gelten für alle deine Wagen.
+	--   Ladeplatz = +0.15 heißt 15 % mehr Platz   FahrTempo = +0.06 heißt 6 % schneller
+	--   FahrAnzug = +0.12 heißt 12 % schneller anfahren und etwas besser lenken
+	{ Id = "Laderaum", Station = "Wagenhaendler", Name = "Größere Ladefläche", Text = "Höhere Bordwände: mehr Steine pro Fahrt", MaxStufe = 20, Preis = 300, PreisFaktor = 1.45, AbLevel = 2, ProStufe = { Ladeplatz = 0.15 } },
+	{ Id = "Motor", Station = "Wagenhaendler", Name = "Kräftigere Zugtiere", Text = "Besseres Futter: deine Tiere laufen schneller", MaxStufe = 15, Preis = 400, PreisFaktor = 1.5, AbLevel = 3, ProStufe = { FahrTempo = 0.06 } },
+	{ Id = "Raeder", Station = "Wagenhaendler", Name = "Eisenbeschlagene Räder", Text = "Schneller anfahren, bremsen und enger lenken", MaxStufe = 10, Preis = 350, PreisFaktor = 1.55, AbLevel = 2, ProStufe = { FahrAnzug = 0.12 } },
 	{ Id = "Ofen", Name = "Größerer Schmelzofen", MaxStufe = 12, Preis = 40, PreisFaktor = 1.9, ProStufe = { OfenPlatz = 1 } },
 	{ Id = "Griff", Name = "Fester Griff", MaxStufe = 10, Preis = 60, PreisFaktor = 1.7, ProStufe = { Kraft = 0.08 } },
 	{ Id = "Schuhe", Name = "Bessere Schuhe", MaxStufe = 8, Preis = 30, PreisFaktor = 1.6, ProStufe = { Laufen = 1 } },
@@ -1108,6 +1113,7 @@ GameConfig.Tags = {
 	KasinoRad = "KasinoRad", -- das große Glücksrad an der Wand
 	KasinoLicht = "KasinoLicht", -- blinkende Lämpchen am Kasino (Attribut "Gruppe": 0 oder 1)
 	KasinoRoulette = "KasinoRoulette", -- Roulette-Tisch (darin "Kessel" dreht sich, "Kugel" rollt)
+	WagenAnimation = "WagenAnimation", -- Wagen oder Kutsche: Räder drehen sich, Zugtiere laufen
 }
 
 ----------------------------------------------------------------------
@@ -1231,6 +1237,7 @@ end
 ----------------------------------------------------------------------
 -- Fahrzeuge (Fahrzeughändler in der Stadt)
 ----------------------------------------------------------------------
+-- Alles ist wie im alten China: Karren und Wagen mit Eseln, Ochsen und Pferden (keine Autos).
 -- Wie in Roblox-Simulatoren: Ein Fahrzeug kauft man einmal mit Gold, dann gehört es einem für immer.
 -- Gekaufte Fahrzeuge ruft man mit der Taste V (oder dem Knopf unten rechts) herbei.
 -- Es gibt immer nur EIN Fahrzeug von dir auf der Karte: Rufst du ein anderes, verschwindet das alte.
@@ -1239,19 +1246,30 @@ end
 --   Ladeplatz = so viele Rohsteine passen auf die Ladefläche (0 = keine Ladefläche).
 --               Beladen: am geparkten Fahrzeug B drücken, deine Steine fliegen auf die Ladefläche.
 --               Abladen: mit dem Fahrzeug zur Werkstatt fahren und dort B drücken.
---   Art       = welches Modell gebaut wird (siehe src/server/FahrzeugModelle.luau)
---   Farbe     = Lackfarbe
+--   Art       = welches Modell gebaut wird (siehe src/server/FahrzeugModelle.luau):
+--               Karren (2 Räder), Wagen (4 Räder), Gespann (großer Wagen), Streitwagen
+--   Zugtier   = Esel, Ochse oder Pferd. Tiere = wie viele davor gespannt sind (1 oder 2)
+--   Laenge, Breite = Größe der Ladefläche (Studs), Dach = Sonnendach über dem Kutschbock,
+--               Fahnen = Fahnen hinten am Wagen
+--   Farbe     = Farbe des Holzes oder Lacks
 --   AbLevel   = erst ab diesem Level kaufbar (Level steigt mit gesetzten Ziegeln, siehe GameConfig.Level)
 -- Laderaum und Tempo kann man im Upgrades-Laden verbessern ("Größere Ladefläche", "Stärkerer Motor").
 GameConfig.Fahrzeuge = {
-	{ Id = "Handkarren", Name = "Handkarren", Preis = 150, AbLevel = 1, Tempo = 30, Ladeplatz = 15, Art = "Karren", Farbe = Color3.fromRGB(150, 105, 60), Text = "Ein kleiner Holzkarren. Langsam, aber schneller als Laufen." },
-	{ Id = "Bollerwagen", Name = "Großer Bollerwagen", Preis = 900, AbLevel = 3, Tempo = 36, Ladeplatz = 30, Art = "Karren", Farbe = Color3.fromRGB(120, 70, 40), Text = "Ein größerer Karren mit doppelt so viel Platz." },
-	{ Id = "Transporter", Name = "Kleiner Transporter", Preis = 2500, AbLevel = 5, Tempo = 50, Ladeplatz = 45, Art = "Transporter", Farbe = Color3.fromRGB(235, 235, 230), Text = "Ein Lieferwagen mit Platz für Steine." },
-	{ Id = "Pritschenwagen", Name = "Pritschenwagen", Preis = 8000, AbLevel = 9, Tempo = 55, Ladeplatz = 80, Art = "Transporter", Farbe = Color3.fromRGB(70, 120, 190), Text = "Ein Transporter mit langer Ladefläche." },
-	{ Id = "Lastwagen", Name = "Lastwagen", Preis = 20000, AbLevel = 14, Tempo = 65, Ladeplatz = 140, Art = "Lastwagen", Farbe = Color3.fromRGB(230, 140, 40), Text = "Ein großer Laster mit riesiger Ladefläche." },
-	{ Id = "Sportwagen", Name = "Sportwagen", Preis = 50000, AbLevel = 18, Tempo = 110, Ladeplatz = 0, Art = "Sportwagen", Farbe = Color3.fromRGB(200, 30, 30), Text = "Superschnell, aber ohne Ladefläche." },
-	{ Id = "Kipplaster", Name = "Kipplaster", Preis = 75000, AbLevel = 22, Tempo = 70, Ladeplatz = 260, Art = "Lastwagen", Farbe = Color3.fromRGB(230, 200, 40), Text = "Ein Baustellen-Laster für richtig viele Steine." },
-	{ Id = "Schwerlaster", Name = "Schwerlaster", Preis = 300000, AbLevel = 32, Tempo = 78, Ladeplatz = 500, Art = "Lastwagen", Farbe = Color3.fromRGB(60, 90, 60), Text = "Der größte Laster im Land." },
+	{ Id = "Handkarren", Name = "Eselskarren", Preis = 150, AbLevel = 1, Tempo = 30, Ladeplatz = 15, Art = "Karren", Zugtier = "Esel", Tiere = 1, Farbe = Color3.fromRGB(150, 105, 60), Text = "Ein kleiner Holzkarren mit Esel. Langsam, aber schneller als Laufen." },
+	{ Id = "Bollerwagen", Name = "Ochsenkarren", Preis = 900, AbLevel = 3, Tempo = 36, Ladeplatz = 30, Art = "Karren", Zugtier = "Ochse", Tiere = 1, Laenge = 7.5, Breite = 5.4, Farbe = Color3.fromRGB(120, 70, 40), Text = "Ein starker Ochse zieht einen größeren Karren." },
+	{ Id = "Transporter", Name = "Pferdewagen", Preis = 2500, AbLevel = 5, Tempo = 50, Ladeplatz = 45, Art = "Wagen", Zugtier = "Pferd", Tiere = 1, Laenge = 9, Breite = 5.6, Farbe = Color3.fromRGB(170, 125, 75), Text = "Ein Leiterwagen mit einem Pferd. Schneller und mit mehr Platz." },
+	{ Id = "Pritschenwagen", Name = "Langer Pferdewagen", Preis = 8000, AbLevel = 9, Tempo = 55, Ladeplatz = 80, Art = "Wagen", Zugtier = "Pferd", Tiere = 2, Laenge = 12, Breite = 6.2, Farbe = Color3.fromRGB(110, 75, 45), Text = "Zwei Pferde ziehen einen langen Wagen." },
+	{ Id = "Lastwagen", Name = "Ochsengespann", Preis = 20000, AbLevel = 14, Tempo = 65, Ladeplatz = 140, Art = "Gespann", Zugtier = "Ochse", Tiere = 2, Laenge = 14, Breite = 7.2, Farbe = Color3.fromRGB(140, 40, 35), Text = "Ein schwerer Lastwagen mit zwei Ochsen und hohen Bordwänden." },
+	{ Id = "Sportwagen", Name = "Streitwagen", Preis = 50000, AbLevel = 18, Tempo = 110, Ladeplatz = 0, Art = "Streitwagen", Zugtier = "Pferd", Tiere = 2, Farbe = Color3.fromRGB(180, 30, 30), Text = "Zwei Rennpferde ziehen dich superschnell, aber ohne Ladefläche." },
+	{ Id = "Kipplaster", Name = "Großes Pferdegespann", Preis = 75000, AbLevel = 22, Tempo = 70, Ladeplatz = 260, Art = "Gespann", Zugtier = "Pferd", Tiere = 2, Laenge = 14.5, Breite = 7.6, Dach = true, Farbe = Color3.fromRGB(70, 95, 120), Text = "Ein großer Wagen mit Sonnendach für richtig viele Steine." },
+	{ Id = "Schwerlaster", Name = "Kaiserlicher Ochsenwagen", Preis = 300000, AbLevel = 32, Tempo = 78, Ladeplatz = 500, Art = "Gespann", Zugtier = "Ochse", Tiere = 2, Laenge = 15, Breite = 8, Dach = true, Fahnen = true, Farbe = Color3.fromRGB(190, 145, 40), Text = "Der größte Wagen im ganzen Reich, mit Fahnen des Kaisers." },
+}
+
+-- Kollision (siehe src/server/Kollision.luau): Fahrzeuge fahren durch andere Fahrzeuge und
+-- durch Spieler hindurch. Straßen, Häuser und Bäume bleiben fest.
+GameConfig.Kollision = {
+	Fahrzeuge = "Fahrzeuge", -- Name der Gruppe für alle Fahrzeugteile
+	Spieler = "Spieler", -- Name der Gruppe für alle Spielfiguren
 }
 
 -- Wie sich die Fahrzeuge fahren (für alle gleich)
@@ -1272,8 +1290,9 @@ GameConfig.Fahren = {
 -- Beladen und Abladen
 GameConfig.Beladen = {
 	Taste = Enum.KeyCode.B, -- Taste für "Beladen" und "Abladen" (am Fahrzeug)
-	ZeitProStein = 0.12, -- Sekunden zwischen zwei Steinen (so schnell fliegen sie auf die Ladefläche)
-	FlugDauer = 0.45, -- so lange fliegt ein Stein (Sekunden)
+	Takt = 0.05, -- alle so viele Sekunden fliegt ein Stein (oder bei großen Ladungen eine Handvoll)
+	DauerMax = 2, -- länger als so viele Sekunden dauert Beladen oder Abladen nie, egal wie voll
+	FlugDauer = 0.35, -- so lange fliegt ein Stein (Sekunden)
 	Reichweite = 14, -- so nah muss man beim Beladen am Fahrzeug stehen
 	WerkstattRadius = 80, -- Abladen geht nur so nah (in Studs) an der Werkstatt (Mitte des Hauses)
 	-- Abladestelle: ein gelbes Feld auf der Straße vor der Werkstatt. Hält man dort an, wird das
@@ -1284,15 +1303,16 @@ GameConfig.Beladen = {
 	SichtbareSteine = 200, -- mehr Steine werden auf der Ladefläche nicht gezeigt (sonst ruckelt es)
 }
 
--- Linienbus: fährt nach Fahrplan, kostet nichts. Für den Anfang, wenn man noch kein Fahrzeug hat.
+-- Postkutsche (früher Linienbus): fährt nach Fahrplan, kostet nichts. Für den Anfang, wenn man
+-- noch keinen Wagen hat. Zwei Pferde ziehen sie, ein Kutscher sitzt vorne auf dem Bock.
 -- Er fährt von der Grube durch die Stadt zur Mauer und wieder zurück, dann wartet er an der Grube.
 GameConfig.Bus = {
 	Takt = 180, -- alle so viele Sekunden fährt der Bus an der Grube los (180 = alle 3 Minuten)
 	Tempo = 45, -- Studs pro Sekunde
 	HalteZeit = 12, -- so lange (Sekunden) wartet er an jeder Haltestelle unterwegs
 	WendeZeit = 3, -- so lange dauert das Wenden an den Enden
-	Farbe = Color3.fromRGB(200, 40, 40),
-	Anzeige = "Linie 1  Grube - Stadt - Mauer",
+	Farbe = Color3.fromRGB(165, 30, 30), -- roter Lack der Kutsche
+	Anzeige = "Postkutsche  Grube - Stadt - Mauer",
 	-- Haltestellen entlang der Hauptstraße (X-Wert). Die erste und die letzte sind die Enden.
 	Haltestellen = {
 		{ Name = "Grube", X = -830 },
