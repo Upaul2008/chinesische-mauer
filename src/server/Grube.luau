@@ -1,8 +1,9 @@
 -- Grube: ein Loch in einem Steinbruch, gefüllt mit Stein aus Roblox-Terrain.
--- Es gibt mehrere Steinbrüche (GameConfig.Steinbrueche), jeder hat seine eigene Grube.
+-- Es gibt mehrere Steinbrüche (GameConfig.Steinbrueche). Jede Parzelle (GameConfig.Parzellen)
+-- hat von jedem Steinbruch ihre eigene Grube: Jeder Spieler gräbt nur in seinen eigenen.
 --
 --   local Grube = require(script.Parent.Grube)
---   local grube = Grube.neu(GameConfig.Steinbrueche[1])  -- einmal pro Steinbruch (macht MapSetup)
+--   local grube = Grube.neu(GameConfig.Steinbrueche[1], 3)  -- einmal pro Steinbruch und Parzelle (macht MapSetup)
 --   grube:bauen(ordner)
 --   Grube.finden(punkt)  -> die Grube, in der dieser Punkt liegt (oder nil)
 --   Grube.alle           -> Liste aller Gruben
@@ -21,18 +22,21 @@ local BauHelfer = require(script.Parent.BauHelfer)
 
 local Grube = {}
 Grube.__index = Grube
-Grube.alle = {} -- alle Gruben, in der Reihenfolge von GameConfig.Steinbrueche
+Grube.alle = {} -- alle Gruben (jede Parzelle hat eine pro Steinbruch)
 
 local VOXEL = 4 -- Terrain-Würfel sind immer 4 Studs groß
 local WAND_DICKE = 0.5 -- so dick ist die Felswand rund um die Grube
 
--- Neue Grube für einen Steinbruch aus GameConfig.Steinbrueche
-function Grube.neu(bruch)
+-- Neue Grube für einen Steinbruch aus GameConfig.Steinbrueche in einer Parzelle
+function Grube.neu(bruch, parzelle)
+	parzelle = parzelle or 1
 	local grube = setmetatable({}, Grube)
-	grube.Id = bruch.Id
+	grube.Id = bruch.Id .. "_" .. parzelle -- z. B. "Canyon_3"
+	grube.BruchId = bruch.Id
+	grube.Parzelle = parzelle
 	grube.Bruch = bruch
 	grube.Lagen = bruch.Lagen
-	grube.Mitte = bruch.Position
+	grube.Mitte = GameConfig.bruchMitte(bruch, parzelle)
 	grube.original = nil -- Material jedes Würfels, Indizes [x][y][z] (y = 1 ist ganz unten)
 	table.insert(Grube.alle, grube)
 	return grube
@@ -42,6 +46,16 @@ end
 function Grube.finden(punkt)
 	for _, grube in Grube.alle do
 		if grube:enthaelt(punkt) then
+			return grube
+		end
+	end
+	return nil
+end
+
+-- Die Grube eines Steinbruchs in einer Parzelle
+function Grube.von(bruchId, parzelle)
+	for _, grube in Grube.alle do
+		if grube.BruchId == bruchId and grube.Parzelle == parzelle then
 			return grube
 		end
 	end
@@ -84,13 +98,13 @@ end
 
 -- Der Bereich der Grube als Region3 (unten links bis oben rechts)
 function Grube:bereich()
-	local min, max = GameConfig.grubenEcken(self.Bruch)
+	local min, max = GameConfig.grubenEcken(self.Bruch, self.Parzelle)
 	return Region3.new(min, max)
 end
 
 -- Liegt ein Punkt in der Grube? (mit etwas Spielraum nach oben)
 function Grube:enthaelt(punkt)
-	local min, max = GameConfig.grubenEcken(self.Bruch)
+	local min, max = GameConfig.grubenEcken(self.Bruch, self.Parzelle)
 	return punkt.X >= min.X and punkt.X <= max.X and punkt.Z >= min.Z and punkt.Z <= max.Z and punkt.Y >= min.Y - 1 and punkt.Y <= max.Y + 2
 end
 
@@ -144,27 +158,41 @@ end
 
 -- Füllt die ganze Grube mit Stein: Lage für Lage, Würfel für Würfel.
 -- Die seltenen Steine werden jedes Mal neu ausgewürfelt, liegen also immer woanders.
+-- Alles auf einmal mit WriteVoxels (viel schneller als jeden Würfel einzeln zu füllen).
 function Grube:fuellen()
 	local anzahlX, anzahlY, anzahlZ = self:anzahl()
 	local materialien = {}
+	local schreibMat, schreibFuell = {}, {}
 	for x = 1, anzahlX do
 		materialien[x] = {}
+		schreibMat[x] = {}
+		schreibFuell[x] = {}
 		for y = 1, anzahlY do
 			materialien[x][y] = {}
+			schreibMat[x][y] = {}
+			schreibFuell[x][y] = {}
 			local lage = self.Lagen[anzahlY - y + 1] -- y = 1 ist ganz unten, Lage 1 ganz oben
 			for z = 1, anzahlZ do
 				-- In den Leiter-Schächten bleibt alles frei
 				if self:istSchacht(x, z) then
-					workspace.Terrain:FillBlock(CFrame.new(self:voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), Enum.Material.Air)
-					continue
+					schreibMat[x][y][z] = Enum.Material.Air
+					schreibFuell[x][y][z] = 0
+				else
+					local material = materialAuswuerfeln(lage)
+					materialien[x][y][z] = material
+					schreibMat[x][y][z] = material
+					schreibFuell[x][y][z] = 1
 				end
-				local material = materialAuswuerfeln(lage)
-				materialien[x][y][z] = material
-				workspace.Terrain:FillBlock(CFrame.new(self:voxelMitte(x, y, z)), Vector3.new(VOXEL, VOXEL, VOXEL), material)
 			end
 		end
 	end
+	workspace.Terrain:WriteVoxels(self:bereich(), VOXEL, schreibMat, schreibFuell)
 	self.original = materialien
+end
+
+-- Macht die Grube ganz leer (Luft)
+function Grube:leeren()
+	workspace.Terrain:FillRegion(self:bereich(), VOXEL, Enum.Material.Air)
 end
 
 -- So viel Stein (in Kubik-Studs) passt in die volle Grube
@@ -236,6 +264,9 @@ function Grube:bauen(eltern)
 		end
 	end
 
+	-- Schild über der Grube
+	BauHelfer.neuesSchild(bruch.Name, mitte + Vector3.new(0, 12, 0), ordner)
+
 	-- Die Grube mit Stein füllen
 	self:fuellen()
 
@@ -249,7 +280,10 @@ function Grube:bauen(eltern)
 		leiterBauen(Vector3.new(unten.X + rx, -tiefe + hoehe / 2, unten.Z + rz), hoehe, leitern)
 	end
 
-	-- Kontrolle im Ausgabe-Fenster: Ist die Grube wirklich gefüllt?
+	-- Kontrolle im Ausgabe-Fenster: Ist die Grube wirklich gefüllt? (nur bei der ersten Parzelle)
+	if self.Parzelle ~= 1 then
+		return
+	end
 	local anzahlX, anzahlY, anzahlZ = self:anzahl()
 	local _, fuellung = workspace.Terrain:ReadVoxels(self:bereich(), VOXEL)
 	local volle = 0
@@ -272,8 +306,6 @@ function Grube:bauen(eltern)
 			.. " Stein-Würfeln"
 	)
 
-	-- Schild über der Grube
-	BauHelfer.neuesSchild(bruch.Name, mitte + Vector3.new(0, 12, 0), ordner)
 end
 
 -- In welcher Lage (1 = oben) liegt diese Höhe?
@@ -284,7 +316,7 @@ end
 
 -- Mittelpunkt des Terrain-Würfels Nummer (x, y, z) in der Grube (x, y, z fangen bei 1 an)
 function Grube:voxelMitte(x, y, z)
-	local min = GameConfig.grubenEcken(self.Bruch)
+	local min = GameConfig.grubenEcken(self.Bruch, self.Parzelle)
 	return min + Vector3.new(x - 0.5, y - 0.5, z - 0.5) * VOXEL
 end
 
@@ -294,7 +326,7 @@ function Grube:wiederherstellen(bereich)
 	if not self.original then
 		return
 	end
-	local grubeMin = GameConfig.grubenEcken(self.Bruch)
+	local grubeMin = GameConfig.grubenEcken(self.Bruch, self.Parzelle)
 	local min = bereich.CFrame.Position - bereich.Size / 2
 	-- Wo fängt der Bereich in der Grube an? (Index-Verschiebung)
 	local ox = math.round((min.X - grubeMin.X) / VOXEL)
@@ -318,7 +350,7 @@ end
 
 -- Rechteck um eine Kugel, am 4er-Raster ausgerichtet und auf die Grube begrenzt.
 function Grube:bereichUm(mitte, radius)
-	local gMin, gMax = GameConfig.grubenEcken(self.Bruch)
+	local gMin, gMax = GameConfig.grubenEcken(self.Bruch, self.Parzelle)
 	local r = Vector3.new(radius, radius, radius) + Vector3.new(VOXEL, VOXEL, VOXEL) -- etwas Rand
 	local function rasterAb(v)
 		return Vector3.new(math.floor(v.X / VOXEL) * VOXEL, math.floor(v.Y / VOXEL) * VOXEL, math.floor(v.Z / VOXEL) * VOXEL)

@@ -364,10 +364,10 @@ task.spawn(function()
 	end
 end)
 
-local abschnitteVorher = ReplicatedStorage:GetAttribute("MauerAbschnitte") or 0
-ReplicatedStorage:GetAttributeChangedSignal("MauerAbschnitte"):Connect(function()
-	local neu = ReplicatedStorage:GetAttribute("MauerAbschnitte") or 0
-	if neu > abschnitteVorher and not ruhig() then
+local abschnitteVorher = spieler:GetAttribute("MauerAbschnitte") or 0
+spieler:GetAttributeChangedSignal("MauerAbschnitte"):Connect(function()
+	local neu = spieler:GetAttribute("MauerAbschnitte") or 0
+	if neu == abschnitteVorher + 1 and not ruhig() then -- (beim Laden springt die Zahl, das ist kein neuer Abschnitt)
 		spielen("Abschnitt")
 	end
 	abschnitteVorher = neu

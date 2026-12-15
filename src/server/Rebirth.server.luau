@@ -132,7 +132,7 @@ local function mauerBereit(spieler)
 	if RunService:IsStudio() and GameConfig.Test.RebirthOhneMauer then
 		return true -- zum Testen in Studio (siehe GameConfig.Test)
 	end
-	return MauerSlots.fertigeAbschnitte() >= zielFuer(spieler)
+	return MauerSlots.fertigeAbschnitte(spieler) >= zielFuer(spieler)
 end
 
 local function prestigeBereit(spieler)
@@ -145,7 +145,7 @@ end
 
 local function siegelGewinn(spieler)
 	local d = Fortschritt.holen(spieler)
-	return GameConfig.siegelFuerRebirth(MauerSlots.fertigeAbschnitte(), zielFuer(spieler), d.Prestige.Stufe)
+	return GameConfig.siegelFuerRebirth(MauerSlots.fertigeAbschnitte(spieler), zielFuer(spieler), d.Prestige.Stufe)
 end
 
 -- Alle Zahlen, die das Fenster braucht (der Client rechnet nichts selbst aus)
@@ -154,7 +154,7 @@ local function infoFuer(spieler)
 	local p = d.Prestige
 	return {
 		Bereit = mauerBereit(spieler),
-		Abschnitte = MauerSlots.fertigeAbschnitte(),
+		Abschnitte = MauerSlots.fertigeAbschnitte(spieler),
 		Ziel = zielFuer(spieler),
 		NaechstesZiel = GameConfig.rebirthZiel(d.Rebirths + 1),
 		Rebirths = d.Rebirths,
@@ -204,8 +204,8 @@ local function allesZuruecksetzen(spieler)
 	zahlenAufNull(inventar and inventar:FindFirstChild("Ziegel"))
 	zahlenAufNull(inventar and inventar:FindFirstChild("Funde"))
 
-	-- Die Mauer fängt wieder mit dem ersten Abschnitt an (das Spiel ist für einen Spieler gedacht)
-	MauerSlots.zuruecksetzen()
+	-- Die eigene Mauer fängt wieder mit dem ersten Abschnitt an
+	MauerSlots.zuruecksetzen(spieler)
 end
 
 local function startgoldGeben(spieler)

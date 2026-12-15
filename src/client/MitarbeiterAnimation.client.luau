@@ -26,12 +26,24 @@ local SICHTWEITE = 450 -- weiter weg wird nicht animiert (spart Rechenzeit)
 -- Der Weg der Träger (wie auf dem Server)
 ----------------------------------------------------------------------
 
-local pfad = nil
+-- Jede Parzelle hat ihren eigenen Weg (der Träger trägt das Attribut "Parzelle")
+local pfade = {} -- [parzelle] = Weg
+local karteDa = false
 task.spawn(function()
 	workspace:WaitForChild("Karte", 60)
 	task.wait(2)
-	pfad = TraegerWeg.berechnen()
+	karteDa = true
 end)
+local function pfadFuer(modell)
+	if not karteDa then
+		return nil
+	end
+	local parzelle = modell:GetAttribute("Parzelle") or 1
+	if not pfade[parzelle] then
+		pfade[parzelle] = TraegerWeg.berechnen(parzelle)
+	end
+	return pfade[parzelle]
+end
 
 ----------------------------------------------------------------------
 -- Welche Teile gehören zu welchem Glied? (einmal pro Figur nachschlagen)
@@ -174,6 +186,7 @@ end
 ----------------------------------------------------------------------
 
 local function traeger(modell, eintrag, jetzt)
+	local pfad = pfadFuer(modell)
 	if not pfad then
 		return
 	end
@@ -242,21 +255,24 @@ end
 RunService.RenderStepped:Connect(function()
 	local jetzt = workspace:GetServerTimeNow()
 	local kamera = workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position
-	for _, modell in ordner:GetChildren() do
-		local art = modell:GetAttribute("Art")
-		local wurzelTeil = modell.PrimaryPart
-		if art and wurzelTeil then
-			local eintrag = figurLesen(modell)
-			if art == "Steinhauer" then
-				-- Steinhauer bleiben an ihrem Platz: weit weg reicht ein Bild
-				local weit = kamera and (wurzelTeil.Position - kamera).Magnitude > SICHTWEITE
-				if not weit or not eintrag.Gestellt then
-					eintrag.Gestellt = true
-					steinhauer(modell, eintrag, jetzt)
+	-- Jede Parzelle hat einen eigenen Ordner mit ihren Mitarbeitern (Mitarbeiter_<Parzelle>)
+	for _, parzellenOrdner in ordner:GetChildren() do
+		for _, modell in parzellenOrdner:GetChildren() do
+			local art = modell:IsA("Model") and modell:GetAttribute("Art")
+			local wurzelTeil = art and modell.PrimaryPart
+			if art and wurzelTeil then
+				local eintrag = figurLesen(modell)
+				if art == "Steinhauer" then
+					-- Steinhauer bleiben an ihrem Platz: weit weg reicht ein Bild
+					local weit = kamera and (wurzelTeil.Position - kamera).Magnitude > SICHTWEITE
+					if not weit or not eintrag.Gestellt then
+						eintrag.Gestellt = true
+						steinhauer(modell, eintrag, jetzt)
+					end
+				elseif art == "Traeger" then
+					-- Träger sind unterwegs: immer bewegen (es sind höchstens ein paar)
+					traeger(modell, eintrag, jetzt)
 				end
-			elseif art == "Traeger" then
-				-- Träger sind unterwegs: immer bewegen (es sind höchstens ein paar)
-				traeger(modell, eintrag, jetzt)
 			end
 		end
 	end

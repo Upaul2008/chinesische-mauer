@@ -15,7 +15,7 @@ local GameConfig = {}
 GameConfig.Zonen = {
 	Steinbruch = {
 		Name = "Steinbruch",
-		Position = Vector3.new(-900, 0, 0),
+		Position = Vector3.new(-928, 0, 0), -- Alter Steinbruch, Z = 0 (jede Parzelle hat ihre eigene Reihe)
 		Groesse = Vector3.new(70, 0, 80),
 	},
 	-- Die Werkbank steht auf dem Stadtplatz, einem Häuserblock nördlich der Hauptstraße.
@@ -25,9 +25,10 @@ GameConfig.Zonen = {
 		Groesse = Vector3.new(40, 0, 40),
 	},
 	-- Arbeiterlager mit Steinlager, direkt östlich vom Steinbruch, nördlich der Straße
+	-- Position gilt für Parzelle 1 auf Höhe Z = 0: jede Parzelle hat ihr eigenes (GameConfig.arbeiterlagerMitte)
 	Arbeiterlager = {
 		Name = "Arbeiterlager",
-		Position = Vector3.new(-828, 0, -36),
+		Position = Vector3.new(-566, 0, -14),
 		Groesse = Vector3.new(30, 0, 24),
 	},
 	Stadt = {
@@ -49,8 +50,50 @@ GameConfig.FlussBreite = 40
 -- Hauptstraße (breit genug für Autos)
 GameConfig.StrassenBreite = 16
 
--- Hier erscheint der Spieler (an der Straße neben dem Steinbruch).
-GameConfig.SpawnPosition = Vector3.new(-850, 0, 0)
+-- Parzellen: Jeder Spieler auf dem Server bekommt eine eigene Parzelle. Das ist ein Streifen
+-- quer über die Karte (von West nach Ost): im Westen eine eigene Reihe Steinbrüche mit Arbeiterlager,
+-- im Osten eine eigene Mauerspur mit Straße. Die Stadt in der Mitte teilen sich alle.
+-- Wichtig: In den Spieleinstellungen (Creator Dashboard > Orte > Servergröße) höchstens
+-- so viele Spieler pro Server erlauben, wie es Parzellen gibt.
+GameConfig.Parzellen = {
+	Anzahl = 6,
+	Abstand = 160, -- so weit liegen zwei Parzellen auseinander (Nord-Süd, Studs, Vielfaches von 4)
+	SammelStrasseWestX = -520, -- Nord-Süd-Straße, die alle Steinbruch-Reihen mit der Hauptstraße verbindet
+	SammelStrasseOstX = 436, -- Nord-Süd-Straße, die alle Mauerspuren mit der Hauptstraße verbindet
+	ReiheStrasseVersatz = 52, -- so weit südlich der Grubenmitte läuft die Straße der Steinbruch-Reihe
+	Farben = {
+		Color3.fromRGB(200, 60, 50),
+		Color3.fromRGB(60, 120, 200),
+		Color3.fromRGB(70, 160, 70),
+		Color3.fromRGB(220, 170, 40),
+		Color3.fromRGB(150, 80, 180),
+		Color3.fromRGB(230, 120, 40),
+	},
+}
+
+-- Mitte (Nord-Süd) der Parzelle nummer: -400, -240, -80, 80, 240, 400
+function GameConfig.parzelleZ(nummer)
+	local P = GameConfig.Parzellen
+	return (nummer - (P.Anzahl + 1) / 2) * P.Abstand
+end
+
+-- Welche Parzelle hat dieser Spieler? (setzt src/server/Parzellen.luau, 1 bis Anzahl)
+function GameConfig.parzelleVon(spieler)
+	return spieler:GetAttribute("Parzelle") or 1
+end
+
+-- Zu welcher Parzelle gehört dieser Z-Wert? (die nächste)
+function GameConfig.parzelleBeiZ(z)
+	local P = GameConfig.Parzellen
+	return math.clamp(math.round(z / P.Abstand + (P.Anzahl + 1) / 2), 1, P.Anzahl)
+end
+
+-- So tief (Nord-Süd) ist die Karte: Platz für alle Parzellen mit ihren Meilensteinen
+GameConfig.KartenTiefe = (GameConfig.Parzellen.Anzahl + 1) * GameConfig.Parzellen.Abstand + 20
+
+-- Hier erscheint der Spieler zuerst (an der Kreuzung vor den Steinbrüchen).
+-- Danach bringt ihn src/server/Parzellen.luau zu seiner eigenen Steinbruch-Reihe.
+GameConfig.SpawnPosition = Vector3.new(-505, 0, 14)
 
 -- Straßennetz der Stadt: Hier liegen die Straßen.
 -- Zwischen je zwei Straßen entsteht ein Häuserblock. Die Straße bei Z = 0 ist die Hauptstraße.
@@ -229,7 +272,7 @@ GameConfig.Steinbrueche = {
 	{
 		Id = "Alt",
 		Name = "Alter Steinbruch",
-		Position = Vector3.new(-900, 0, 0),
+		Position = Vector3.new(-928, 0, 0), -- X in der Reihe, Z kommt von der Parzelle
 		Groesse = Vector3.new(70, 0, 80),
 		Breite = 48,
 		Laenge = 48,
@@ -242,7 +285,7 @@ GameConfig.Steinbrueche = {
 		Id = "Canyon",
 		Name = "Roter Canyon",
 		Text = "Granit und Marmor, tief unten Obsidian und Bernstein (2 Ziegel pro Stein).",
-		Position = Vector3.new(-700, 0, -180),
+		Position = Vector3.new(-828, 0, 0),
 		Groesse = Vector3.new(70, 0, 76),
 		Breite = 48,
 		Laenge = 48,
@@ -264,7 +307,7 @@ GameConfig.Steinbrueche = {
 		Id = "Gletscher",
 		Name = "Mondberg",
 		Text = "Marmor und Jade, tief unten Saphir und Mondstein (2 bis 3 Ziegel pro Stein).",
-		Position = Vector3.new(-700, 0, 180),
+		Position = Vector3.new(-728, 0, 0),
 		Groesse = Vector3.new(70, 0, 76),
 		Breite = 48,
 		Laenge = 48,
@@ -288,7 +331,7 @@ GameConfig.Steinbrueche = {
 		Id = "Vulkan",
 		Name = "Feuerberg",
 		Text = "Lava und Obsidian, tief unten Rubin und Drachenstein (bis 4 Ziegel pro Stein). Braucht 2 Rebirths.",
-		Position = Vector3.new(-560, 0, -180),
+		Position = Vector3.new(-628, 0, 0),
 		Groesse = Vector3.new(64, 0, 76),
 		Breite = 48,
 		Laenge = 48,
@@ -326,19 +369,32 @@ function GameConfig.steinbruch(id)
 	return nil
 end
 
+-- Mitte eines Steinbruchs in einer Parzelle (jede Parzelle hat alle Steinbrüche in einer Reihe)
+function GameConfig.bruchMitte(bruch, parzelle)
+	return Vector3.new(bruch.Position.X, 0, GameConfig.parzelleZ(parzelle or 1))
+end
+
+-- Mitte des Arbeiterlagers einer Parzelle
+function GameConfig.arbeiterlagerMitte(parzelle)
+	local p = GameConfig.Zonen.Arbeiterlager.Position
+	return Vector3.new(p.X, 0, GameConfig.parzelleZ(parzelle or 1) + p.Z)
+end
+
 -- Unterste und oberste Ecke der Grube eines Steinbruchs (Grube.luau rechnet genauso)
-function GameConfig.grubenEcken(bruch)
-	local p = bruch.Position
+function GameConfig.grubenEcken(bruch, parzelle)
+	local p = GameConfig.bruchMitte(bruch, parzelle)
 	local tiefe = #bruch.Lagen * 4
 	return Vector3.new(p.X - bruch.Breite / 2, -tiefe, p.Z - bruch.Laenge / 2), Vector3.new(p.X + bruch.Breite / 2, 0, p.Z + bruch.Laenge / 2)
 end
 
--- In welcher Grube liegt dieser Punkt? (oder nil). Etwas Spielraum nach oben und unten.
+-- In welcher Grube liegt dieser Punkt? Gibt den Steinbruch und die Parzelle zurück (oder nil).
+-- Etwas Spielraum nach oben und unten.
 function GameConfig.steinbruchBei(punkt)
+	local parzelle = GameConfig.parzelleBeiZ(punkt.Z)
 	for _, bruch in GameConfig.Steinbrueche do
-		local min, max = GameConfig.grubenEcken(bruch)
+		local min, max = GameConfig.grubenEcken(bruch, parzelle)
 		if punkt.X >= min.X and punkt.X <= max.X and punkt.Z >= min.Z and punkt.Z <= max.Z and punkt.Y >= min.Y - 1 and punkt.Y <= max.Y + 2 then
-			return bruch
+			return bruch, parzelle
 		end
 	end
 	return nil
@@ -490,8 +546,9 @@ end
 -- Jeder Abschnitt füllt sich Lage für Lage von unten nach oben, in jeder Lage von West nach Ost.
 GameConfig.Mauer = {
 	Reichweite = 14, -- so nah (in Studs) muss man am nächsten freien Platz stehen
-	ZeitProZiegel = 0.08, -- Sekunden zwischen zwei Ziegeln bei "Alle setzen"
-	AlleSetzenHalten = 0.6, -- so lange (Sekunden) muss man R halten für "Alle setzen"
+	ZeitProZiegel = 0.04, -- Sekunden zwischen zwei Ziegeln bei "Alle setzen" (Upgrades machen es schneller)
+	AlleSetzenMaxSekunden = 8, -- "Alle setzen" dauert nie länger: Bei vielen Ziegeln geht es entsprechend schneller
+	AlleSetzenHalten = 0.3, -- so lange (Sekunden) muss man R halten für "Alle setzen"
 	SpielerlisteZeigen = false, -- false = die Roblox-Spielerliste oben rechts ausblenden (sonst verdeckt sie das Inventar)
 }
 
@@ -812,7 +869,7 @@ GameConfig.Rebirth = {
 	-- Ziel = ZielAbschnitte + Rebirths * MehrAbschnitteProRebirth (also 3, 7, 11, ... Abschnitte)
 	ZielAbschnitte = 3,
 	MehrAbschnitteProRebirth = 4,
-	AltarPosition = Vector3.new(428, 0, -50), -- hier steht der Altar (neben dem Anfang der Mauer)
+	AltarPosition = Vector3.new(412, 0, -50), -- hier steht der Altar (neben dem Anfang der Mauer)
 }
 
 -- So viele fertige Abschnitte braucht man für den nächsten Rebirth
@@ -1295,7 +1352,7 @@ GameConfig.Bus = {
 	Anzeige = "Linie 1  Grube - Stadt - Mauer",
 	-- Haltestellen entlang der Hauptstraße (X-Wert). Die erste und die letzte sind die Enden.
 	Haltestellen = {
-		{ Name = "Grube", X = -830 },
+		{ Name = "Steinbrüche", X = -500 },
 		{ Name = "Stadt (Werkstatt)", X = 45 },
 		{ Name = "Mauer", X = 405 },
 	},

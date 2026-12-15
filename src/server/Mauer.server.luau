@@ -24,7 +24,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
-local MauerSlots = require(script.Parent.MauerSlots) -- Reihenfolge der Plätze und Ziegel-Aussehen
+local MauerSlots = require(script.Parent.MauerSlots) -- jede Mauer, Reihenfolge der Plätze und Ziegel-Aussehen
+local Privat = require(script.Parent.Privat) -- Knöpfe nur für den Besitzer der Mauer
 local MauerConfig = GameConfig.Mauer
 
 ----------------------------------------------------------------------
@@ -80,126 +81,25 @@ for _, spieler in Players:GetPlayers() do
 end
 
 ----------------------------------------------------------------------
--- Die Plätze auf der Mauer (Reihenfolge und Bauen stehen in MauerSlots.luau)
+-- Jede Mauer hat ihr eigenes Ziel: ein unsichtbares Teil, das immer auf dem nächsten freien
+-- Platz sitzt und die Knöpfe "Ziegel setzen" (E) und "Alle setzen" (R halten) trägt.
+-- Die Knöpfe sieht nur der Besitzer der Mauer (Privat.luau, EigeneWelt.client.luau).
+-- Dazu ein Lichtstrahl über dem Bauende und ein Wegweiser "Zurück zum Anfang".
 ----------------------------------------------------------------------
 
-local function naechsterFreierSlot()
-	return MauerSlots.naechsterSlot()
-end
-
-----------------------------------------------------------------------
--- Das Ziel: ein unsichtbares Teil, das immer auf dem nächsten freien Platz sitzt
--- und die Knöpfe "Ziegel setzen" (E) und "Alle setzen" (R halten) trägt.
-----------------------------------------------------------------------
-
-local ziel = Instance.new("Part")
-ziel.Name = "MauerZiel"
-ziel.Size = Vector3.new(0.2, 0.2, 0.2)
-ziel.Anchored = true
-ziel.CanCollide = false
-ziel.CanQuery = false
-ziel.CanTouch = false
-ziel.Transparency = 1
-ziel.Parent = workspace
-
-local setzenPrompt = Instance.new("ProximityPrompt")
-setzenPrompt.Name = "ZiegelSetzen"
-setzenPrompt.ActionText = "Ziegel setzen"
-setzenPrompt.ObjectText = "Mauer"
-setzenPrompt.KeyboardKeyCode = Enum.KeyCode.E
-setzenPrompt.HoldDuration = 0
-setzenPrompt.MaxActivationDistance = MauerConfig.Reichweite
-setzenPrompt.RequiresLineOfSight = false
-setzenPrompt.Enabled = false
-setzenPrompt.Parent = ziel
-
-local alleSetzenPrompt = Instance.new("ProximityPrompt")
-alleSetzenPrompt.Name = "AlleSetzen"
-alleSetzenPrompt.ActionText = "Alle setzen"
-alleSetzenPrompt.ObjectText = "Mauer"
-alleSetzenPrompt.KeyboardKeyCode = Enum.KeyCode.R
-alleSetzenPrompt.HoldDuration = MauerConfig.AlleSetzenHalten
-alleSetzenPrompt.MaxActivationDistance = MauerConfig.Reichweite
-alleSetzenPrompt.RequiresLineOfSight = false
-alleSetzenPrompt.UIOffset = Vector2.new(0, 70) -- unter dem ersten Knopf, nicht darüber
-alleSetzenPrompt.Enabled = false
-alleSetzenPrompt.Parent = ziel
-
-local markierterSlot = nil -- der Platz, der gerade weiß leuchtet
-
--- Rahmen eines Platzes: weiß und dick für den nächsten Platz, sonst gelb wie in MapSetup
-local function rahmenFaerben(slot, istNaechster)
-	local rahmen = slot:FindFirstChildWhichIsA("SelectionBox")
-	if not rahmen then
-		return
-	end
-	if istNaechster then
-		rahmen.Color3 = Color3.new(1, 1, 1)
-		rahmen.LineThickness = 0.08
-		rahmen.Transparency = 0
-	else
-		rahmen.Color3 = Color3.fromRGB(255, 220, 60)
-		rahmen.LineThickness = 0.04
-		-- Die aktuelle Lage leuchtet kräftig, höhere Lagen blass
-		local aktuelleLage = if markierterSlot then markierterSlot:GetAttribute("Lage") else 1
-		rahmen.Transparency = if slot:GetAttribute("Lage") == aktuelleLage then 0 else 0.7
-	end
-end
-
-local function zielAktualisieren()
-	local slot = naechsterFreierSlot()
-	local alteLage = if markierterSlot then markierterSlot:GetAttribute("Lage") else nil
-
-	if markierterSlot and markierterSlot ~= slot and not markierterSlot:GetAttribute("Belegt") then
-		rahmenFaerben(markierterSlot, false)
-	end
-	markierterSlot = slot
-
-	if not slot then
-		setzenPrompt.Enabled = false
-		alleSetzenPrompt.Enabled = false
-		return
-	end
-
-	ziel.CFrame = slot.CFrame
-	setzenPrompt.Enabled = true
-	alleSetzenPrompt.Enabled = true
-	rahmenFaerben(slot, true)
-
-	-- Neue Lage angefangen: ihre Rahmen kräftig leuchten lassen
-	local neueLage = slot:GetAttribute("Lage")
-	if neueLage ~= alteLage then
-		for _, andererSlot in MauerSlots.aktuelleSlots() do
-			if andererSlot ~= slot and not andererSlot:GetAttribute("Belegt") then
-				rahmenFaerben(andererSlot, false)
-			end
-		end
-	end
-end
-
-zielAktualisieren()
-
--- Die Mauer wurde neu aufgebaut (Spielstand geladen oder Rebirth):
--- nächsten freien Platz suchen und die Rahmen der aktuellen Lage neu färben.
-MauerSlots.Geladen.Event:Connect(function()
-	markierterSlot = nil
-	zielAktualisieren()
-end)
-
-----------------------------------------------------------------------
--- Weite Wege: Reisen zwischen Mauer-Anfang und Bauende, Lichtstrahl über dem Bauende
-----------------------------------------------------------------------
+local einenZiegelSetzen, alleSetzen -- kommen weiter unten
 
 local Strecke = GameConfig.MauerStrecke
-local letzteReise = {} -- [spieler] = os.clock() der letzten Reise (gegen Doppeldrücken)
+local ziele = {} -- [spieler] = { Teil, Setzen, Alle, Markiert, Strahl, EndPfahl, ZumAnfang }
+
 local reiseOrdner = Instance.new("Folder")
 reiseOrdner.Name = "MauerReise"
 reiseOrdner.Parent = workspace
 
-local function wegweiser(name, position, actionText)
+local function wegweiser(name, position, actionText, eltern)
 	local modell = Instance.new("Model")
 	modell.Name = name
-	modell.Parent = reiseOrdner
+	modell.Parent = eltern
 
 	local pfahl = Instance.new("Part")
 	pfahl.Name = "Pfahl"
@@ -249,37 +149,81 @@ local function wegweiser(name, position, actionText)
 	return modell, prompt
 end
 
--- Wegweiser am Anfang der Mauer, südlich der Straße
-local startPunkt = Vector3.new(Strecke.StartX - 14, 0, 12)
-local _, zumEndePrompt = wegweiser("ZumBauende", startPunkt, "Zum Bauende reisen")
-local endPfahl, zumAnfangPrompt = wegweiser("ZumAnfang", startPunkt, "Zurück zum Anfang")
+-- Rahmen eines Platzes: weiß und dick für den nächsten Platz, sonst gelb wie in MapSetup
+local function rahmenFaerben(z, slot, istNaechster)
+	local rahmen = slot:FindFirstChildWhichIsA("SelectionBox")
+	if not rahmen then
+		return
+	end
+	if istNaechster then
+		rahmen.Color3 = Color3.new(1, 1, 1)
+		rahmen.LineThickness = 0.08
+		rahmen.Transparency = 0
+	else
+		rahmen.Color3 = Color3.fromRGB(255, 220, 60)
+		rahmen.LineThickness = 0.04
+		-- Die aktuelle Lage leuchtet kräftig, höhere Lagen blass
+		local aktuelleLage = if z.Markiert then z.Markiert:GetAttribute("Lage") else 1
+		rahmen.Transparency = if slot:GetAttribute("Lage") == aktuelleLage then 0 else 0.7
+	end
+end
 
--- Lichtstrahl über dem Bauende: so findet man es auch von weitem
-local strahl = Instance.new("Part")
-strahl.Name = "BauendeStrahl"
-strahl.Shape = Enum.PartType.Cylinder
-strahl.Size = Vector3.new(120, 1.5, 1.5) -- Zylinder: X ist die Länge
-strahl.Anchored = true
-strahl.CanCollide = false
-strahl.CanQuery = false
-strahl.CanTouch = false
-strahl.CastShadow = false
-strahl.Material = Enum.Material.Neon
-strahl.Color = Color3.fromRGB(255, 230, 120)
-strahl.Transparency = 0.55
-strahl.Parent = reiseOrdner
+local function zielAktualisieren(spieler)
+	local z = ziele[spieler]
+	if not z then
+		return
+	end
+	local slot = MauerSlots.naechsterSlot(spieler)
+	local alteLage = if z.Markiert then z.Markiert:GetAttribute("Lage") else nil
 
-local function reisePunkteAktualisieren()
-	local ende = MauerSlots.bauEnde()
+	if z.Markiert and z.Markiert ~= slot and z.Markiert.Parent and not z.Markiert:GetAttribute("Belegt") then
+		rahmenFaerben(z, z.Markiert, false)
+	end
+	z.Markiert = slot
+
+	if not slot then
+		z.Setzen.Enabled = false
+		z.Alle.Enabled = false
+		return
+	end
+
+	z.Teil.CFrame = slot.CFrame
+	z.Setzen.Enabled = true
+	z.Alle.Enabled = true
+	rahmenFaerben(z, slot, true)
+
+	-- Neue Lage angefangen: ihre Rahmen kräftig leuchten lassen
+	local neueLage = slot:GetAttribute("Lage")
+	if neueLage ~= alteLage then
+		for _, andererSlot in MauerSlots.aktuelleSlots(spieler) do
+			if andererSlot ~= slot and not andererSlot:GetAttribute("Belegt") then
+				rahmenFaerben(z, andererSlot, false)
+			end
+		end
+	end
+end
+
+local function reisePunkteAktualisieren(spieler)
+	local z = ziele[spieler]
+	local mauer = MauerSlots.von(spieler)
+	if not z or not mauer then
+		return
+	end
+	local ende = mauer:bauEnde()
 	local obenY = Strecke.FundamentHoehe + Strecke.HoeheInZiegeln * GameConfig.ZiegelGroesse.Y + 2
-	strahl.CFrame = CFrame.new(ende.X, obenY + 60, Strecke.MitteZ) * CFrame.Angles(0, 0, math.rad(90))
+	z.Strahl.CFrame = CFrame.new(ende.X, obenY + 60, mauer.MitteZ) * CFrame.Angles(0, 0, math.rad(90))
 	-- Den Rückweg-Wegweiser gibt es nur, wenn das Bauende weit weg vom Anfang ist
 	local weit = ende.X - Strecke.StartX > 80
-	endPfahl:PivotTo(CFrame.new(ende.X - 6, 3.5, 12))
-	endPfahl.Parent = if weit then reiseOrdner else nil
-	zumEndePrompt.Enabled = weit
-	zumAnfangPrompt.Enabled = weit
+	z.EndPfahl:PivotTo(CFrame.new(ende.X - 6, 3.5, mauer.SpurZ + 12))
+	z.EndPfahl.Parent = if weit then mauer.Ordner else nil
+	z.ZumAnfang.Enabled = weit
 end
+
+----------------------------------------------------------------------
+-- Weite Wege: Reisen zwischen Mauer-Anfang und Bauende
+----------------------------------------------------------------------
+
+local letzteReise = {} -- [spieler] = os.clock() der letzten Reise (gegen Doppeldrücken)
 
 -- Spieler (oder sein Auto, wenn er drin sitzt) an eine Stelle auf der Straße bringen.
 -- boden = Stelle auf der Straße, Blick nach Osten.
@@ -328,14 +272,128 @@ local function reisen(spieler, boden)
 	end
 end
 
--- Blick nach Osten: Roblox schaut entlang -Z, darum um 90° drehen
-local function strassenPunkt(x)
-	return CFrame.new(x, 0.2, 0) * CFrame.Angles(0, math.rad(-90), 0)
+-- Stelle auf der Straße der eigenen Mauerspur. Blick nach Osten: Roblox schaut entlang -Z, darum um 90° drehen
+local function strassenPunkt(spieler, x)
+	local mauer = MauerSlots.von(spieler)
+	local spurZ = if mauer then mauer.SpurZ else 0
+	return CFrame.new(x, 0.2, spurZ) * CFrame.Angles(0, math.rad(-90), 0)
 end
 
-zumEndePrompt.Triggered:Connect(function(spieler)
-	reisen(spieler, strassenPunkt(MauerSlots.bauEnde().X - 8))
-	meldung(spieler, "Willkommen am Bauende! Zurück geht's am Wegweiser.")
+local function zumBauende(spieler, text)
+	reisen(spieler, strassenPunkt(spieler, MauerSlots.bauEnde(spieler).X - 8))
+	meldung(spieler, text)
+end
+
+-- Wegweiser "Zum Bauende reisen" am Anfang jeder Spur, südlich der Straße.
+-- Bringt dich immer zum Bauende DEINER Mauer.
+for parzelle = 1, GameConfig.Parzellen.Anzahl do
+	local spurZ = MauerSlots.spurZ(parzelle)
+	local _, prompt = wegweiser("ZumBauende_" .. parzelle, Vector3.new(Strecke.StartX - 14, 0, spurZ + 12), "Zum Bauende reisen", reiseOrdner)
+	prompt.Triggered:Connect(function(spieler)
+		if MauerSlots.bauEnde(spieler).X - Strecke.StartX <= 80 then
+			meldung(spieler, "Deine Mauer fängt gerade erst an. Bau erst ein Stück!")
+			return
+		end
+		zumBauende(spieler, "Willkommen am Bauende! Zurück geht's am Wegweiser.")
+	end)
+end
+
+-- Die Mauer eines Spielers bekommt Ziel, Knöpfe, Lichtstrahl und Rückweg-Wegweiser
+local function zielBauen(spieler, mauer)
+	local teil = Instance.new("Part")
+	teil.Name = "MauerZiel"
+	teil.Size = Vector3.new(0.2, 0.2, 0.2)
+	teil.Anchored = true
+	teil.CanCollide = false
+	teil.CanQuery = false
+	teil.CanTouch = false
+	teil.Transparency = 1
+	Privat.markieren(teil, spieler) -- die Knöpfe sieht nur der Besitzer
+	teil.Parent = mauer.Ordner
+
+	local setzenPrompt = Instance.new("ProximityPrompt")
+	setzenPrompt.Name = "ZiegelSetzen"
+	setzenPrompt.ActionText = "Ziegel setzen"
+	setzenPrompt.ObjectText = "Deine Mauer"
+	setzenPrompt.KeyboardKeyCode = Enum.KeyCode.E
+	setzenPrompt.HoldDuration = 0
+	setzenPrompt.MaxActivationDistance = MauerConfig.Reichweite
+	setzenPrompt.RequiresLineOfSight = false
+	setzenPrompt.Enabled = false
+	setzenPrompt.Parent = teil
+
+	local alleSetzenPrompt = Instance.new("ProximityPrompt")
+	alleSetzenPrompt.Name = "AlleSetzen"
+	alleSetzenPrompt.ActionText = "Alle setzen"
+	alleSetzenPrompt.ObjectText = "Deine Mauer"
+	alleSetzenPrompt.KeyboardKeyCode = Enum.KeyCode.R
+	alleSetzenPrompt.HoldDuration = MauerConfig.AlleSetzenHalten
+	alleSetzenPrompt.MaxActivationDistance = MauerConfig.Reichweite
+	alleSetzenPrompt.RequiresLineOfSight = false
+	alleSetzenPrompt.UIOffset = Vector2.new(0, 70) -- unter dem ersten Knopf, nicht darüber
+	alleSetzenPrompt.Enabled = false
+	alleSetzenPrompt.Parent = teil
+
+	-- Lichtstrahl über dem Bauende: so findet man es auch von weitem
+	local strahl = Instance.new("Part")
+	strahl.Name = "BauendeStrahl"
+	strahl.Shape = Enum.PartType.Cylinder
+	strahl.Size = Vector3.new(120, 1.5, 1.5) -- Zylinder: X ist die Länge
+	strahl.Anchored = true
+	strahl.CanCollide = false
+	strahl.CanQuery = false
+	strahl.CanTouch = false
+	strahl.CastShadow = false
+	strahl.Material = Enum.Material.Neon
+	strahl.Color = GameConfig.Parzellen.Farben[mauer.Parzelle] or Color3.fromRGB(255, 230, 120)
+	strahl.Transparency = 0.55
+	strahl.Parent = mauer.Ordner
+
+	local endPfahl, zumAnfangPrompt = wegweiser("ZumAnfang", Vector3.new(Strecke.StartX - 14, 0, mauer.SpurZ + 12), "Zurück zum Anfang", mauer.Ordner)
+	Privat.markieren(zumAnfangPrompt, spieler)
+	zumAnfangPrompt.Triggered:Connect(function(werDrueckt)
+		reisen(werDrueckt, strassenPunkt(werDrueckt, Strecke.StartX - 24))
+	end)
+
+	local function nurBesitzer(werDrueckt)
+		return werDrueckt == spieler
+	end
+	setzenPrompt.Triggered:Connect(function(werDrueckt)
+		if nurBesitzer(werDrueckt) then
+			einenZiegelSetzen(werDrueckt)
+		end
+	end)
+	alleSetzenPrompt.Triggered:Connect(function(werDrueckt)
+		if nurBesitzer(werDrueckt) then
+			alleSetzen(werDrueckt)
+		end
+	end)
+
+	ziele[spieler] = {
+		Teil = teil,
+		Setzen = setzenPrompt,
+		Alle = alleSetzenPrompt,
+		Markiert = nil,
+		Strahl = strahl,
+		EndPfahl = endPfahl,
+		ZumAnfang = zumAnfangPrompt,
+	}
+	zielAktualisieren(spieler)
+	reisePunkteAktualisieren(spieler)
+end
+
+-- Die Mauer wurde neu aufgebaut (Spielstand geladen oder Rebirth):
+-- nächsten freien Platz suchen und die Rahmen der aktuellen Lage neu färben.
+MauerSlots.Geladen.Event:Connect(function(spieler)
+	local z = ziele[spieler]
+	if z then
+		z.Markiert = nil
+		zielAktualisieren(spieler)
+		reisePunkteAktualisieren(spieler)
+	end
+end)
+MauerSlots.Entfernt.Event:Connect(function(spieler)
+	ziele[spieler] = nil
 end)
 
 -- Knopf "Zum Bauende" im Bild (Taste M, auf dem Handy ein runder Knopf): von überall aus reisen.
@@ -356,24 +414,16 @@ knopfReiseEvent.OnServerEvent:Connect(function(spieler)
 		meldung(spieler, "Zum Bauende reisen geht nur an der Mauer.")
 		return
 	end
-	if MauerSlots.fertigeAbschnitte() < MeilensteinConfig.ReiseAbAbschnitten then
+	if MauerSlots.fertigeAbschnitte(spieler) < MeilensteinConfig.ReiseAbAbschnitten then
 		meldung(spieler, "Zum Bauende reisen geht ab " .. MeilensteinConfig.ReiseAbAbschnitten .. " fertigen Abschnitten.")
 		return
 	end
 	letzteKnopfReise[spieler] = jetzt
-	reisen(spieler, strassenPunkt(MauerSlots.bauEnde().X - 8))
-	meldung(spieler, "Willkommen am Bauende!")
+	zumBauende(spieler, "Willkommen am Bauende!")
 end)
 Players.PlayerRemoving:Connect(function(spieler)
 	letzteKnopfReise[spieler] = nil
 end)
-
-zumAnfangPrompt.Triggered:Connect(function(spieler)
-	reisen(spieler, strassenPunkt(Strecke.StartX - 24))
-end)
-
-MauerSlots.Geladen.Event:Connect(reisePunkteAktualisieren)
-reisePunkteAktualisieren()
 
 ----------------------------------------------------------------------
 -- Einen Ziegel setzen
@@ -418,22 +468,21 @@ local function ziegelAnzahl(spieler)
 	return summe
 end
 
-local function spielerPosition(spieler)
-	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-	return wurzel and wurzel.Position
-end
 
 local goldRest = {} -- [spieler] = angefangenes Gold (Bruchteile vom Gold-Bonus)
 
 -- Setzt einen Ziegel. Gibt true zurück, wenn es geklappt hat.
-local function einenZiegelSetzen(spieler)
-	if not naechsterFreierSlot() then
+-- leise = true: keine Meldung, wenn keine Ziegel mehr da sind (bei "Alle setzen")
+function einenZiegelSetzen(spieler, leise)
+	if not MauerSlots.naechsterSlot(spieler) then
 		return false
 	end
 
 	local art, anzahl, veredelungsFaktor = besterZiegel(spieler)
 	if not art then
-		meldung(spieler, "Du hast keine Ziegel. Bring Steine zur Werkbank!")
+		if not leise then
+			meldung(spieler, "Du hast keine Ziegel. Bring Steine zur Werkbank!")
+		end
 		return false
 	end
 
@@ -452,7 +501,7 @@ local function einenZiegelSetzen(spieler)
 	-- Erst abziehen und belegen, dann zeigen (so kann nichts doppelt passieren)
 	anzahl.Value -= 1
 	gold.Value += ganze
-	local slot, abschnittFertig = MauerSlots.setzen(art, true)
+	local slot, abschnittFertig = MauerSlots.setzen(spieler, art, true)
 
 	ziegelGesetztEvent:FireClient(spieler, slot.Position, ganze, art.Id)
 	Statistik.zaehlen(spieler, "Gesetzt", 1)
@@ -461,7 +510,9 @@ local function einenZiegelSetzen(spieler)
 		Statistik.zaehlen(spieler, "Abschnitte", 1)
 	end
 	if abschnittFertig then
-		markierterSlot = nil -- neuer Abschnitt: Rahmen neu färben
+		if ziele[spieler] then
+			ziele[spieler].Markiert = nil -- neuer Abschnitt: Rahmen neu färben
+		end
 		local ziel = GameConfig.rebirthZiel(spieler:GetAttribute("Rebirths") or 0)
 		local text = "Abschnitt " .. abschnittFertig .. " ist fertig! Der nächste wird angebaut."
 		if abschnittFertig == ziel then
@@ -472,22 +523,19 @@ local function einenZiegelSetzen(spieler)
 		meldung(spieler, text)
 		MauerSlots.AbschnittFertig:Fire(spieler, abschnittFertig) -- Meilensteine feiern
 	end
-	zielAktualisieren()
+	zielAktualisieren(spieler)
 	if abschnittFertig then
-		reisePunkteAktualisieren()
+		reisePunkteAktualisieren(spieler)
 	end
 	return true
 end
 
-setzenPrompt.Triggered:Connect(function(spieler)
-	einenZiegelSetzen(spieler)
-end)
-
--- "Alle setzen": Ziegel nacheinander setzen, bis keine mehr da sind oder die Mauer voll ist
+-- "Alle setzen": Ziegel nacheinander setzen, bis keine mehr da sind.
+-- Man darf dabei herumlaufen, es geht trotzdem weiter. Wer viele Ziegel hat, setzt sie
+-- schneller: Ein ganzer Rucksack ist nach höchstens MauerConfig.AlleSetzenMaxSekunden fertig.
 local setztGerade = {} -- [spieler] = true, solange "Alle setzen" läuft
 
-
-alleSetzenPrompt.Triggered:Connect(function(spieler)
+function alleSetzen(spieler)
 	if setztGerade[spieler] then
 		return
 	end
@@ -496,15 +544,18 @@ alleSetzenPrompt.Triggered:Connect(function(spieler)
 	local vorher = ziegelAnzahl(spieler)
 	local gesetzt = 0
 	local goldVorher = spieler.leaderstats.Gold.Value
-	local startPunkt = spielerPosition(spieler)
-	while spieler.Parent and einenZiegelSetzen(spieler) do
-		gesetzt += 1
-		task.wait(spieler:GetAttribute("ZeitProZiegel") or MauerConfig.ZeitProZiegel)
-		-- Wer weggeht, hört auf zu bauen. Gemessen wird, wie weit man vom Startpunkt weggelaufen ist,
-		-- nicht der Abstand zum nächsten Platz: Der wandert beim Bauen ja selbst nach Osten weiter.
-		local jetzt = spielerPosition(spieler)
-		if not jetzt or not startPunkt or (jetzt - startPunkt).Magnitude > MauerConfig.Reichweite then
-			break
+	local abstand = math.min(spieler:GetAttribute("ZeitProZiegel") or MauerConfig.ZeitProZiegel, MauerConfig.AlleSetzenMaxSekunden / math.max(1, vorher))
+	local guthaben = 0 -- so viele Ziegel dürfen gerade gesetzt werden (wächst mit der Zeit)
+	local weiter = true
+	while weiter and spieler.Parent do
+		guthaben += task.wait() / abstand
+		while guthaben >= 1 do
+			guthaben -= 1
+			if not spieler.Parent or not einenZiegelSetzen(spieler, true) then
+				weiter = false
+				break
+			end
+			gesetzt += 1
 		end
 	end
 
@@ -516,9 +567,18 @@ alleSetzenPrompt.Triggered:Connect(function(spieler)
 			text ..= " (" .. rest .. " übrig)"
 		end
 		meldung(spieler, text)
+	elseif spieler.Parent then
+		meldung(spieler, "Du hast keine Ziegel. Bring Steine zur Werkstatt!")
 	end
 	setztGerade[spieler] = nil
-end)
+end
+
+MauerSlots.Angelegt.Event:Connect(zielBauen)
+for spieler, mauer in MauerSlots.alle() do
+	if not ziele[spieler] then
+		zielBauen(spieler, mauer)
+	end
+end
 
 Players.PlayerRemoving:Connect(function(spieler)
 	setztGerade[spieler] = nil

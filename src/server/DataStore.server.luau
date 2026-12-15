@@ -32,8 +32,8 @@
 -- läuft das Spiel trotzdem weiter. Konnte der Spielstand NICHT geladen werden, wird für
 -- diesen Spieler auch nichts gespeichert. Sonst würde ein leerer Spielstand den echten überschreiben.
 --
--- Die Mauer gibt es im Moment nur einmal für alle. Das Spiel ist für einen Spieler gedacht:
--- Die Mauer wird nur aus dem Spielstand aufgebaut, solange sie noch leer ist.
+-- Jeder Spieler hat seine eigene Mauer auf seiner Parzelle (MauerSlots.luau, Parzellen.luau).
+-- Sie wird beim Betreten aus dem Spielstand aufgebaut und beim Verlassen gespeichert.
 --
 -- In Roblox Studio funktioniert das nur, wenn das Spiel veröffentlicht ist und unter
 -- Spieleinstellungen -> Sicherheit "Studio-Zugriff auf API-Dienste" eingeschaltet ist.
@@ -137,7 +137,7 @@ local function spielstandSammeln(spieler)
 		Steinbrueche = Fortschritt.steinbruecheSpeichern(spieler), -- freigeschaltete Steinbrüche
 		Prestige = Fortschritt.prestigeSpeichern(spieler), -- Prestige-Stufe, Kaisersiegel, Siegel-Boni
 		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
-		Mauer = MauerSlots.speichern(),
+		Mauer = MauerSlots.speichern(spieler),
 		Ziele = Ziele.speichern(spieler), -- Statistiken, Tutorial, Aufträge, Erfolge
 		Meilensteine = Meilensteine.speichern(spieler), -- weitester je gebauter Abschnitt
 		Automatik = Automatik.speichern(spieler), -- Mitarbeiter, Lager, Fabrik
@@ -212,13 +212,24 @@ local function zahlenEintragen(ordner, zahlen)
 	end
 end
 
-local function mauerAufbauen(daten)
-	if not MauerSlots.istLeer() then
-		return -- Mauer ist schon (teilweise) gebaut: nicht überschreiben
+local function mauerAufbauen(spieler, daten)
+	if type(daten) ~= "table" then
+		return
 	end
-	local ziegel = MauerSlots.laden(daten)
+	-- Ziegel, die in den ersten Sekunden vor dem Laden schon gesetzt wurden, kommen obendrauf
+	local schonGesetzt = MauerSlots.speichern(spieler)
+	local ziegel = MauerSlots.laden(spieler, daten)
+	if (schonGesetzt.Abschnitte or 0) == 0 and #schonGesetzt.Aktuell > 0 then
+		for _, lauf in schonGesetzt.Aktuell do
+			local art = GameConfig.steinart(lauf[1])
+			for _ = 1, if art then lauf[2] else 0 do
+				MauerSlots.setzen(spieler, art, false)
+			end
+		end
+		ziegel = MauerSlots.gesamtZiegel(spieler)
+	end
 	if ziegel > 0 then
-		print("[DataStore] Mauer geladen: " .. MauerSlots.fertigeAbschnitte() .. " Abschnitte, " .. ziegel .. " Ziegel")
+		print("[DataStore] Mauer geladen: " .. spieler.Name .. ", " .. MauerSlots.fertigeAbschnitte(spieler) .. " Abschnitte, " .. ziegel .. " Ziegel")
 	end
 end
 
@@ -285,7 +296,7 @@ local function laden(spieler)
 	FahrzeugBesitz.laden(spieler, stand.Fahrzeuge)
 
 	-- Mauer
-	mauerAufbauen(stand.Mauer)
+	mauerAufbauen(spieler, stand.Mauer)
 	Meilensteine.laden(spieler, stand.Meilensteine)
 
 	-- Tutorial, Aufträge und Erfolge (alte Spielstände ohne diesen Eintrag bekommen das Tutorial)

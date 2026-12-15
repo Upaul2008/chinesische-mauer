@@ -266,8 +266,8 @@ local mauerStartX = GameConfig.MauerStrecke.StartX - MeilensteinConfig.ReiseAbst
 task.spawn(function()
 	while true do
 		task.wait(0.5)
-		local endeX = ReplicatedStorage:GetAttribute("MauerEndeX")
-		local fertig = ReplicatedStorage:GetAttribute("MauerAbschnitte") or 0
+		local endeX = spieler:GetAttribute("MauerEndeX")
+		local fertig = spieler:GetAttribute("MauerAbschnitte") or 0
 		local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
 		local weit = endeX ~= nil
 			and wurzel ~= nil

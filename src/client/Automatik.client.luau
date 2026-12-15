@@ -392,7 +392,8 @@ local function zeigen()
 	if not offen or not daten then
 		return
 	end
-	if not daten.IstBesitzer then
+	-- Das Arbeiterlager gehört immer dir (jede Parzelle hat ihr eigenes). Die Fabrik hatte bisher einen Besitzer.
+	if not daten.IstBesitzer and offen ~= "Arbeiterlager" then
 		titel.Text = offen
 		text(inhalt, "Das hier arbeitet gerade für " .. (daten.Besitzer or "jemand anderen") .. ".", 16)
 		return

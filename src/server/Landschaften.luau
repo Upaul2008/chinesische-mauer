@@ -20,7 +20,7 @@ local BauHelfer = require(script.Parent.BauHelfer)
 
 local S = GameConfig.MauerStrecke
 local ABSCHNITT_LAENGE = S.LaengeInZiegeln * GameConfig.ZiegelGroesse.Z
-local KARTEN_TIEFE = 600 -- wie in MapSetup (Nord-Süd)
+local KARTEN_TIEFE = GameConfig.KartenTiefe -- wie in MapSetup (Nord-Süd), Platz für alle Mauerspuren
 local FLUSS_BREITE = 20
 
 local Landschaften = {}
@@ -67,9 +67,24 @@ local function beiMeilenstein(x)
 	return false
 end
 
+-- Jede Parzelle hat ihre eigene Mauerspur (Straße bei Z = parzelleZ). Wie weit ist z von
+-- der nächsten Spur weg (negativ = nördlich, also auf der Mauerseite)?
+local function zurSpur(z)
+	local spur = GameConfig.parzelleZ(GameConfig.parzelleBeiZ(z))
+	return z - spur
+end
+Landschaften.zurSpur = zurSpur
+
+-- Liegt z weit draußen, hinter der äußersten Mauerspur? (Platz für große Berge)
+local function ganzDraussen(z, abstand)
+	local P = GameConfig.Parzellen
+	return z < GameConfig.parzelleZ(1) - abstand or z > GameConfig.parzelleZ(P.Anzahl) + abstand
+end
+
 -- Darf an dieser Stelle eine Pflanze stehen?
 local function frei(x, z, fluesse)
-	if z > -34 and z < 16 then
+	local d = zurSpur(z)
+	if d > -34 and d < 16 then
 		return false -- Mauer und Straße
 	end
 	for _, fluss in fluesse do
@@ -188,11 +203,11 @@ local function pflanze(landschaft, ort, zufall, eltern)
 			busch(ort, zufall, eltern, Color3.fromRGB(150, 140, 80))
 		elseif wurf < 0.85 then
 			fels(ort, zufall, eltern, Color3.fromRGB(180, 130, 90))
-		elseif math.abs(ort.Z) > 80 then
+		elseif math.abs(zurSpur(ort.Z)) > 50 then
 			duene(ort, zufall, eltern, Color3.fromRGB(215, 185, 120))
 		end
 	elseif art == "Berge" then
-		if math.abs(ort.Z) > 140 and zufall:NextNumber() < 0.6 then
+		if ganzDraussen(ort.Z, 110) and zufall:NextNumber() < 0.6 then
 			berg(ort, zufall, eltern)
 		elseif zufall:NextNumber() < 0.7 then
 			nadelbaum(ort, zufall, eltern, false)
@@ -274,9 +289,11 @@ function Landschaften.stueck(von, bis, eltern, nummer)
 	-- Pflanzen: links und rechts, aber nicht auf Straße, Mauer, Fluss oder bei Meilensteinen
 	local zufall = Random.new(1000 + nummer)
 	local land = Landschaften.bei((von + bis) / 2)
-	for _ = 1, land.PflanzenProStueck do
+	-- Die Karte ist für die Parzellen breiter geworden: entsprechend mehr Pflanzen
+	local rand = KARTEN_TIEFE / 2 - 10
+	for _ = 1, math.floor(land.PflanzenProStueck * KARTEN_TIEFE / 600) do
 		local x = zufall:NextNumber(von + 4, bis - 4)
-		local z = if zufall:NextNumber() < 0.5 then zufall:NextNumber(-290, -34) else zufall:NextNumber(16, 290)
+		local z = zufall:NextNumber(-rand, rand)
 		if frei(x, z, fluesse) then
 			pflanze(Landschaften.bei(x), Vector3.new(x, 0, z), zufall, eltern)
 		end

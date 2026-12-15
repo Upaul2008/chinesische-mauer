@@ -231,9 +231,9 @@ local letzterKlick = 0
 -- Liegt der Punkt in einer Grube, die man schon freigeschaltet hat? (gleiche Rechnung wie in
 -- src/server/Grube.luau). Gibt als Zweites den gesperrten Steinbruch zurück, falls er zu ist.
 local function inDerGrube(punkt)
-	local bruch = GameConfig.steinbruchBei(punkt)
-	if not bruch then
-		return false, nil
+	local bruch, parzelle = GameConfig.steinbruchBei(punkt)
+	if not bruch or parzelle ~= GameConfig.parzelleVon(spieler) then
+		return false, nil -- keine Grube, oder die Grube eines anderen Spielers
 	end
 	if not GameConfig.steinbruchFrei(spieler, bruch) then
 		return false, bruch
@@ -543,8 +543,9 @@ game:GetService("RunService").Heartbeat:Connect(function()
 		-- In der Nähe irgendeines Steinbruchs (alle Gruben, siehe GameConfig.Steinbrueche)
 		local p = wurzel.Position
 		for _, bruch in GameConfig.Steinbrueche do
-			if math.abs(p.X - bruch.Position.X) <= bruch.Breite / 2 + 30
-				and math.abs(p.Z - bruch.Position.Z) <= bruch.Laenge / 2 + 30
+			local mitte = GameConfig.bruchMitte(bruch, GameConfig.parzelleVon(spieler)) -- nur die eigenen Gruben
+			if math.abs(p.X - mitte.X) <= bruch.Breite / 2 + 30
+				and math.abs(p.Z - mitte.Z) <= bruch.Laenge / 2 + 30
 				and p.Y <= 40
 			then
 				nah = true

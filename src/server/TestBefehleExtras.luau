@@ -346,14 +346,15 @@ if MeilensteinConfig and type(MeilensteinConfig.Feste) == "table" and type(Mauer
 				return "Geht gerade nicht."
 			end
 			local x = MauerSlots.abschnittEndeX(nummer) + 10
+			local z = GameConfig.parzelleZ(GameConfig.parzelleVon(spieler))
 			pcall(function()
-				spieler:RequestStreamAroundAsync(Vector3.new(x, 0, 0), 3)
+				spieler:RequestStreamAroundAsync(Vector3.new(x, 0, z), 3)
 			end)
 			local humanoid = figur:FindFirstChildOfClass("Humanoid")
 			if humanoid and humanoid.SeatPart then
 				humanoid.Sit = false
 			end
-			figur:PivotTo(CFrame.new(x, 6, 0))
+			figur:PivotTo(CFrame.new(x, 6, z))
 			return "Gebeamt zu Abschnitt " .. nummer .. "."
 		end,
 	})

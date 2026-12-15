@@ -388,8 +388,12 @@ local function graben(spieler, grube, punkt, radius)
 	return bekommen, etwasWeg
 end
 
--- Ist der Steinbruch dieser Grube für den Spieler freigeschaltet?
+-- Ist das die eigene Grube, und ist der Steinbruch für den Spieler freigeschaltet?
 local function darfGraben(spieler, grube)
+	if grube.Parzelle ~= GameConfig.parzelleVon(spieler) then
+		meldung(spieler, "Das ist nicht deine Grube! Deine Steinbrüche liegen auf deiner Parzelle (Fahne mit deinem Namen).")
+		return false
+	end
 	if GameConfig.steinbruchFrei(spieler, grube.Bruch) then
 		return true
 	end

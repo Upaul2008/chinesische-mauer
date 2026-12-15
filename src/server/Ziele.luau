@@ -109,9 +109,10 @@ local function wurzel(spieler)
 end
 
 -- Wo liegt ein Ziel? (Server braucht das nur für Schritte mit Ort = true)
-local function zielPosition(ziel)
+local function zielPosition(ziel, spieler)
 	if ziel == "Grube" then
-		return GameConfig.Zonen.Steinbruch.Position
+		-- der Alte Steinbruch auf der eigenen Parzelle
+		return GameConfig.bruchMitte(GameConfig.Steinbrueche[1], GameConfig.parzelleVon(spieler))
 	elseif ziel == "Werkstatt" then
 		return GameConfig.Zonen.Verarbeitung.Position
 	end
@@ -148,7 +149,7 @@ local function tutorialPruefen(spieler)
 	local geschafft = false
 	if schritt.Ort then
 		local w = wurzel(spieler)
-		local ort = zielPosition(schritt.Ziel)
+		local ort = zielPosition(schritt.Ziel, spieler)
 		if w and ort then
 			local abstand = (Vector3.new(w.Position.X, 0, w.Position.Z) - Vector3.new(ort.X, 0, ort.Z)).Magnitude
 			geschafft = abstand <= (schritt.Radius or 25)

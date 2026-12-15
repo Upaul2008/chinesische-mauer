@@ -27,13 +27,15 @@ local function zaunAktualisieren(teil)
 	if not bruch then
 		return
 	end
-	local frei = GameConfig.steinbruchFrei(spieler, bruch)
+	-- Nur die Zäune auf der eigenen Parzelle gehen auf (die anderen gehören anderen Spielern)
+	local eigene = (teil:GetAttribute("Parzelle") or 1) == GameConfig.parzelleVon(spieler)
+	local frei = eigene and GameConfig.steinbruchFrei(spieler, bruch)
 	-- Was der Client an seiner eigenen Figur nicht anstoßen lässt, kann er durchlaufen
 	teil.CanCollide = not frei
 	teil.Transparency = if frei then 1 else 0.15
 	local knopf = teil:FindFirstChild("Freischalten")
 	if knopf then
-		knopf.Enabled = not frei
+		knopf.Enabled = eigene and not frei
 	end
 	local tafel = teil:FindFirstChild("Tafel")
 	if tafel then
@@ -49,6 +51,7 @@ end
 
 CollectionService:GetInstanceAddedSignal("SteinbruchZaun"):Connect(zaunAktualisieren)
 spieler:GetAttributeChangedSignal("Steinbrueche"):Connect(alleZaeune)
+spieler:GetAttributeChangedSignal("Parzelle"):Connect(alleZaeune)
 alleZaeune()
 
 ----------------------------------------------------------------------
@@ -83,7 +86,8 @@ local function untenInGrube()
 	if not wurzel then
 		return false
 	end
-	return GameConfig.steinbruchBei(wurzel.Position) ~= nil and wurzel.Position.Y - 3 < -3
+	local bruch, parzelle = GameConfig.steinbruchBei(wurzel.Position)
+	return bruch ~= nil and parzelle == GameConfig.parzelleVon(spieler) and wurzel.Position.Y - 3 < -3
 end
 
 local function aufstellen()
