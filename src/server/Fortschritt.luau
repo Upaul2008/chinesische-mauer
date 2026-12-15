@@ -67,6 +67,7 @@ local function neueDaten()
 			Stufen = {}, -- [WerkzeugId] = Upgrade-Stufe dieses Werkzeugs
 			Ausgeruestet = ERSTES_WERKZEUG,
 			Dynamit = 0, -- so viele Stangen Dynamit hat der Spieler
+			Runen = {}, -- [WerkzeugId] = { [RunenId] = Stufe } (siehe GameConfig.Runen)
 		},
 		Skilltree = {
 			Punkte = 0, -- noch nicht ausgegebene Skillpunkte
@@ -82,6 +83,7 @@ local function neueDaten()
 			Siegel = 0, -- Kaisersiegel zum Ausgeben im Siegel-Laden am Altar
 			Boni = {}, -- [SiegelBonusId] = Stufe (bleiben bei Rebirth, weg bei Prestige)
 			RebirthsGesamt = 0, -- alle Rebirths zusammen, auch vor dem letzten Prestige (bleibt immer)
+			GesetztBeiRebirth = 0, -- so viele Ziegel hatte man insgesamt beim letzten Rebirth gesetzt
 		},
 	}
 end
@@ -150,6 +152,101 @@ function Fortschritt.upgradeWirkung(spieler)
 		end
 	end
 	return summe
+end
+
+-- Ist diese Fähigkeit (oder dieses Upgrade) für den Spieler schon freigeschaltet?
+-- Prüft AbLevel und AbRebirth. Gibt true oder false und einen Grund zurück.
+function Fortschritt.freiNachStand(spieler, eintrag)
+	if eintrag.AbRebirth and Fortschritt.rebirthsGesamt(spieler) < eintrag.AbRebirth then
+		return false, eintrag.Name .. " gibt es erst ab dem " .. eintrag.AbRebirth .. ". Rebirth."
+	end
+	if eintrag.AbLevel and Fortschritt.level(spieler) < eintrag.AbLevel then
+		return false, eintrag.Name .. " gibt es erst ab Level " .. eintrag.AbLevel .. "."
+	end
+	return true, nil
+end
+
+-- Wirkung der Runen auf dem Werkzeug in der Hand, z. B. { Kraft = 0.5 }
+function Fortschritt.runenWirkung(spieler)
+	local summe = {}
+	local w = Fortschritt.holen(spieler).Werkzeuge
+	for id, stufe in (w.Runen or {})[w.Ausgeruestet] or {} do
+		local rune = GameConfig.rune(id)
+		if rune and stufe > 0 then
+			for name, wert in rune.ProStufe do
+				summe[name] = (summe[name] or 0) + wert * stufe
+			end
+		end
+	end
+	return summe
+end
+
+-- Aktive Kräfte: [spieler] = { [KraftId] = { Ende = Serverzeit, Bereit = Serverzeit } }
+-- (nicht gespeichert: nach dem Neustart sind alle Kräfte wieder bereit)
+local kraefte = {}
+
+local function jetzt()
+	return workspace:GetServerTimeNow()
+end
+
+-- Wirkung aller gerade laufenden Kräfte
+function Fortschritt.kraftWirkung(spieler)
+	local summe = {}
+	local zeit = jetzt()
+	for id, zustand in kraefte[spieler] or {} do
+		local kraft = GameConfig.kraft(id)
+		if kraft and zustand.Ende > zeit then
+			for name, wert in kraft.Wirkung do
+				summe[name] = (summe[name] or 0) + wert
+			end
+		end
+	end
+	return summe
+end
+
+-- Hat der Spieler diese Kraft im Skilltree freigeschaltet?
+function Fortschritt.hatKraft(spieler, kraftId)
+	local gelernt = Fortschritt.holen(spieler).Skilltree.Gelernt
+	for _, faehigkeit in GameConfig.Skilltree.Faehigkeiten do
+		if faehigkeit.Kraft == kraftId and gelernt[faehigkeit.Id] then
+			return true
+		end
+	end
+	return false
+end
+
+-- Hat der Spieler diese Rune im Skilltree freigeschaltet?
+function Fortschritt.hatRune(spieler, runenId)
+	local gelernt = Fortschritt.holen(spieler).Skilltree.Gelernt
+	for _, faehigkeit in GameConfig.Skilltree.Faehigkeiten do
+		if faehigkeit.Runen and gelernt[faehigkeit.Id] and table.find(faehigkeit.Runen, runenId) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Größter Wert einer Wirkung unter den gelernten Fähigkeiten (z. B. StartWerkzeug)
+local function hoechsteWirkung(spieler, name)
+	local beste = 0
+	local gelernt = Fortschritt.holen(spieler).Skilltree.Gelernt
+	for _, faehigkeit in GameConfig.Skilltree.Faehigkeiten do
+		if gelernt[faehigkeit.Id] and faehigkeit.Wirkung and faehigkeit.Wirkung[name] then
+			beste = math.max(beste, faehigkeit.Wirkung[name])
+		end
+	end
+	return beste
+end
+
+-- Ziegel, die der Spieler seit seinem letzten Rebirth (oder Prestige) selbst gesetzt hat
+function Fortschritt.ziegelDurchgang(spieler)
+	local p = Fortschritt.holen(spieler).Prestige
+	return math.max(0, Statistik.wert(spieler, "Gesetzt") - (p.GesetztBeiRebirth or 0))
+end
+
+-- Startgold nach einem Rebirth: Siegel-Bonus "Startkapital" plus Skilltree "Reiche Ahnen"
+function Fortschritt.startGold(spieler)
+	return (Fortschritt.siegelWirkung(spieler).StartGold or 0) + (Fortschritt.wirkung(spieler).StartGold or 0)
 end
 
 -- Hat die Hacke noch Schläge übrig? (Die Faust hält immer.)
@@ -224,6 +321,7 @@ local function datenSenden(spieler)
 		Skilltree = d.Skilltree,
 		Upgrades = d.Upgrades,
 		NachkaufPreise = preise,
+		Kraefte = kraefte[spieler] or {},
 	})
 end
 
@@ -236,15 +334,19 @@ function Fortschritt.aktualisieren(spieler)
 	local skill = Fortschritt.wirkung(spieler)
 	local upgrade = Fortschritt.upgradeWirkung(spieler)
 	local siegel = Fortschritt.siegelWirkung(spieler)
+	local rune = Fortschritt.runenWirkung(spieler) -- Runen auf dem Werkzeug in der Hand
+	local kraft = Fortschritt.kraftWirkung(spieler) -- gerade laufende Kräfte
 	local werkzeug = GameConfig.werkzeug(d.Werkzeuge.Ausgeruestet) or GameConfig.Werkzeuge[1]
 
-	-- Skilltree, Upgrades und Siegel-Boni zusammen: Prozente werden malgenommen (so kann nichts unter 0 fallen) ...
+	-- Skilltree, Upgrades, Siegel-Boni, Runen und Kräfte zusammen:
+	-- Prozente werden malgenommen (so kann nichts unter 0 fallen) ...
 	local function faktor(name)
-		return math.max(0.05, (1 + (skill[name] or 0)) * (1 + (upgrade[name] or 0)) * (1 + (siegel[name] or 0)))
+		return math.max(0.05, (1 + (skill[name] or 0)) * (1 + (upgrade[name] or 0)) * (1 + (siegel[name] or 0))
+			* (1 + (rune[name] or 0)) * (1 + (kraft[name] or 0)))
 	end
-	-- ... und feste Zahlen (Tragkraft, Laufen) addiert
+	-- ... und feste Zahlen (Tragkraft, Laufen) und Chancen addiert
 	local function plus(name)
-		return (skill[name] or 0) + (upgrade[name] or 0) + (siegel[name] or 0)
+		return (skill[name] or 0) + (upgrade[name] or 0) + (siegel[name] or 0) + (rune[name] or 0) + (kraft[name] or 0)
 	end
 
 	spieler:SetAttribute("Werkzeug", werkzeug.Id)
@@ -294,7 +396,21 @@ function Fortschritt.aktualisieren(spieler)
 	spieler:SetAttribute("Abnutzung", math.max(0.1, faktor("Abnutzung")))
 	spieler:SetAttribute("Laufen", GameConfig.Laufen + plus("Laufen"))
 	spieler:SetAttribute("Skillpunkte", d.Skilltree.Punkte)
-	spieler:SetAttribute("OfenPlatz", GameConfig.ofenPlatz(d.Upgrades.Ofen))
+	spieler:SetAttribute("OfenPlatz", GameConfig.ofenPlatz((d.Upgrades.Ofen or 0) + plus("OfenStufe")))
+	-- Neue Wirkungen aus Skilltree, Upgrades, Runen und Kräften (siehe src/shared/SkilltreeConfig.luau)
+	spieler:SetAttribute("Springen", plus("Springen"))
+	spieler:SetAttribute("Doppelschlag", math.min(1, plus("Doppelschlag")))
+	spieler:SetAttribute("Edelader", math.min(1, plus("Edelader")))
+	spieler:SetAttribute("Glueckskelle", math.min(1, plus("Glueckskelle")))
+	spieler:SetAttribute("DynamitRadius", faktor("DynamitRadius"))
+	spieler:SetAttribute("FundWert", faktor("FundWert"))
+	spieler:SetAttribute("KraftDauer", faktor("KraftDauer"))
+	spieler:SetAttribute("KraftAbklingzeit", math.max(0.2, faktor("KraftAbklingzeit")))
+	local runen = GameConfig.Runen
+	spieler:SetAttribute("RunenPlaetze", runen.Plaetze + plus("RunenPlaetze"))
+	spieler:SetAttribute("RunenMax", runen.MaxStufe + plus("RunenMax"))
+	spieler:SetAttribute("RunenRabatt", math.max(0.1, faktor("RunenPreis")))
+	spieler:SetAttribute("ZiegelDurchgang", Fortschritt.ziegelDurchgang(spieler))
 	spieler:SetAttribute("LadeplatzFaktor", faktor("Ladeplatz"))
 	spieler:SetAttribute("FahrTempoFaktor", faktor("FahrTempo"))
 	local ziegel = Statistik.wert(spieler, "Gesetzt")
@@ -312,6 +428,10 @@ function Fortschritt.aktualisieren(spieler)
 	local humanoid = spieler.Character and spieler.Character:FindFirstChildOfClass("Humanoid")
 	if humanoid and humanoid.WalkSpeed < 50 then -- nicht stören, wenn der Testmodus gerade schnell läuft
 		humanoid.WalkSpeed = spieler:GetAttribute("Laufen")
+	end
+	-- Sprunghöhe (Fähigkeit "Bergziege", Kraft "Sturmschritt"). Roblox-Standard: 7,2 Studs.
+	if humanoid and humanoid.JumpHeight < 30 then -- nicht stören, wenn der Testmodus gerade super springt
+		humanoid.JumpHeight = 7.2 + plus("Springen")
 	end
 
 	werkzeugInDieHand(spieler)
@@ -532,6 +652,7 @@ Statistik.Geaendert.Event:Connect(function(spieler, name)
 		else
 			spieler:SetAttribute("LevelZiegel", Statistik.wert(spieler, "Gesetzt"))
 		end
+		spieler:SetAttribute("ZiegelDurchgang", Fortschritt.ziegelDurchgang(spieler))
 	end
 end)
 
@@ -547,8 +668,9 @@ function Fortschritt.kannLernen(spieler, faehigkeit)
 			return false, "Lern zuerst \"" .. (if andere then andere.Name else vorher) .. "\"."
 		end
 	end
-	if faehigkeit.AbLevel and Fortschritt.level(spieler) < faehigkeit.AbLevel then
-		return false, faehigkeit.Name .. " gibt es erst ab Level " .. faehigkeit.AbLevel .. "."
+	local frei, grund = Fortschritt.freiNachStand(spieler, faehigkeit)
+	if not frei then
+		return false, grund
 	end
 	if baum.Punkte < faehigkeit.Kosten then
 		return false, "Dafür brauchst du " .. faehigkeit.Kosten .. " Skillpunkte. Die gibt es für jedes neue Level!"
@@ -588,8 +710,9 @@ function Fortschritt.upgradeKaufen(spieler, upgradeId)
 	if stufe >= upgrade.MaxStufe then
 		return false, upgrade.Name .. " ist schon ganz ausgebaut."
 	end
-	if upgrade.AbLevel and Fortschritt.level(spieler) < upgrade.AbLevel then
-		return false, upgrade.Name .. " gibt es erst ab Level " .. upgrade.AbLevel .. "."
+	local frei, grund = Fortschritt.freiNachStand(spieler, upgrade)
+	if not frei then
+		return false, grund
 	end
 	local preis = GameConfig.upgradePreis(upgrade, stufe)
 	if gold.Value < preis then
@@ -619,7 +742,26 @@ local function werkzeugeZuruecksetzen(spieler, erbeErlaubt)
 	local d = Fortschritt.holen(spieler)
 	local alt = d.Werkzeuge
 	d.Werkzeuge = neueDaten().Werkzeuge
+	-- Skilltree "Erbe des Baumeisters": ein Teil jeder Upgrade-Stufe bleibt
+	local behalten = math.clamp(Fortschritt.wirkung(spieler).UpgradesBehalten or 0, 0, 0.9)
+	local alteUpgrades = d.Upgrades
 	d.Upgrades = {}
+	if behalten > 0 then
+		for id, stufe in alteUpgrades do
+			local rest = math.floor(stufe * behalten)
+			if rest > 0 then
+				d.Upgrades[id] = rest
+			end
+		end
+	end
+	-- Skilltree "Schnellstart": die ersten Werkzeuge gibt es gleich wieder (auch nach einem Prestige)
+	local start = math.min(#GameConfig.Werkzeuge, hoechsteWirkung(spieler, "StartWerkzeug"))
+	for i = 1, start do
+		local werkzeug = GameConfig.Werkzeuge[i]
+		d.Werkzeuge.Freigeschaltet[werkzeug.Id] = true
+		d.Werkzeuge.Haltbarkeit[werkzeug.Id] = Fortschritt.maxHaltbarkeit(spieler, werkzeug)
+		d.Werkzeuge.Ausgeruestet = werkzeug.Id
+	end
 	if erbeErlaubt and (Fortschritt.siegelWirkung(spieler).WerkzeugeBehalten or 0) > 0 then
 		for id in alt.Freigeschaltet do
 			local werkzeug = GameConfig.werkzeug(id)
@@ -634,14 +776,20 @@ local function werkzeugeZuruecksetzen(spieler, erbeErlaubt)
 	end
 end
 
+-- So viele Skillpunkte gibt der Rebirth Nummer "nummer" (mit Skilltree "Kaiserlicher Lehrer")
+function Fortschritt.rebirthPunkte(spieler, nummer)
+	return GameConfig.rebirthSkillpunkte(nummer) + (Fortschritt.wirkung(spieler).RebirthPunkte or 0)
+end
+
 -- siegel = so viele Kaisersiegel gibt es dafür (rechnet Rebirth.server.luau aus)
 function Fortschritt.rebirth(spieler, siegel)
 	local d = Fortschritt.holen(spieler)
 	d.Rebirths += 1
 	d.Prestige.RebirthsGesamt += 1
 	d.Prestige.Siegel += math.max(0, math.floor(siegel or 0))
+	d.Prestige.GesetztBeiRebirth = Statistik.wert(spieler, "Gesetzt")
 	werkzeugeZuruecksetzen(spieler, true)
-	d.Skilltree.Punkte += GameConfig.Rebirth.SkillpunkteProRebirth
+	d.Skilltree.Punkte += Fortschritt.rebirthPunkte(spieler, d.Rebirths)
 	Fortschritt.aktualisieren(spieler)
 	Fortschritt.RebirthPassiert:Fire(spieler)
 end
@@ -703,6 +851,7 @@ function Fortschritt.prestige(spieler)
 	d.Rebirths = 0
 	d.Prestige.Siegel = 0
 	d.Prestige.Boni = {}
+	d.Prestige.GesetztBeiRebirth = Statistik.wert(spieler, "Gesetzt")
 	werkzeugeZuruecksetzen(spieler, false)
 	d.Skilltree.Punkte += GameConfig.Prestige.SkillpunkteProPrestige
 	Fortschritt.aktualisieren(spieler)
@@ -733,7 +882,7 @@ end
 
 function Fortschritt.prestigeSpeichern(spieler)
 	local p = Fortschritt.holen(spieler).Prestige
-	return { Stufe = p.Stufe, Siegel = p.Siegel, Boni = table.clone(p.Boni), RebirthsGesamt = p.RebirthsGesamt }
+	return { Stufe = p.Stufe, Siegel = p.Siegel, Boni = table.clone(p.Boni), RebirthsGesamt = p.RebirthsGesamt, GesetztBeiRebirth = p.GesetztBeiRebirth }
 end
 
 -- Alte Spielstände ohne diesen Eintrag: RebirthsGesamt = bisherige Rebirths
@@ -747,6 +896,7 @@ function Fortschritt.prestigeLaden(spieler, gespeichert)
 		p.Stufe = zahl(gespeichert.Stufe)
 		p.Siegel = zahl(gespeichert.Siegel)
 		p.RebirthsGesamt = zahl(gespeichert.RebirthsGesamt)
+		p.GesetztBeiRebirth = zahl(gespeichert.GesetztBeiRebirth)
 		p.Boni = {}
 		for id, stufe in if type(gespeichert.Boni) == "table" then gespeichert.Boni else {} do
 			local bonus = GameConfig.siegelBonus(id)
@@ -785,12 +935,19 @@ function Fortschritt.werkzeugeSpeichern(spieler)
 	for id, rest in w.Haltbarkeit do
 		haltbarkeit[id] = math.floor(rest * 10 + 0.5) / 10
 	end
+	local runen = {}
+	for id, liste in w.Runen or {} do
+		if next(liste) then
+			runen[id] = table.clone(liste)
+		end
+	end
 	return {
 		Freigeschaltet = frei,
 		Haltbarkeit = haltbarkeit,
 		Stufen = table.clone(w.Stufen),
 		Ausgeruestet = w.Ausgeruestet,
 		Dynamit = w.Dynamit,
+		Runen = runen,
 	}
 end
 
@@ -839,6 +996,17 @@ function Fortschritt.laden(spieler, werkzeuge, skilltree, upgrades)
 				d.Werkzeuge.Stufen[id] = math.clamp(math.floor(stufe), 0, GameConfig.WerkzeugUpgrade.MaxStufe)
 			end
 		end
+		for id, liste in if type(werkzeuge.Runen) == "table" then werkzeuge.Runen else {} do
+			if GameConfig.werkzeug(id) and type(liste) == "table" then
+				local runen = {}
+				for runenId, stufe in liste do
+					if GameConfig.rune(runenId) and type(stufe) == "number" and stufe > 0 then
+						runen[runenId] = math.floor(stufe)
+					end
+				end
+				d.Werkzeuge.Runen[id] = runen
+			end
+		end
 		if type(werkzeuge.Dynamit) == "number" and werkzeuge.Dynamit >= 0 then
 			d.Werkzeuge.Dynamit = math.floor(werkzeuge.Dynamit)
 		end
@@ -867,6 +1035,138 @@ function Fortschritt.laden(spieler, werkzeuge, skilltree, upgrades)
 end
 
 ----------------------------------------------------------------------
+-- Runen: das Werkzeug in der Hand verzaubern (Werkzeugladen, Knopf "Runen")
+----------------------------------------------------------------------
+
+-- Eine Rune auf dem Werkzeug in der Hand eine Stufe höher (oder neu aufbringen)
+function Fortschritt.runeKaufen(spieler, runenId)
+	local rune = GameConfig.rune(runenId)
+	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
+	if not rune or not gold then
+		return false, nil
+	end
+	if not Fortschritt.hatRune(spieler, rune.Id) then
+		return false, rune.Name .. ": Schalte sie erst im Skilltree frei (Reiter Runen)."
+	end
+	local w = Fortschritt.holen(spieler).Werkzeuge
+	local werkzeug = GameConfig.werkzeug(w.Ausgeruestet)
+	if not werkzeug then
+		return false, nil
+	end
+	w.Runen = w.Runen or {}
+	local runen = w.Runen[werkzeug.Id] or {}
+	local stufe = runen[rune.Id] or 0
+	if stufe == 0 then
+		local belegt = 0
+		for _ in runen do
+			belegt += 1
+		end
+		if belegt >= (spieler:GetAttribute("RunenPlaetze") or GameConfig.Runen.Plaetze) then
+			return false, werkzeug.Name .. " hat keinen freien Runenplatz mehr. Mehr Plätze gibt es im Skilltree."
+		end
+	end
+	if stufe >= (spieler:GetAttribute("RunenMax") or GameConfig.Runen.MaxStufe) then
+		return false, rune.Name .. " ist auf " .. werkzeug.Name .. " schon ganz stark."
+	end
+	local preis = GameConfig.runenPreis(werkzeug, rune, stufe, spieler:GetAttribute("RunenRabatt") or 1)
+	if gold.Value < preis then
+		return false, "Zu wenig Gold! Du brauchst " .. preis .. " Gold."
+	end
+	gold.Value -= preis
+	runen[rune.Id] = stufe + 1
+	w.Runen[werkzeug.Id] = runen
+	Fortschritt.aktualisieren(spieler)
+	Statistik.zaehlen(spieler, "Runen", 1)
+	return true, werkzeug.Name .. ": " .. rune.Name .. " Stufe " .. stufe + 1 .. "!"
+end
+
+----------------------------------------------------------------------
+-- Kräfte: aktive Fähigkeiten (Taste 1-6, siehe Kraefte.server.luau)
+----------------------------------------------------------------------
+
+-- Feuert mit (spieler, kraftId, dauer), wenn eine Kraft ausgelöst wird
+Fortschritt.KraftAusgeloest = Instance.new("BindableEvent")
+
+function Fortschritt.kraftNutzen(spieler, kraftId)
+	local kraft = GameConfig.kraft(kraftId)
+	if not kraft then
+		return false, nil
+	end
+	if not Fortschritt.hatKraft(spieler, kraft.Id) then
+		return false, kraft.Name .. ": Schalte die Kraft erst im Skilltree frei (Reiter Kräfte)."
+	end
+	kraefte[spieler] = kraefte[spieler] or {}
+	local zustand = kraefte[spieler][kraft.Id]
+	local zeit = jetzt()
+	if zustand and zustand.Bereit > zeit then
+		return false, kraft.Name .. " ist noch nicht bereit (" .. math.ceil(zustand.Bereit - zeit) .. " s)."
+	end
+	local dauer = kraft.Dauer * (spieler:GetAttribute("KraftDauer") or 1)
+	local pause = math.max(dauer + 5, kraft.Abklingzeit * (spieler:GetAttribute("KraftAbklingzeit") or 1))
+	kraefte[spieler][kraft.Id] = { Ende = zeit + dauer, Bereit = zeit + pause }
+	Fortschritt.aktualisieren(spieler)
+	Statistik.zaehlen(spieler, "Kraefte", 1)
+	Fortschritt.KraftAusgeloest:Fire(spieler, kraft.Id, dauer)
+	task.delay(dauer + 0.05, function()
+		if spieler.Parent then
+			Fortschritt.aktualisieren(spieler) -- Kraft vorbei: Werte wieder normal
+		end
+	end)
+	return true, kraft.Name .. "! " .. kraft.Text
+end
+
+-- Nur für den Testmodus: alle Kräfte sofort wieder bereit
+function Fortschritt.kraefteBereit(spieler)
+	for _, zustand in kraefte[spieler] or {} do
+		zustand.Bereit = math.min(zustand.Bereit, jetzt())
+	end
+	Fortschritt.aktualisieren(spieler)
+end
+
+----------------------------------------------------------------------
+-- Glück beim Graben: Zwillingsschlag (doppelte Steine) und Steinkenner (bessere Steine)
+-- Abbau.server.luau ruft das nach jedem Schlag auf.
+--   erhalten = { [SteinartId] = so viele Steine gab es gerade }, platz = so viel passt noch rein
+-- Gibt zurück: so viele Steine kamen dazu
+----------------------------------------------------------------------
+
+function Fortschritt.bonusSteine(spieler, inventar, erhalten, platz)
+	local doppelt = spieler:GetAttribute("Doppelschlag") or 0
+	local edel = spieler:GetAttribute("Edelader") or 0
+	if (doppelt <= 0 and edel <= 0) or not inventar then
+		return 0
+	end
+	local dazu = 0
+	for id, anzahl in erhalten do
+		local wert = inventar:FindFirstChild(id)
+		local index = nil
+		for i, art in GameConfig.Steinarten do
+			if art.Id == id then
+				index = i
+			end
+		end
+		local besser = index and GameConfig.Steinarten[index + 1]
+		local besserWert = besser and inventar:FindFirstChild(besser.Id)
+		for _ = 1, math.min(anzahl, 200) do
+			-- Steinkenner: Dieser Stein ist eine Sorte besser
+			if besserWert and wert and wert.Value > 0 and math.random() < edel then
+				wert.Value -= 1
+				besserWert.Value += 1
+			end
+			-- Zwillingsschlag: Dieser Stein ist doppelt
+			if wert and platz - dazu > 0 and math.random() < doppelt then
+				wert.Value += 1
+				dazu += 1
+			end
+		end
+	end
+	if dazu > 0 then
+		Statistik.zaehlen(spieler, "Steine", dazu)
+	end
+	return dazu
+end
+
+----------------------------------------------------------------------
 -- Spieler kommt und geht
 ----------------------------------------------------------------------
 
@@ -892,6 +1192,7 @@ function Fortschritt.starten()
 		-- Erst nach dem Speichern vergessen (DataStore liest beim Verlassen noch einmal)
 		task.delay(5, function()
 			daten[spieler] = nil
+			kraefte[spieler] = nil
 		end)
 	end)
 end

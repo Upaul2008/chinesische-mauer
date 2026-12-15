@@ -368,6 +368,121 @@ dynamitZehn.Activated:Connect(function()
 	end
 end)
 
+-- Runen: das Werkzeug in der Hand verzaubern (ab dem 1. Rebirth, Skilltree-Reiter "Runen")
+local runenKasten = Instance.new("Frame")
+runenKasten.Name = "Runen"
+runenKasten.Size = UDim2.new(1, -8, 0, 0)
+runenKasten.AutomaticSize = Enum.AutomaticSize.Y
+runenKasten.BackgroundColor3 = Color3.fromRGB(55, 40, 75)
+runenKasten.LayoutOrder = 999
+runenKasten.Parent = werkzeugListe
+ecken(runenKasten, 8)
+local runenLayout = Instance.new("UIListLayout")
+runenLayout.SortOrder = Enum.SortOrder.LayoutOrder
+runenLayout.Padding = UDim.new(0, 4)
+runenLayout.Parent = runenKasten
+local runenAbstand = Instance.new("UIPadding")
+runenAbstand.PaddingTop = UDim.new(0, 8)
+runenAbstand.PaddingBottom = UDim.new(0, 8)
+runenAbstand.PaddingLeft = UDim.new(0, 10)
+runenAbstand.PaddingRight = UDim.new(0, 10)
+runenAbstand.Parent = runenKasten
+
+local runenTitel = label(runenKasten, 17, true)
+runenTitel.Size = UDim2.new(1, 0, 0, 22)
+runenTitel.TextColor3 = Color3.fromRGB(215, 180, 255)
+runenTitel.LayoutOrder = 0
+local runenInfo = label(runenKasten, 13, false)
+runenInfo.Size = UDim2.new(1, 0, 0, 0)
+runenInfo.AutomaticSize = Enum.AutomaticSize.Y
+runenInfo.TextWrapped = true
+runenInfo.TextColor3 = GRAU
+runenInfo.LayoutOrder = 1
+
+local runenZeilen = {} -- [RunenId] = { Zeile, Name, Text, Knopf }
+for nummer, rune in GameConfig.Runen.Liste do
+	local zeile = Instance.new("Frame")
+	zeile.Size = UDim2.new(1, 0, 0, 40)
+	zeile.BackgroundColor3 = Color3.fromRGB(70, 55, 90)
+	zeile.LayoutOrder = 10 + nummer
+	zeile.Parent = runenKasten
+	ecken(zeile, 6)
+	local zeichen = label(zeile, 20, true)
+	zeichen.Position = UDim2.fromOffset(6, 4)
+	zeichen.Size = UDim2.fromOffset(32, 32)
+	zeichen.TextXAlignment = Enum.TextXAlignment.Center
+	zeichen.TextColor3 = rune.Farbe
+	zeichen.Text = rune.Zeichen
+	local name = label(zeile, 14, true)
+	name.Position = UDim2.fromOffset(44, 3)
+	name.Size = UDim2.new(1, -210, 0, 18)
+	local text = label(zeile, 12, false)
+	text.Position = UDim2.fromOffset(44, 20)
+	text.Size = UDim2.new(1, -210, 0, 16)
+	text.TextColor3 = GRAU
+	text.TextTruncate = Enum.TextTruncate.AtEnd
+	local k = zeilenKnopf(zeile, 7, rune.Farbe)
+	k.Size = UDim2.fromOffset(150, 26)
+	k.Activated:Connect(function()
+		if k.Active then
+			ladenAktionEvent:FireServer("Rune", rune.Id)
+		end
+	end)
+	runenZeilen[rune.Id] = { Zeile = zeile, Name = name, Text = text, Knopf = k }
+end
+
+-- Welche Runen hat der Spieler im Skilltree freigeschaltet?
+local function runeFrei(runenId)
+	for _, faehigkeit in GameConfig.Skilltree.Faehigkeiten do
+		if faehigkeit.Runen and daten.Skilltree.Gelernt[faehigkeit.Id] and table.find(faehigkeit.Runen, runenId) then
+			return true
+		end
+	end
+	return false
+end
+
+local wirkungText -- weiter unten (beim Skilltree)
+
+local function runenAktualisieren(gold)
+	local w = daten.Werkzeuge
+	local werkzeug = GameConfig.werkzeug(w.Ausgeruestet) or GameConfig.Werkzeuge[1]
+	local auf = (w.Runen or {})[werkzeug.Id] or {}
+	local belegt = 0
+	for _ in auf do
+		belegt += 1
+	end
+	local plaetze = spieler:GetAttribute("RunenPlaetze") or GameConfig.Runen.Plaetze
+	local maxStufe = spieler:GetAttribute("RunenMax") or GameConfig.Runen.MaxStufe
+	local rabatt = spieler:GetAttribute("RunenRabatt") or 1
+	local irgendeine = false
+	runenTitel.Text = "Runen auf: " .. werkzeug.Name .. "   (Plätze " .. belegt .. "/" .. plaetze .. ")"
+	for _, rune in GameConfig.Runen.Liste do
+		local z = runenZeilen[rune.Id]
+		local frei = runeFrei(rune.Id)
+		irgendeine = irgendeine or frei
+		z.Zeile.Visible = frei
+		local stufe = auf[rune.Id] or 0
+		z.Name.Text = rune.Name .. "  " .. string.rep("■", stufe) .. string.rep("□", math.max(0, maxStufe - stufe))
+		z.Text.Text = wirkungText(rune.ProStufe):gsub("%.$", "") .. " pro Stufe"
+		if stufe >= maxStufe then
+			z.Knopf.Text = "Ganz stark"
+			knopfAktiv(z.Knopf, false, rune.Farbe)
+		elseif stufe == 0 and belegt >= plaetze then
+			z.Knopf.Text = "Kein Platz frei"
+			knopfAktiv(z.Knopf, false, rune.Farbe)
+		else
+			local preis = GameConfig.runenPreis(werkzeug, rune, stufe, rabatt)
+			z.Knopf.Text = (if stufe == 0 then "Aufbringen: " else "Stärker: ") .. preis .. " Gold"
+			knopfAktiv(z.Knopf, gold >= preis, rune.Farbe:Lerp(Color3.new(0, 0, 0), 0.25))
+		end
+	end
+	if irgendeine then
+		runenInfo.Text = "Runen wirken, solange das Werkzeug in der Hand ist. Jedes Werkzeug hat eigene Runen. Bei einem Rebirth sind sie weg."
+	else
+		runenInfo.Text = "Ab dem 1. Rebirth kannst du im Skilltree (Reiter \"Runen\") Runen freischalten und hier deine Werkzeuge verzaubern: größere Kuhlen, kürzere Pausen, doppelte Steine, mehr Gold ..."
+	end
+end
+
 local function werkzeugFensterAktualisieren()
 	if not daten then
 		return
@@ -418,7 +533,9 @@ local function werkzeugFensterAktualisieren()
 			z.Kaufen.Visible = true
 			z.Kaufen.Text = "Gesperrt"
 			knopfAktiv(z.Kaufen, false, GOLD)
+			local f = GameConfig.faehigkeit(werkzeug.BrauchtFaehigkeit)
 			z.Zustand.Text = "Braucht die Fähigkeit \"" .. faehigkeitName(werkzeug.BrauchtFaehigkeit) .. "\""
+				.. (if f and f.AbRebirth then " (ab dem " .. f.AbRebirth .. ". Rebirth)" else "")
 			z.Zustand.TextColor3 = Color3.fromRGB(200, 150, 220)
 		elseif not frei then
 			z.Kaufen.Visible = true
@@ -463,94 +580,118 @@ local function werkzeugFensterAktualisieren()
 	knopfAktiv(dynamitEins, gold >= preis, Color3.fromRGB(200, 60, 40))
 	dynamitZehn.Text = "10 Stangen: " .. preis * 10 .. " Gold"
 	knopfAktiv(dynamitZehn, gold >= preis * 10, Color3.fromRGB(200, 60, 40))
+	runenAktualisieren(gold)
 end
 
 ----------------------------------------------------------------------
--- Skilltree-Fenster
+-- Skilltree-Fenster: ein Reiter pro Zweig, darunter der Baum (scrollbar), unten die Details
 ----------------------------------------------------------------------
 
 local baum = GameConfig.Skilltree
-local SPALTE_BREITE = 190
-local KNOTEN_BREITE = 80
-local KNOTEN_HOEHE = 54
-local REIHE_ABSTAND = 78
+local skillFensterAktualisieren -- weiter unten
+local FENSTER_BREITE = 720
+local FENSTER_HOEHE = 640
+local KNOTEN_BREITE = 132
+local KNOTEN_HOEHE = 52
+local REIHE_ABSTAND = 74
+local BAUM_OBEN = 150 -- hier beginnt die Baumfläche im Fenster
+local DETAILS_HOEHE = 104
 
-local maxReihe = 0
-for _, faehigkeit in baum.Faehigkeiten do
-	maxReihe = math.max(maxReihe, faehigkeit.Platz[2])
-end
-local baumHoehe = (maxReihe + 1) * REIHE_ABSTAND
-local fensterBreite = #baum.Zweige * SPALTE_BREITE + 32
+local skillFenster = neuesFenster("SkilltreeFenster", FENSTER_BREITE, FENSTER_HOEHE, "Fähigkeiten")
 
-local skillFenster = neuesFenster("SkilltreeFenster", fensterBreite, 150 + 34 + baumHoehe + 120, "Fähigkeiten")
-
--- Zeile oben: Skillpunkte und "Punkt kaufen"
+-- Zeile oben: Skillpunkte und wie weit es bis zum nächsten Level ist
 local punkteText = label(skillFenster, 20, true)
-punkteText.Position = UDim2.fromOffset(16, 50)
-punkteText.Size = UDim2.fromOffset(260, 30)
+punkteText.Position = UDim2.fromOffset(16, 46)
+punkteText.Size = UDim2.fromOffset(220, 30)
 punkteText.TextColor3 = Color3.fromRGB(200, 160, 240)
 
-local punktKaufen = knopf(skillFenster, 16)
+local punktKaufen = knopf(skillFenster, 15)
 punktKaufen.Name = "PunktKaufen"
-punktKaufen.Position = UDim2.fromOffset(280, 48)
-punktKaufen.Size = UDim2.fromOffset(300, 36)
+punktKaufen.Position = UDim2.fromOffset(240, 46)
+punktKaufen.Size = UDim2.new(1, -256, 0, 30)
 punktKaufen.Activated:Connect(function()
 	if punktKaufen.Active then
 		ladenAktionEvent:FireServer("PunktKaufen")
 	end
 end)
 
-local skillInfo = label(skillFenster, 14, false)
-skillInfo.Position = UDim2.fromOffset(16, 90)
-skillInfo.Size = UDim2.new(1, -32, 0, 40)
-skillInfo.TextColor3 = GRAU
-skillInfo.TextWrapped = true
-skillInfo.TextYAlignment = Enum.TextYAlignment.Top
-skillInfo.Text = "Skillpunkte gibt es für jedes neue Level (Ziegel in die Mauer setzen). Klick eine Fähigkeit an und lerne sie. Was du hier lernst, bleibt für immer."
+-- Reiter: ein Knopf pro Zweig
+local reiterLeiste = Instance.new("Frame")
+reiterLeiste.Position = UDim2.fromOffset(16, 86)
+reiterLeiste.Size = UDim2.new(1, -32, 0, 56)
+reiterLeiste.BackgroundTransparency = 1
+reiterLeiste.Parent = skillFenster
+local reiterRaster = Instance.new("UIGridLayout")
+reiterRaster.CellSize = UDim2.new(1 / 4, -6, 0, 25)
+reiterRaster.CellPadding = UDim2.fromOffset(6, 6)
+reiterRaster.SortOrder = Enum.SortOrder.LayoutOrder
+reiterRaster.Parent = reiterLeiste
 
--- Die Fläche mit den Spalten
-local flaeche = Instance.new("Frame")
-flaeche.Position = UDim2.fromOffset(16, 140)
-flaeche.Size = UDim2.fromOffset(#baum.Zweige * SPALTE_BREITE, 34 + baumHoehe)
-flaeche.BackgroundTransparency = 1
-flaeche.Parent = skillFenster
+-- Die Baumfläche (scrollt nach unten, wenn ein Zweig lang ist)
+local flaecheRahmen = Instance.new("ScrollingFrame")
+flaecheRahmen.Name = "Baum"
+flaecheRahmen.Position = UDim2.fromOffset(16, BAUM_OBEN)
+flaecheRahmen.Size = UDim2.new(1, -32, 1, -(BAUM_OBEN + DETAILS_HOEHE + 22))
+flaecheRahmen.BackgroundColor3 = Color3.fromRGB(30, 27, 24)
+flaecheRahmen.BackgroundTransparency = 0.3
+flaecheRahmen.BorderSizePixel = 0
+flaecheRahmen.ScrollBarThickness = 8
+flaecheRahmen.ScrollingDirection = Enum.ScrollingDirection.Y
+flaecheRahmen.CanvasSize = UDim2.new()
+flaecheRahmen.Parent = skillFenster
+ecken(flaecheRahmen, 10)
+
+local FLAECHE_BREITE = FENSTER_BREITE - 32 - 12 -- ohne Scrollbalken
 
 local spalteNummer = {}
+local zweigSeiten = {} -- [ZweigId] = Frame
+local zweigHoehe = {} -- [ZweigId] = Pixel
+local reiterKnoepfe = {} -- [ZweigId] = TextButton
+local aktiverZweig = baum.Zweige[1].Id
+
 for nummer, zweig in baum.Zweige do
 	spalteNummer[zweig.Id] = nummer
-	local kopf = label(flaeche, 16, true)
-	kopf.Position = UDim2.fromOffset((nummer - 1) * SPALTE_BREITE, 0)
-	kopf.Size = UDim2.fromOffset(SPALTE_BREITE - 8, 24)
-	kopf.TextXAlignment = Enum.TextXAlignment.Center
-	kopf.TextColor3 = zweig.Farbe:Lerp(Color3.new(1, 1, 1), 0.3)
-	kopf.Text = zweig.Name
+	local maxReihe = 0
+	for _, faehigkeit in baum.Faehigkeiten do
+		if faehigkeit.Zweig == zweig.Id then
+			maxReihe = math.max(maxReihe, faehigkeit.Platz[2])
+		end
+	end
+	zweigHoehe[zweig.Id] = (maxReihe + 1) * REIHE_ABSTAND + 16
 
-	-- leichter Hintergrund pro Spalte
-	local hinten = Instance.new("Frame")
-	hinten.Position = UDim2.fromOffset((nummer - 1) * SPALTE_BREITE, 28)
-	hinten.Size = UDim2.fromOffset(SPALTE_BREITE - 8, baumHoehe)
-	hinten.BackgroundColor3 = zweig.Farbe
-	hinten.BackgroundTransparency = 0.9
-	hinten.ZIndex = 0
-	hinten.Parent = flaeche
-	ecken(hinten, 10)
+	local seite = Instance.new("Frame")
+	seite.Name = zweig.Id
+	seite.BackgroundTransparency = 1
+	seite.Size = UDim2.fromOffset(FLAECHE_BREITE, zweigHoehe[zweig.Id])
+	seite.Visible = false
+	seite.Parent = flaecheRahmen
+	zweigSeiten[zweig.Id] = seite
+
+	local k = knopf(reiterLeiste, 14)
+	k.Name = "Reiter_" .. zweig.Id
+	k.LayoutOrder = nummer
+	k.Text = zweig.Name
+	k.BackgroundColor3 = MITTEL
+	k.Activated:Connect(function()
+		aktiverZweig = zweig.Id
+		skillFensterAktualisieren()
+	end)
+	reiterKnoepfe[zweig.Id] = k
 end
 
--- Mitte eines Knotens auf der Fläche
+-- Mitte eines Knotens auf seiner Seite
 local function knotenMitte(faehigkeit)
-	local spalte = spalteNummer[faehigkeit.Zweig] or 1
-	local innenBreite = SPALTE_BREITE - 8
-	local x = (spalte - 1) * SPALTE_BREITE + KNOTEN_BREITE / 2 + 6 + faehigkeit.Platz[1] * (innenBreite - KNOTEN_BREITE - 12)
-	local y = 28 + faehigkeit.Platz[2] * REIHE_ABSTAND + REIHE_ABSTAND / 2
+	local x = 12 + KNOTEN_BREITE / 2 + faehigkeit.Platz[1] * (FLAECHE_BREITE - KNOTEN_BREITE - 24)
+	local y = 8 + faehigkeit.Platz[2] * REIHE_ABSTAND + REIHE_ABSTAND / 2
 	return Vector2.new(x, y)
 end
 
--- Linien von jeder Fähigkeit zu denen, die sie braucht
+-- Linien von jeder Fähigkeit zu denen, die sie braucht (nur innerhalb eines Zweigs)
 local linien = {} -- { Linie, VonId, NachId }
 for _, faehigkeit in baum.Faehigkeiten do
 	for _, vorherId in faehigkeit.Braucht or {} do
 		local vorher = GameConfig.faehigkeit(vorherId)
-		if vorher then
+		if vorher and vorher.Zweig == faehigkeit.Zweig then
 			local a, b = knotenMitte(vorher), knotenMitte(faehigkeit)
 			local linie = Instance.new("Frame")
 			linie.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -559,7 +700,7 @@ for _, faehigkeit in baum.Faehigkeiten do
 			linie.Rotation = math.deg(math.atan2(b.Y - a.Y, b.X - a.X))
 			linie.BorderSizePixel = 0
 			linie.ZIndex = 1
-			linie.Parent = flaeche
+			linie.Parent = zweigSeiten[faehigkeit.Zweig]
 			table.insert(linien, { Linie = linie, Vorher = vorherId, Nachher = faehigkeit.Id })
 		end
 	end
@@ -571,7 +712,7 @@ local detailsAktualisieren -- weiter unten
 
 for _, faehigkeit in baum.Faehigkeiten do
 	local mitte = knotenMitte(faehigkeit)
-	local k = knopf(flaeche, 12)
+	local k = knopf(zweigSeiten[faehigkeit.Zweig] or zweigSeiten[baum.Zweige[1].Id], 12)
 	k.Name = faehigkeit.Id
 	k.AnchorPoint = Vector2.new(0.5, 0.5)
 	k.Position = UDim2.fromOffset(mitte.X, mitte.Y)
@@ -583,14 +724,15 @@ for _, faehigkeit in baum.Faehigkeiten do
 	k.Activated:Connect(function()
 		ausgewaehlt = faehigkeit.Id
 		detailsAktualisieren()
+		skillFensterAktualisieren()
 	end)
 	knoten[faehigkeit.Id] = { Knopf = k, Rand = strich }
 end
 
 -- Unten: Beschreibung der angeklickten Fähigkeit und "Lernen"
 local details = Instance.new("Frame")
-details.Position = UDim2.new(0, 16, 1, -112)
-details.Size = UDim2.new(1, -32, 0, 96)
+details.Position = UDim2.new(0, 16, 1, -(DETAILS_HOEHE + 14))
+details.Size = UDim2.new(1, -32, 0, DETAILS_HOEHE)
 details.BackgroundColor3 = MITTEL
 details.Parent = skillFenster
 ecken(details, 8)
@@ -601,7 +743,7 @@ detailName.Size = UDim2.new(1, -200, 0, 24)
 
 local detailText = label(details, 14, false)
 detailText.Position = UDim2.fromOffset(12, 34)
-detailText.Size = UDim2.new(1, -200, 0, 56)
+detailText.Size = UDim2.new(1, -200, 0, DETAILS_HOEHE - 40)
 detailText.TextWrapped = true
 detailText.TextYAlignment = Enum.TextYAlignment.Top
 detailText.TextColor3 = GRAU
@@ -623,7 +765,7 @@ local function prozent(wert)
 end
 
 -- w = Wirkung einer Fähigkeit (oder einer Upgrade-Stufe), extra = zusätzlicher Satz
-local function wirkungText(w, extra)
+function wirkungText(w, extra)
 	local teile = {}
 	w = w or {}
 	if w.Kraft then
@@ -662,11 +804,63 @@ local function wirkungText(w, extra)
 	if w.FahrTempo then
 		table.insert(teile, "Alle Fahrzeuge fahren " .. prozent(w.FahrTempo) .. " schneller")
 	end
-	if w.OfenPlatz then
-		table.insert(teile, "Doppelt so viele Steine passen in den Schmelzofen")
+	if w.OfenPlatz or w.OfenStufe then
+		table.insert(teile, if (w.OfenStufe or 1) > 1 then "Viermal so viele Steine passen in den Schmelzofen" else "Doppelt so viele Steine passen in den Schmelzofen")
+	end
+	if w.Springen then
+		table.insert(teile, "Du springst " .. w.Springen .. " Studs höher")
+	end
+	if w.Doppelschlag then
+		table.insert(teile, "Jeder abgebaute Stein ist mit " .. prozent(w.Doppelschlag) .. " Chance doppelt")
+	end
+	if w.Edelader then
+		table.insert(teile, "Jeder abgebaute Stein wird mit " .. prozent(w.Edelader) .. " Chance zur nächstbesseren Steinsorte")
+	end
+	if w.Glueckskelle then
+		table.insert(teile, "Jeder Ziegel bringt mit " .. prozent(w.Glueckskelle) .. " Chance fünfmal so viel Gold")
+	end
+	if w.DynamitRadius then
+		table.insert(teile, "Dynamit sprengt " .. prozent(w.DynamitRadius) .. " größere Löcher")
+	end
+	if w.FundWert then
+		table.insert(teile, "Funde bringen im Antiquitätenladen " .. prozent(w.FundWert) .. " mehr Gold")
+	end
+	if w.VeredelGold then
+		table.insert(teile, "Polierte und verzauberte Ziegel bringen noch +" .. prozent(w.VeredelGold) .. " Gold")
+	end
+	if w.HauerTempo then
+		table.insert(teile, "Steinhauer arbeiten " .. prozent(w.HauerTempo) .. " schneller")
+	end
+	if w.KraftDauer then
+		table.insert(teile, "Aktive Kräfte halten " .. prozent(w.KraftDauer) .. " länger")
+	end
+	if w.KraftAbklingzeit then
+		table.insert(teile, "Aktive Kräfte sind " .. prozent(w.KraftAbklingzeit) .. " schneller wieder bereit")
+	end
+	if w.RunenPlaetze then
+		table.insert(teile, "Jedes Werkzeug hat " .. w.RunenPlaetze .. " Runenplatz mehr")
+	end
+	if w.RunenMax then
+		table.insert(teile, "Runen gehen " .. w.RunenMax .. " Stufen höher")
+	end
+	if w.RunenPreis then
+		table.insert(teile, "Runen kosten " .. prozent(w.RunenPreis) .. " weniger")
+	end
+	if w.StartWerkzeug then
+		local werkzeug = GameConfig.Werkzeuge[w.StartWerkzeug]
+		table.insert(teile, "Nach jedem Rebirth hast du schon alle Werkzeuge bis " .. (if werkzeug then werkzeug.Name else "?"))
+	end
+	if w.UpgradesBehalten then
+		table.insert(teile, prozent(w.UpgradesBehalten) .. " jeder Upgrade-Stufe bleiben beim Rebirth")
+	end
+	if w.StartGold then
+		table.insert(teile, "Nach jedem Rebirth hast du gleich " .. w.StartGold .. " Gold")
+	end
+	if w.RebirthPunkte then
+		table.insert(teile, "Jeder Rebirth gibt " .. w.RebirthPunkte .. " Skillpunkte mehr")
 	end
 	if extra then
-		table.insert(teile, extra)
+		table.insert(teile, (extra:gsub("%.$", "")))
 	end
 	return table.concat(teile, ". ") .. "."
 end
@@ -680,12 +874,37 @@ local function zustandVon(faehigkeit)
 	if faehigkeit.AbLevel and (spieler:GetAttribute("Level") or 1) < faehigkeit.AbLevel then
 		return "gesperrt"
 	end
+	if faehigkeit.AbRebirth and (spieler:GetAttribute("RebirthsGesamt") or 0) < faehigkeit.AbRebirth then
+		return "gesperrt"
+	end
 	for _, vorher in faehigkeit.Braucht or {} do
 		if not gelernt[vorher] then
 			return "gesperrt"
 		end
 	end
 	return "lernbar"
+end
+
+-- Text für eine Fähigkeit, die eine Kraft oder Runen freischaltet
+local function freischaltText(faehigkeit)
+	local teile = {}
+	if faehigkeit.Kraft then
+		local kraft = GameConfig.kraft(faehigkeit.Kraft)
+		if kraft then
+			table.insert(teile, "Neue Kraft: " .. kraft.Name .. ". " .. kraft.Text .. " Danach " .. kraft.Abklingzeit
+				.. " s warten. Auslösen mit Taste 1-6 oder dem Knopf unten am Bildschirm")
+		end
+	end
+	for _, id in faehigkeit.Runen or {} do
+		local rune = GameConfig.rune(id)
+		if rune then
+			table.insert(teile, "Neue Rune für Werkzeuge: " .. rune.Name .. " (" .. wirkungText(rune.ProStufe):gsub("%.$", "") .. " pro Stufe)")
+		end
+	end
+	if #teile == 0 then
+		return nil
+	end
+	return table.concat(teile, ". ")
 end
 
 function detailsAktualisieren()
@@ -701,7 +920,11 @@ function detailsAktualisieren()
 	end
 	local zustand = zustandVon(faehigkeit)
 	detailName.Text = faehigkeit.Name .. "  (" .. faehigkeit.Kosten .. " SP)"
-	local text = wirkungText(faehigkeit.Wirkung, faehigkeit.Text)
+	local zusatz = freischaltText(faehigkeit)
+	local text = if next(faehigkeit.Wirkung or {}) or not zusatz then wirkungText(faehigkeit.Wirkung, faehigkeit.Text) else ""
+	if zusatz then
+		text = (if text ~= "" and text ~= "." then text .. " " else "") .. zusatz .. "." .. (if faehigkeit.Text and not next(faehigkeit.Wirkung or {}) then " " .. faehigkeit.Text else "")
+	end
 	if zustand == "gesperrt" then
 		local fehlt = {}
 		for _, vorher in faehigkeit.Braucht or {} do
@@ -714,6 +937,9 @@ function detailsAktualisieren()
 		end
 		if faehigkeit.AbLevel and (spieler:GetAttribute("Level") or 1) < faehigkeit.AbLevel then
 			text ..= "\nGibt es erst ab Level " .. faehigkeit.AbLevel .. "."
+		end
+		if faehigkeit.AbRebirth and (spieler:GetAttribute("RebirthsGesamt") or 0) < faehigkeit.AbRebirth then
+			text ..= "\nGibt es erst ab dem " .. faehigkeit.AbRebirth .. ". Rebirth."
 		end
 	elseif faehigkeit.AbLevel then
 		text ..= "\n(ab Level " .. faehigkeit.AbLevel .. ")"
@@ -736,7 +962,7 @@ function detailsAktualisieren()
 	end
 end
 
-local function skillFensterAktualisieren()
+function skillFensterAktualisieren()
 	if not daten then
 		return
 	end
@@ -749,9 +975,27 @@ local function skillFensterAktualisieren()
 	knopfAktiv(punktKaufen, false, Color3.fromRGB(150, 90, 170))
 
 	local zweigFarbe = {}
+	local rebirths = spieler:GetAttribute("RebirthsGesamt") or 0
 	for _, zweig in baum.Zweige do
 		zweigFarbe[zweig.Id] = zweig.Farbe
+		-- Reiter: aktiv = Farbe des Zweigs, gesperrt (erst nach Rebirths) = mit Schloss
+		local k = reiterKnoepfe[zweig.Id]
+		local zu = zweig.AbRebirth and rebirths < zweig.AbRebirth
+		local gelernt, alle = 0, 0
+		for _, f in baum.Faehigkeiten do
+			if f.Zweig == zweig.Id then
+				alle += 1
+				if b.Gelernt[f.Id] then
+					gelernt += 1
+				end
+			end
+		end
+		k.Text = (if zu then "🔒 " else "") .. zweig.Name .. " " .. gelernt .. "/" .. alle
+		k.BackgroundColor3 = if zweig.Id == aktiverZweig then zweig.Farbe else MITTEL
+		k.TextColor3 = if zu and zweig.Id ~= aktiverZweig then Color3.fromRGB(150, 140, 130) else Color3.new(1, 1, 1)
+		zweigSeiten[zweig.Id].Visible = zweig.Id == aktiverZweig
 	end
+	flaecheRahmen.CanvasSize = UDim2.fromOffset(0, zweigHoehe[aktiverZweig] or 0)
 
 	for _, faehigkeit in baum.Faehigkeiten do
 		local k = knoten[faehigkeit.Id]
@@ -891,10 +1135,14 @@ local function upgradeFensterAktualisieren()
 		end
 		local stufe = (daten.Upgrades and daten.Upgrades[upgrade.Id]) or 0
 		-- Stufe als Kästchen: ■■■□□□
-		z.Zeile3.Text = "Stufe " .. stufe .. " / " .. upgrade.MaxStufe .. "   " .. string.rep("■", stufe) .. string.rep("□", upgrade.MaxStufe - stufe)
+		z.Zeile3.Text = "Stufe " .. stufe .. " / " .. upgrade.MaxStufe
+			.. (if upgrade.MaxStufe <= 15 then "   " .. string.rep("■", stufe) .. string.rep("□", upgrade.MaxStufe - stufe) else "")
 		z.Zeile3.TextColor3 = Color3.fromRGB(150, 210, 150)
 		if stufe >= upgrade.MaxStufe then
 			z.Knopf.Text = "Ganz ausgebaut"
+			knopfAktiv(z.Knopf, false, GRUEN)
+		elseif upgrade.AbRebirth and (spieler:GetAttribute("RebirthsGesamt") or 0) < upgrade.AbRebirth then
+			z.Knopf.Text = "Ab " .. upgrade.AbRebirth .. ". Rebirth"
 			knopfAktiv(z.Knopf, false, GRUEN)
 		elseif upgrade.AbLevel and (spieler:GetAttribute("Level") or 1) < upgrade.AbLevel then
 			z.Knopf.Text = "Ab Level " .. upgrade.AbLevel
@@ -944,16 +1192,20 @@ end)
 local function antikFensterAktualisieren()
 	local funde = spieler:FindFirstChild("Inventar") and spieler.Inventar:FindFirstChild("Funde")
 	local gesamt = 0
+	local faktor = spieler:GetAttribute("FundWert") or 1 -- Fähigkeit "Feilschen", Upgrade "Händlerwaage"
 	for _, fund in GameConfig.Funde do
 		local z = antikZeilen[fund.Id]
 		local wert = funde and funde:FindFirstChild(fund.Id)
 		local anzahl = if wert then wert.Value else 0
-		gesamt += anzahl * fund.Wert
+		local preis = fund.Wert * faktor
+		gesamt += anzahl * preis
+		z.Zeile2.Text = "Wir zahlen " .. math.floor(preis + 0.5) .. " Gold pro Stück"
 		z.Zeile3.Text = "Du hast: " .. anzahl
 		z.Zeile3.TextColor3 = if anzahl > 0 then Color3.fromRGB(255, 215, 110) else GRAU
-		z.Knopf.Text = if anzahl > 0 then "Verkaufen: +" .. anzahl * fund.Wert .. " Gold" else "Keine dabei"
+		z.Knopf.Text = if anzahl > 0 then "Verkaufen: +" .. math.floor(anzahl * preis + 0.5) .. " Gold" else "Keine dabei"
 		knopfAktiv(z.Knopf, anzahl > 0, Color3.fromRGB(200, 150, 40))
 	end
+	gesamt = math.floor(gesamt + 0.5)
 	allesVerkaufen.Text = if gesamt > 0 then "Alles verkaufen: +" .. gesamt .. " Gold" else "Nichts zum Verkaufen"
 	knopfAktiv(allesVerkaufen, gesamt > 0, Color3.fromRGB(200, 150, 40))
 end
