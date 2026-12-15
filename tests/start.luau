@@ -18,7 +18,7 @@ Welt.spielerKommt("Tester", 1, 10)
 print(("Spieler im Spiel, %d Fehler bisher"):format(#M.fehler))
 M.laufen(sekunden)
 -- Alle Tasten des Spiels einmal drücken (Fenster auf und wieder zu)
-for _, name in { "J", "M", "L", "V", "T", "P", "C", "B", "H", "E", "R", "Q", "G", "F", "U", "O", "One", "Two" } do
+for _, name in { "J", "M", "L", "V", "T", "P", "K", "C", "B", "H", "E", "R", "Q", "G", "F", "U", "O", "One", "Two" } do
 	M.taste(M.Enum.KeyCode[name], 0.3)
 	M.laufen(1.5)
 	M.taste(M.Enum.KeyCode[name], 0.3)

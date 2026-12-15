@@ -281,6 +281,60 @@ if Automatik and type(Automatik.holen) == "function" then
 		})
 	end
 
+	-- Fabrik-Ausbau, Fabrik-Upgrades und Module (Thread "Fabrik und Maschinen-Upgrades")
+	if type(GameConfig.Fabrik) == "table" and type(GameConfig.Fabrik.Ausbau) == "table" then
+		neu({
+			Id = "FabrikAusbauen",
+			Kategorie = "Automatik",
+			Name = "Fabrikhalle ganz ausbauen",
+			Text = "Alle Reihen der Halle frei (sonst nur die ersten " .. GameConfig.Fabrik.Ausbau.StartTiefe .. ").",
+			Alles = 72,
+			Ausfuehren = function(spieler)
+				local d = Automatik.holen(spieler)
+				d.Fabrik.Gekauft = true
+				d.Fabrik.Ausbau = #GameConfig.Fabrik.Ausbau.Preise
+				neuAufbauen(spieler)
+				return "Die ganze Halle ist frei."
+			end,
+		})
+		neu({
+			Id = "FabrikUpgradesStufe",
+			Kategorie = "Automatik",
+			Name = "Alle Fabrik-Upgrades auf Stufe ...",
+			Text = "Bänder, Motoren, Paletten, Lager und Kapazität aller Maschinen-Gruppen (0 = zurücksetzen).",
+			Zahl = 4,
+			Ausfuehren = function(spieler, stufe)
+				local stufen = Fortschritt.holen(spieler).Upgrades
+				for _, upgrade in GameConfig.Upgrades do
+					if upgrade.Station == "Fabrik" then
+						stufen[upgrade.Id] = math.clamp(zahl(stufe), 0, upgrade.MaxStufe)
+					end
+				end
+				Fortschritt.aktualisieren(spieler)
+				neuAufbauen(spieler)
+				return "Fabrik-Upgrades auf Stufe " .. zahl(stufe) .. "."
+			end,
+		})
+	end
+	if type(GameConfig.Fabrik) == "table" and type(GameConfig.Fabrik.Module) == "table" then
+		neu({
+			Id = "ModuleGeben",
+			Kategorie = "Automatik",
+			Name = "Von jedem Modul ein paar",
+			Text = "So viele Turbo-, Kammer-, Spar- und Glücksmodule zum Einbauen.",
+			Zahl = 5,
+			Ausfuehren = function(spieler, anzahl)
+				local d = Automatik.holen(spieler)
+				d.Fabrik.Module = d.Fabrik.Module or {}
+				for _, modul in GameConfig.Fabrik.Module do
+					d.Fabrik.Module[modul.Id] = (d.Fabrik.Module[modul.Id] or 0) + zahl(anzahl)
+				end
+				neuAufbauen(spieler)
+				return zahl(anzahl) .. " von jedem Modul."
+			end,
+		})
+	end
+
 	if type(GameConfig.Mitarbeiter) == "table" and type(GameConfig.Mitarbeiter.Arten) == "table" then
 		neu({
 			Id = "MitarbeiterAlle",
