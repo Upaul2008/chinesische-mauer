@@ -317,7 +317,7 @@ GameConfig.Steinbrueche = {
 		Groesse = Vector3.new(70, 0, 76),
 		Breite = 48,
 		Laenge = 48,
-		Preis = 1500,
+		Preis = 800,
 		Boden = Color3.fromRGB(165, 95, 70),
 		Fels = Color3.fromRGB(170, 85, 60),
 		Lagen = {
@@ -626,15 +626,15 @@ GameConfig.Mauer = {
 GameConfig.WerkzeugAbnutzung = false
 GameConfig.Werkzeuge = {
 	{ Id = "Faust", Name = "Faust", Art = "Faust", Preis = 0, NachkaufPreis = 0, Haltbarkeit = 0, Gold = 1, Radius = 2.5, Abklingzeit = 0.8, Reichweite = 14, UpgradePreis = 10, Farbe = Color3.fromRGB(230, 180, 140) },
-	{ Id = "Schraubenzieher", Name = "Schraubenzieher", Art = "Schraubenzieher", Preis = 30, NachkaufPreis = 6, Haltbarkeit = 200, Gold = 1.5, Radius = 2.9, Abklingzeit = 0.7, Reichweite = 16, UpgradePreis = 20, Farbe = Color3.fromRGB(220, 60, 50) },
-	{ Id = "Schaufel", Name = "Schaufel", Art = "Schaufel", Preis = 150, NachkaufPreis = 25, Haltbarkeit = 300, Gold = 2.5, Radius = 3.5, Abklingzeit = 0.7, Reichweite = 18, UpgradePreis = 60, Farbe = Color3.fromRGB(150, 155, 160) },
-	{ Id = "Spitzhacke", Name = "Spitzhacke", Art = "Spitzhacke", Preis = 700, NachkaufPreis = 100, Haltbarkeit = 400, Gold = 4.5, Radius = 4.3, Abklingzeit = 0.6, Reichweite = 18, UpgradePreis = 250, Farbe = Color3.fromRGB(90, 120, 160) },
-	{ Id = "Bohrer", Name = "Bohrer", Art = "Bohrer", Preis = 3500, NachkaufPreis = 400, Haltbarkeit = 3000, Gold = 8, Radius = 3.0, Abklingzeit = 0.12, Halten = true, Reichweite = 16, UpgradePreis = 1000, Farbe = Color3.fromRGB(240, 170, 30), BrauchtFaehigkeit = "Meisterschmied" },
-	{ Id = "Grabmaschine", Name = "Grabmaschine", Art = "Maschine", Preis = 15000, NachkaufPreis = 1500, Haltbarkeit = 5000, Gold = 15, Radius = 5.0, Abklingzeit = 0.15, Halten = true, Reichweite = 26, UpgradePreis = 4000, Farbe = Color3.fromRGB(245, 200, 40), BrauchtFaehigkeit = "Drachenschmiede" },
+	{ Id = "Schraubenzieher", Name = "Schraubenzieher", Art = "Schraubenzieher", Preis = 30, NachkaufPreis = 6, Haltbarkeit = 200, Gold = 1.2, Radius = 2.9, Abklingzeit = 0.7, Reichweite = 16, UpgradePreis = 20, Farbe = Color3.fromRGB(220, 60, 50) },
+	{ Id = "Schaufel", Name = "Schaufel", Art = "Schaufel", Preis = 150, NachkaufPreis = 25, Haltbarkeit = 300, Gold = 1.5, Radius = 3.5, Abklingzeit = 0.7, Reichweite = 18, UpgradePreis = 60, Farbe = Color3.fromRGB(150, 155, 160) },
+	{ Id = "Spitzhacke", Name = "Spitzhacke", Art = "Spitzhacke", Preis = 700, NachkaufPreis = 100, Haltbarkeit = 400, Gold = 1.8, Radius = 4.3, Abklingzeit = 0.6, Reichweite = 18, UpgradePreis = 250, Farbe = Color3.fromRGB(90, 120, 160) },
+	{ Id = "Bohrer", Name = "Bohrer", Art = "Bohrer", Preis = 3500, NachkaufPreis = 400, Haltbarkeit = 3000, Gold = 2.2, Radius = 3.0, Abklingzeit = 0.12, Halten = true, Reichweite = 16, UpgradePreis = 1000, Farbe = Color3.fromRGB(240, 170, 30), BrauchtFaehigkeit = "Meisterschmied" },
+	{ Id = "Grabmaschine", Name = "Grabmaschine", Art = "Maschine", Preis = 15000, NachkaufPreis = 1500, Haltbarkeit = 5000, Gold = 2.7, Radius = 5.0, Abklingzeit = 0.15, Halten = true, Reichweite = 26, UpgradePreis = 4000, Farbe = Color3.fromRGB(245, 200, 40), BrauchtFaehigkeit = "Drachenschmiede" },
 	-- Ab dem 1., 2. und 4. Rebirth (über den Skilltree, Zweig Abbau): Jadehacke, Kaiserbohrer, Drachenhacke
-	{ Id = "Jadehacke", Name = "Jadehacke", Art = "Spitzhacke", Preis = 40000, NachkaufPreis = 4000, Haltbarkeit = 8000, Gold = 22, Radius = 6.5, Abklingzeit = 0.3, Reichweite = 22, UpgradePreis = 10000, Farbe = Color3.fromRGB(70, 200, 140), BrauchtFaehigkeit = "Jadeschmied" },
-	{ Id = "Kaiserbohrer", Name = "Kaiserbohrer", Art = "Bohrer", Preis = 150000, NachkaufPreis = 15000, Haltbarkeit = 12000, Gold = 35, Radius = 4.5, Abklingzeit = 0.07, Halten = true, Reichweite = 24, UpgradePreis = 40000, Farbe = Color3.fromRGB(230, 60, 50), BrauchtFaehigkeit = "Kaiserschmied" },
-	{ Id = "Drachenhacke", Name = "Drachenhacke", Art = "Spitzhacke", Preis = 1500000, NachkaufPreis = 150000, Haltbarkeit = 20000, Gold = 70, Radius = 8, Abklingzeit = 0.3, Reichweite = 28, UpgradePreis = 300000, Farbe = Color3.fromRGB(200, 30, 40), BrauchtFaehigkeit = "Drachenschmied" },
+	{ Id = "Jadehacke", Name = "Jadehacke", Art = "Spitzhacke", Preis = 40000, NachkaufPreis = 4000, Haltbarkeit = 8000, Gold = 3.2, Radius = 6.5, Abklingzeit = 0.3, Reichweite = 22, UpgradePreis = 10000, Farbe = Color3.fromRGB(70, 200, 140), BrauchtFaehigkeit = "Jadeschmied" },
+	{ Id = "Kaiserbohrer", Name = "Kaiserbohrer", Art = "Bohrer", Preis = 150000, NachkaufPreis = 15000, Haltbarkeit = 12000, Gold = 4, Radius = 4.5, Abklingzeit = 0.07, Halten = true, Reichweite = 24, UpgradePreis = 40000, Farbe = Color3.fromRGB(230, 60, 50), BrauchtFaehigkeit = "Kaiserschmied" },
+	{ Id = "Drachenhacke", Name = "Drachenhacke", Art = "Spitzhacke", Preis = 1500000, NachkaufPreis = 150000, Haltbarkeit = 20000, Gold = 5, Radius = 8, Abklingzeit = 0.3, Reichweite = 28, UpgradePreis = 300000, Farbe = Color3.fromRGB(200, 30, 40), BrauchtFaehigkeit = "Drachenschmied" },
 }
 
 -- Jedes Werkzeug kann man im Werkzeugladen einzeln verbessern (Stufe 0 bis MaxStufe).
@@ -646,7 +646,7 @@ GameConfig.WerkzeugUpgrade = {
 	Radius = 0.06, -- +6 % Kuhlengröße pro Stufe
 	Abklingzeit = -0.06, -- 6 % kürzere Pause pro Stufe
 	Haltbarkeit = 0.25, -- hält 25 % länger pro Stufe
-	Gold = 0.1, -- jede Stufe: Ziegel bringen 10 % mehr Gold (malgenommen mit dem Gold des Werkzeugs)
+	Gold = 0.05, -- jede Stufe: Ziegel bringen 5 % mehr Gold (malgenommen mit dem Gold des Werkzeugs)
 }
 
 -- Gold-Faktor durch Werkzeuge: das beste Werkzeug, das man besitzt, mit seiner Upgrade-Stufe.
@@ -743,12 +743,12 @@ GameConfig.KraftRemote = "KraftNutzen" -- Client -> Server: "Ich löse diese Kra
 -- Upgrades und Fähigkeiten wirken zusammen: Prozente werden malgenommen, Zahlen addiert.
 GameConfig.Upgrades = {
 	{ Id = "Rucksack", Name = "Größerer Rucksack", MaxStufe = 30, Preis = 25, PreisFaktor = 1.35, ProStufe = { Tragkraft = 5 } },
-	{ Id = "Kiepe", Name = "Lastenkiepe", MaxStufe = 15, Preis = 2000, PreisFaktor = 1.5, AbLevel = 8, ProStufe = { Tragkraft = 20 } },
+	{ Id = "Kiepe", Name = "Lastenkiepe", MaxStufe = 15, Preis = 2000, PreisFaktor = 1.5, AbLevel = 8, ProStufe = { Tragkraft = 10 } },
 	-- Wagen-Upgrades: die gibt es NUR beim Wagenhändler (Fahrzeughändler), nicht im Upgrades-Laden.
 	-- Sie gelten für alle deine Wagen.
-	--   Ladeplatz = +0.15 heißt 15 % mehr Platz   FahrTempo = +0.06 heißt 6 % schneller
+	--   Ladeplatz = +0.05 heißt 5 % mehr Platz   FahrTempo = +0.06 heißt 6 % schneller
 	--   FahrAnzug = +0.12 heißt 12 % schneller anfahren und etwas besser lenken
-	{ Id = "Laderaum", Station = "Wagenhaendler", Name = "Größere Ladefläche", Text = "Höhere Bordwände: mehr Steine pro Fahrt", MaxStufe = 20, Preis = 300, PreisFaktor = 1.45, AbLevel = 2, ProStufe = { Ladeplatz = 0.15 } },
+	{ Id = "Laderaum", Station = "Wagenhaendler", Name = "Größere Ladefläche", Text = "Höhere Bordwände: mehr Steine pro Fahrt", MaxStufe = 20, Preis = 300, PreisFaktor = 1.45, AbLevel = 2, ProStufe = { Ladeplatz = 0.05 } },
 	{ Id = "Motor", Station = "Wagenhaendler", Name = "Kräftigere Zugtiere", Text = "Besseres Futter: deine Tiere laufen schneller", MaxStufe = 15, Preis = 400, PreisFaktor = 1.5, AbLevel = 3, ProStufe = { FahrTempo = 0.06 } },
 	{ Id = "Raeder", Station = "Wagenhaendler", Name = "Eisenbeschlagene Räder", Text = "Schneller anfahren, bremsen und enger lenken", MaxStufe = 10, Preis = 350, PreisFaktor = 1.55, AbLevel = 2, ProStufe = { FahrAnzug = 0.12 } },
 	{ Id = "Ofen", Name = "Größerer Schmelzofen", MaxStufe = 12, Preis = 40, PreisFaktor = 1.9, ProStufe = { OfenPlatz = 1 } },
@@ -762,9 +762,9 @@ GameConfig.Upgrades = {
 	{ Id = "Pulverfass", Name = "Pulverfass", MaxStufe = 8, Preis = 400, PreisFaktor = 1.7, AbLevel = 7, ProStufe = { DynamitRadius = 0.08 } },
 	{ Id = "Waage", Name = "Händlerwaage", MaxStufe = 10, Preis = 300, PreisFaktor = 1.6, AbLevel = 6, ProStufe = { FundWert = 0.1 } },
 	{ Id = "Zwillingshammer", Name = "Zwillingshammer", MaxStufe = 10, Preis = 3000, PreisFaktor = 1.7, AbLevel = 14, ProStufe = { Doppelschlag = 0.01 } },
-	{ Id = "Goldwaage", Name = "Goldene Waage", MaxStufe = 20, Preis = 8000, PreisFaktor = 1.55, AbRebirth = 1, ProStufe = { Gold = 0.05 } },
+	{ Id = "Goldwaage", Name = "Goldene Waage", MaxStufe = 20, Preis = 8000, PreisFaktor = 1.55, AbRebirth = 1, ProStufe = { Gold = 0.03 } },
 	{ Id = "Kraftelixier", Name = "Kraftelixier", MaxStufe = 10, Preis = 5000, PreisFaktor = 1.7, AbRebirth = 1, ProStufe = { KraftDauer = 0.05 } },
-	{ Id = "Kaiserrucksack", Name = "Kaiserlicher Rucksack", MaxStufe = 25, Preis = 20000, PreisFaktor = 1.4, AbRebirth = 2, ProStufe = { Tragkraft = 25 } },
+	{ Id = "Kaiserrucksack", Name = "Kaiserlicher Rucksack", MaxStufe = 25, Preis = 20000, PreisFaktor = 1.4, AbRebirth = 2, ProStufe = { Tragkraft = 10 } },
 
 	-- Upgrades in der Werkstatt: Die kauft man direkt an der Station (nicht im Upgrades-Laden).
 	--   ZeitSchmelzen/ZeitFormen/ZeitAbkuehlen/ZeitVeredeln = -0.07 heißt dieser Schritt 7 % kürzer
@@ -914,15 +914,15 @@ GameConfig.Rebirth = {
 	SkillpunkteProRebirth = 3,
 	SkillpunkteMehrProRebirth = 1,
 	-- Bedingungen für den nächsten Rebirth (r = so viele Rebirths hat man schon):
-	--   Mauer:  Abschnitte = ZielAbschnitte * ZielFaktor ^ r   (10, 16, 24, 37, 58, 90, ...)
+	--   Mauer:  Abschnitte = ZielAbschnitte * ZielFaktor ^ r   (10, 18, 31, 54, 94, 164, ...)
 	--   Ziegel: so viele Ziegel musst du seit dem letzten Rebirth selbst gesetzt haben
 	--           (Abschnitte * Ziegel pro Abschnitt * ZielZiegelAnteil)
-	--   Gold:   GoldPreis * GoldPreisFaktor ^ r   (50.000, 300.000, 1,8 Mio., ...), wird beim Rebirth bezahlt
+	--   Gold:   GoldPreis * GoldPreisFaktor ^ r   (50.000, 400.000, 3,2 Mio., 25,6 Mio., ...), wird beim Rebirth bezahlt
 	ZielAbschnitte = 10,
-	ZielFaktor = 1.55,
+	ZielFaktor = 1.75,
 	ZielZiegelAnteil = 1,
 	GoldPreis = 50000,
-	GoldPreisFaktor = 6,
+	GoldPreisFaktor = 8,
 	AltarPosition = Vector3.new(412, 0, -50), -- hier steht der Altar (neben dem Anfang der Mauer)
 }
 
@@ -1551,8 +1551,8 @@ GameConfig.Fahrzeuge = {
 	{ Id = "Pritschenwagen", Name = "Langer Pferdewagen", Preis = 8000, AbLevel = 9, Tempo = 55, Ladeplatz = 80, Art = "Wagen", Zugtier = "Pferd", Tiere = 2, Laenge = 12, Breite = 6.2, Farbe = Color3.fromRGB(110, 75, 45), Text = "Zwei Pferde ziehen einen langen Wagen." },
 	{ Id = "Lastwagen", Name = "Ochsengespann", Preis = 20000, AbLevel = 14, Tempo = 65, Ladeplatz = 140, Art = "Gespann", Zugtier = "Ochse", Tiere = 2, Laenge = 14, Breite = 7.2, Farbe = Color3.fromRGB(140, 40, 35), Text = "Ein schwerer Lastwagen mit zwei Ochsen und hohen Bordwänden." },
 	{ Id = "Sportwagen", Name = "Streitwagen", Preis = 50000, AbLevel = 18, Tempo = 110, Ladeplatz = 0, Art = "Streitwagen", Zugtier = "Pferd", Tiere = 2, Farbe = Color3.fromRGB(180, 30, 30), Text = "Zwei Rennpferde ziehen dich superschnell, aber ohne Ladefläche." },
-	{ Id = "Kipplaster", Name = "Großes Pferdegespann", Preis = 75000, AbLevel = 22, Tempo = 70, Ladeplatz = 260, Art = "Gespann", Zugtier = "Pferd", Tiere = 2, Laenge = 14.5, Breite = 7.6, Dach = true, Farbe = Color3.fromRGB(70, 95, 120), Text = "Ein großer Wagen mit Sonnendach für richtig viele Steine." },
-	{ Id = "Schwerlaster", Name = "Kaiserlicher Ochsenwagen", Preis = 300000, AbLevel = 32, Tempo = 78, Ladeplatz = 500, Art = "Gespann", Zugtier = "Ochse", Tiere = 2, Laenge = 15, Breite = 8, Dach = true, Fahnen = true, Farbe = Color3.fromRGB(190, 145, 40), Text = "Der größte Wagen im ganzen Reich, mit Fahnen des Kaisers." },
+	{ Id = "Kipplaster", Name = "Großes Pferdegespann", Preis = 250000, AbLevel = 22, Tempo = 70, Ladeplatz = 200, Art = "Gespann", Zugtier = "Pferd", Tiere = 2, Laenge = 14.5, Breite = 7.6, Dach = true, Farbe = Color3.fromRGB(70, 95, 120), Text = "Ein großer Wagen mit Sonnendach für richtig viele Steine." },
+	{ Id = "Schwerlaster", Name = "Kaiserlicher Ochsenwagen", Preis = 1500000, AbLevel = 32, Tempo = 78, Ladeplatz = 350, Art = "Gespann", Zugtier = "Ochse", Tiere = 2, Laenge = 15, Breite = 8, Dach = true, Fahnen = true, Farbe = Color3.fromRGB(190, 145, 40), Text = "Der größte Wagen im ganzen Reich, mit Fahnen des Kaisers." },
 }
 
 -- Kollision (siehe src/server/Kollision.luau): Fahrzeuge fahren durch andere Fahrzeuge und

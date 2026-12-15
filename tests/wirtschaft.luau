@@ -681,6 +681,18 @@ while s.Zeit < ende do
 		local g = tempo(s)
 		local t, _, _, grab = runde(s, bruch)
 		table.insert(verlauf, { s.Zeit, g, s.Gold, s.Abschnitte, s.RebirthsGesamt, s.Prestige, bruch, bestesWerkzeug(s).Name, grab / t })
+		if table.find(process.args, "-d") then
+			-- Woher kommt das Gold? Alle Faktoren einer Runde einzeln
+			local frei = {}
+			for id in s.Werkzeuge do
+				frei[id] = true
+			end
+			local _, n = runde(s, bruch)
+			local wert = grubenWert(G.steinbruch(bruch).Lagen)
+			print(("  %5.0f min  Steine/Runde %d  Wert/Stein %.0f  Runde %.0f s  Gold-Faktoren: Skills/Upgrades %.2f  Rebirth+Prestige %.2f  Werkzeug %.2f  Glück %.2f  Fahrzeug %s"):format(
+				s.Zeit / 60, n, wert, t, faktor(s, "Gold"), G.verzauberungsFaktor(s.Rebirths, s.Prestige), G.werkzeugGold(frei, s.Werkzeuge),
+				1 + 4 * math.min(1, plus(s, "Glueckskelle")), tostring(s.Fahrzeug)))
+		end
 		naechsterBericht += 15 * 60
 	end
 	if rebirthBereit(s) and s.Gold >= G.rebirthPreis(s.Rebirths) then
