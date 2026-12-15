@@ -167,6 +167,45 @@ M.laufen(1)
 local goldGespeichert = gold.Value
 local brueche = spieler:GetAttribute("Steinbrueche")
 pruefe("Steinbruch freigeschaltet", brueche and brueche:find(GameConfig.Steinbrueche[2].Id) ~= nil, brueche)
+
+-- Harter Stein: Im Canyon braucht man ein besseres Werkzeug (GameConfig.Steinbrueche, BrauchtWerkzeug)
+local canyon = GameConfig.Steinbrueche[2]
+local function imCanyonGraben()
+	server(function()
+		for _, wert in spieler.Inventar:GetChildren() do
+			if wert:IsA("IntValue") then
+				wert.Value = 0
+			end
+		end
+	end)
+	local n = 0
+	for i = 0, 3 do
+		local punkt = canyon.Position + Vector3.new(i * 4 - 6, -2, 0)
+		hinstellen(spieler, punkt + Vector3.new(0, 4, 3))
+		client(function()
+			abbauen:FireServer(punkt)
+		end)
+		M.laufen(3)
+	end
+	n = steineZaehlen(spieler)
+	return n
+end
+if canyon.BrauchtWerkzeug then
+	server(function()
+		Fortschritt.werkzeugAusruesten(spieler, "Faust")
+	end)
+	pruefe("Harter Stein: mit der Faust gibt der " .. canyon.Name .. " nichts", imCanyonGraben() == 0)
+	server(function()
+		gold.Value += GameConfig.werkzeug(canyon.BrauchtWerkzeug).Preis
+		Fortschritt.werkzeugKaufen(spieler, canyon.BrauchtWerkzeug)
+	end)
+	M.laufen(1)
+	local n = imCanyonGraben()
+	pruefe("Harter Stein: mit " .. canyon.BrauchtWerkzeug .. " gibt der " .. canyon.Name .. " Steine", n > 0, n .. " Steine")
+end
+pruefe("Härte: edle Steine sind härter", GameConfig.haerte("Drachenstein") > GameConfig.haerte("Saphir") and GameConfig.haerte("Saphir") > GameConfig.haerte("Rohstein"))
+M.laufen(1)
+goldGespeichert = gold.Value -- Aufträge können beim Graben Gold geben
 local abschnitteVorher = game.ReplicatedStorage:GetAttribute("MauerAbschnitte")
 
 M.spielerWeg(spieler)
