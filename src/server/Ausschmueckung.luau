@@ -101,7 +101,7 @@ local function alleSperrBereiche()
 	else
 		dazu({ -850, -805, -55, -15 })
 	end
-	dazu({ 255, 345, 38, 115 }) -- Fabrik
+	dazu({ 255, 345, 38, 165 }) -- Fabrik (ganz ausgebaut)
 	dazu({ -190, -80, 0, 110 }) -- Kasino mit Parkplatz
 	dazu({ 440, OST_RAND + 60, -45, 25 }) -- Mauer mit Türmen
 	local altar = GameConfig.Rebirth.AltarPosition

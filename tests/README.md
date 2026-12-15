@@ -12,7 +12,7 @@ Für das Spielen in Roblox Studio braucht man diesen Ordner nicht (Rojo lädt nu
 lune run tests/start            # Server + Spieler starten, 2 Minuten laufen lassen, alle Tasten drücken
 lune run tests/start 60 --handy # dasselbe als Handy/Tablet (Touch statt Tastatur), 60 Sekunden
 lune run tests/spielablauf      # Abbau -> Werkstatt -> Mauer -> Gold, Mitarbeiter + Fabrik,
-                                # Speichern/Laden, Rebirth (32 Prüfungen)
+                                # Speichern/Laden, Fabrik (Kapazität, Ausbau, Module), Rebirth (49 Prüfungen)
 lune run tests/wirtschaft 12    # Wirtschaft: ein gedachter Spieler spielt 12 Stunden (dauert ~1 Minute)
 ```
 

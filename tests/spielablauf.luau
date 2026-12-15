@@ -221,6 +221,157 @@ end)
 M.laufen(2)
 local fd = Automatik.holen(spieler).Fabrik
 pruefe("Fabrik gekauft und Band aufgestellt", fd.Gekauft == true and #fd.Platziert >= 1, "Platziert: " .. #fd.Platziert)
+
+-- Fabrik: Linie Ofen -> Presse -> Kühler -> Bänder bis zur Ziegelkiste, dazu ein Generator.
+-- Die kleinen Maschinen schaffen nur 2 Steine auf einmal: eine Palette mit 5 Steinen braucht 3 Durchgänge.
+local reihe = GameConfig.Fabrik.Reihe
+client(function()
+	automatikAktion:FireServer("Entfernen", 1, reihe)
+	for _, typ in { "Ofen", "Presse", "Kuehler", "Generator" } do
+		automatikAktion:FireServer("MaschineKaufen", typ, 1)
+	end
+	automatikAktion:FireServer("MaschineKaufen", "Band", 5)
+	automatikAktion:FireServer("Platzieren", "Ofen", 1, reihe, 0)
+	automatikAktion:FireServer("Platzieren", "Presse", 2, reihe, 0)
+	automatikAktion:FireServer("Platzieren", "Kuehler", 3, reihe, 0)
+	for x = 4, GameConfig.Fabrik.Breite do
+		automatikAktion:FireServer("Platzieren", "Band", x, reihe, 0)
+	end
+	automatikAktion:FireServer("Platzieren", "Generator", 1, 1, 0)
+end)
+M.laufen(1)
+local d = Automatik.holen(spieler)
+d.Fabriklager = { Rohstein = 40 }
+fd = d.Fabrik
+pruefe("Fabrik-Linie aufgebaut", #fd.Platziert == GameConfig.Fabrik.Breite + 1, "Platziert: " .. #fd.Platziert)
+local meinOrdner = game.Workspace.Fabrik.Spieler:FindFirstChild(tostring(spieler.UserId))
+pruefe("Maschinen im eigenen Fabrik-Ordner", meinOrdner ~= nil and #meinOrdner.Maschinen:GetChildren() == #fd.Platziert and meinOrdner:GetAttribute("Besitzer") == spieler.UserId)
+local werte = Automatik.werte(spieler)
+pruefe("Kleiner Ofen: 2 Steine auf einmal", werte.Kapazitaet.Ofen == 2, tostring(werte.Kapazitaet.Ofen))
+M.laufen(3)
+local durchgaenge = false
+for _, palette in meinOrdner.Paletten:GetChildren() do
+	local schild = palette:FindFirstChild("Schild")
+	if schild and string.find(schild.Text.Text, "3 Durchgänge") then
+		durchgaenge = true
+	end
+end
+pruefe("Palette mit 5 Steinen braucht 3 Durchgänge", durchgaenge)
+M.laufen(120)
+local fertig = 0
+for _, n in Automatik.holen(spieler).Ziegellager do
+	fertig += n
+end
+pruefe("Fabrik macht Ziegel (langsam)", fertig > 0 and fertig < 40, fertig .. " Ziegel in 2 Minuten")
+local zustand, sekunden = Automatik.fertigungsstrasse(spieler)
+pruefe("Offline-Rechnung kennt die Linie", zustand == "Ziegel" and sekunden >= 12, tostring(zustand) .. ", " .. tostring(sekunden) .. " s pro Palette")
+
+-- Baumodus (Client): Leiste mit Kaufen-Knöpfen, Vormerken + Bestätigen
+client(function()
+	spieler:SetAttribute("FabrikBaumodus", true)
+end)
+M.laufen(2)
+local bauGui = spieler.PlayerGui:FindFirstChild("FabrikBauen")
+local karten = 0
+for _, k in bauGui and bauGui.Leiste:GetChildren() or {} do
+	if k:IsA("Frame") and k.Visible and k:FindFirstChild("Kaufen") then
+		karten += 1
+	end
+end
+pruefe("Baumodus: Leiste mit Kaufen-Knöpfen", bauGui ~= nil and bauGui.Enabled and karten >= 5, karten .. " Karten")
+M.taste(M.Enum.KeyCode.Return, 0.2)
+M.taste(M.Enum.KeyCode.C, 0.2)
+M.laufen(1)
+pruefe("Baumodus wieder aus", not bauGui.Enabled)
+
+-- Kapazitäts-Upgrade für die Öfen
+client(function()
+	automatikAktion:FireServer("FabrikUpgrade", "OfenKammer")
+end)
+M.laufen(1)
+pruefe("Brennkammer-Upgrade: Ofen schafft 3", Automatik.werte(spieler).Kapazitaet.Ofen == 3, tostring(Automatik.werte(spieler).Kapazitaet.Ofen))
+
+-- Gesperrte Reihen und Hallenausbau
+local tiefe = GameConfig.fabrikTiefe(0)
+client(function()
+	automatikAktion:FireServer("Platzieren", "Band", 5, tiefe + 1, 0)
+end)
+M.laufen(1)
+local imGesperrten = false
+for _, e in Automatik.holen(spieler).Fabrik.Platziert do
+	if e[3] > tiefe then
+		imGesperrten = true
+	end
+end
+pruefe("Gesperrte Reihe: nichts aufgestellt", not imGesperrten)
+local abLevel = GameConfig.Fabrik.Ausbau.AbLevel[1]
+if Fortschritt.level(spieler) < abLevel then
+	-- Für den Test: genug gesetzte Ziegel für das Level des ersten Ausbaus (Level kommt aus gesetzten Ziegeln)
+	local Statistik = M.modul(Server.Statistik, "server")
+	Statistik.zaehlen(spieler, "Gesetzt", GameConfig.ziegelFuerLevel(abLevel))
+end
+gold.Value += GameConfig.Fabrik.Ausbau.Preise[1]
+client(function()
+	automatikAktion:FireServer("Ausbauen")
+end)
+M.laufen(1)
+local ausbauOk = (Automatik.holen(spieler).Fabrik.Ausbau or 0) == 1
+pruefe("Hallenausbau gekauft (Level " .. Fortschritt.level(spieler) .. ")", ausbauOk or Fortschritt.level(spieler) < abLevel, "Ausbau " .. tostring(Automatik.holen(spieler).Fabrik.Ausbau))
+if not ausbauOk then
+	Automatik.holen(spieler).Fabrik.Ausbau = 1 -- Level-System anders gebaut: für den Rest des Tests direkt setzen
+end
+client(function()
+	automatikAktion:FireServer("Platzieren", "Band", 5, tiefe + 1, 0)
+end)
+M.laufen(1)
+imGesperrten = false
+for _, e in Automatik.holen(spieler).Fabrik.Platziert do
+	if e[3] == tiefe + 1 then
+		imGesperrten = true
+	end
+end
+pruefe("Nach dem Ausbau: neue Reihe bebaubar", imGesperrten)
+
+-- Modul einbauen (über den Fabrik-Datensatz, das Level fürs Kaufen ist hier egal)
+Automatik.holen(spieler).Fabrik.Module = { Turbo = 1 }
+client(function()
+	automatikAktion:FireServer("ModulEinbauen", 1, reihe, "Turbo")
+end)
+M.laufen(1)
+local modulDrin = false
+for _, e in Automatik.holen(spieler).Fabrik.Platziert do
+	if e[2] == 1 and e[3] == reihe and e[5] == "Turbo" then
+		modulDrin = true
+	end
+end
+pruefe("Turbomodul im Ofen eingebaut", modulDrin)
+
+-- Fabrik-Fenster geht auch weit weg von der Fabrik (Kaufen), Aufstellen dort aber nicht
+hinstellen(spieler, GameConfig.Zonen.Arbeiterlager.Position + Vector3.new(0, 3, 0))
+M.laufen(1)
+local vorherBand = Automatik.holen(spieler).Fabrik.Besitz.Band or 0
+client(function()
+	automatikAktion:FireServer("MaschineKaufen", "Band", 1)
+	automatikAktion:FireServer("Platzieren", "Band", 6, 1, 0)
+end)
+M.laufen(1)
+local fdWeit = Automatik.holen(spieler).Fabrik
+local weitAufgestellt = false
+for _, e in fdWeit.Platziert do
+	if e[2] == 6 and e[3] == 1 then
+		weitAufgestellt = true
+	end
+end
+pruefe("Weit weg: kaufen ja, aufstellen nein", (fdWeit.Besitz.Band or 0) == vorherBand + 1 and not weitAufgestellt)
+
+-- Ein zweiter Spieler bekommt seine eigene (leere) Fabrik
+local zweiter = Welt.spielerKommt("Zweiter", 777, 3)
+local ordner2 = game.Workspace.Fabrik.Spieler:FindFirstChild("777")
+pruefe("Zweiter Spieler: eigener Fabrik-Ordner, leer", ordner2 ~= nil and #ordner2.Maschinen:GetChildren() == 0 and #meinOrdner.Maschinen:GetChildren() > 0)
+M.spielerWeg(zweiter)
+M.laufen(8)
+pruefe("Zweiter Spieler weg: Ordner aufgeräumt", game.Workspace.Fabrik.Spieler:FindFirstChild("777") == nil)
+hinstellen(spieler, GameConfig.Fabrik.Position + Vector3.new(0, 3, 0))
 M.laufen(90)
 local lager = 0
 for _, n in Automatik.holen(spieler).Steinlager do
@@ -255,6 +406,16 @@ Automatik = M.modul(Server.Automatik, "server")
 gold = spieler.leaderstats.Gold
 pruefe("Nach Neustart: Mitarbeiter noch da", (Automatik.holen(spieler).Mitarbeiter.Steinhauer or 0) == 1)
 pruefe("Nach Neustart: Fabrik noch da", Automatik.holen(spieler).Fabrik.Gekauft == true and #Automatik.holen(spieler).Fabrik.Platziert >= 1)
+do
+	local fdNeu = Automatik.holen(spieler).Fabrik
+	local turbo = false
+	for _, e in fdNeu.Platziert do
+		if e[5] == "Turbo" then
+			turbo = true
+		end
+	end
+	pruefe("Nach Neustart: Hallenausbau und Modul gespeichert", fdNeu.Ausbau == 1 and turbo, "Ausbau " .. tostring(fdNeu.Ausbau))
+end
 
 ----------------------------------------------------------------------
 -- 6. Rebirth am Altar

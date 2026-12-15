@@ -698,20 +698,26 @@ GameConfig.Upgrades = {
 	{ Id = "Schritte", Station = "Arbeiterlager", Name = "Flinke Träger", Text = "Träger laufen schneller", MaxStufe = 8, Preis = 12000, PreisFaktor = 1.5, ProStufe = { TraegerTempo = 0.12 } },
 	{ Id = "Steinlager", Station = "Arbeiterlager", Name = "Größeres Steinlager", Text = "Mehr Platz im Steinlager", MaxStufe = 10, Preis = 6000, PreisFaktor = 1.5, ProStufe = { LagerGroesse = 100 } },
 
-	-- Upgrades in der Fabrik (siehe GameConfig.Fabrik)
-	--   BandZeit = -0.07 heißt Fließbänder 7 % schneller     MaschinenZeit = -0.07 heißt Maschinen 7 % schneller
-	--   Stapel = +1 Stein mehr pro Palette                   FabrikLager = +250 Platz im Fabriklager
+	-- Upgrades in der Fabrik (siehe GameConfig.Fabrik). Kaufen kann man sie im Fabrik-Fenster,
+	-- das man überall mit der Taste K (Handy: Knopf "Fabrik") öffnen kann.
 	-- Fabrik-Upgrades wirken exponentiell (siehe GameConfig.FabrikWachstum), darum steigen ihre Preise auch stark.
-	{ Id = "Baender", Station = "Fabrik", Name = "Schnellere Bänder", Text = "Fließbänder laufen 20 % schneller (jede Stufe)", MaxStufe = 10, Preis = 20000, PreisFaktor = 1.8, ProStufe = {} },
-	{ Id = "Motoren", Station = "Fabrik", Name = "Stärkere Motoren", Text = "Maschinen arbeiten 25 % schneller (jede Stufe)", MaxStufe = 12, Preis = 25000, PreisFaktor = 1.9, ProStufe = {} },
-	{ Id = "Paletten", Station = "Fabrik", Name = "Größere Paletten", Text = "Doppelt so viele Steine pro Palette (jede Stufe)", MaxStufe = 10, Preis = 30000, PreisFaktor = 2.3, ProStufe = {} },
+	--   Gruppe = dieses Upgrade macht alle Maschinen dieser Gruppe größer (mehr Steine gleichzeitig)
+	{ Id = "Baender", Station = "Fabrik", Name = "Schnellere Bänder", Text = "Fließbänder laufen 15 % schneller (jede Stufe)", MaxStufe = 10, Preis = 20000, PreisFaktor = 1.8, ProStufe = {} },
+	{ Id = "Motoren", Station = "Fabrik", Name = "Stärkere Motoren", Text = "Alle Maschinen arbeiten 15 % schneller (jede Stufe)", MaxStufe = 12, Preis = 25000, PreisFaktor = 1.9, ProStufe = {} },
+	{ Id = "Paletten", Station = "Fabrik", Name = "Größere Paletten", Text = "Doppelt so viele Steine pro Palette (jede Stufe). Lohnt sich, wenn die Maschinen mehr auf einmal schaffen.", MaxStufe = 10, Preis = 30000, PreisFaktor = 2.3, ProStufe = {} },
 	{ Id = "Fabriklager", Station = "Fabrik", Name = "Größeres Fabriklager", Text = "Doppelt so viel Platz für Rohsteine (jede Stufe)", MaxStufe = 10, Preis = 15000, PreisFaktor = 2.1, ProStufe = {} },
+	{ Id = "OfenKammer", Station = "Fabrik", Gruppe = "Ofen", Name = "Größere Brennkammer", Text = "Alle Öfen schmelzen 50 % mehr Steine gleichzeitig (jede Stufe)", MaxStufe = 8, Preis = 30000, PreisFaktor = 2.0, ProStufe = {} },
+	{ Id = "PresseFormen", Station = "Fabrik", Gruppe = "Presse", Name = "Mehr Pressformen", Text = "Alle Pressen formen 50 % mehr Ziegel gleichzeitig (jede Stufe)", MaxStufe = 8, Preis = 30000, PreisFaktor = 2.0, ProStufe = {} },
+	{ Id = "KuehlerBecken", Station = "Fabrik", Gruppe = "Kuehler", Name = "Größere Kühlbecken", Text = "Alle Kühler kühlen 50 % mehr Ziegel gleichzeitig (jede Stufe)", MaxStufe = 8, Preis = 30000, PreisFaktor = 2.0, ProStufe = {} },
+	{ Id = "PolierScheiben", Station = "Fabrik", Gruppe = "Polierer", Name = "Mehr Polierscheiben", Text = "Poliermaschinen polieren 50 % mehr Ziegel gleichzeitig (jede Stufe)", MaxStufe = 8, Preis = 120000, PreisFaktor = 2.0, ProStufe = {} },
+	{ Id = "ZauberRunen", Station = "Fabrik", Gruppe = "Zauberer", Name = "Stärkere Runen", Text = "Zaubermaschinen verzaubern 50 % mehr Ziegel gleichzeitig (jede Stufe)", MaxStufe = 8, Preis = 350000, PreisFaktor = 2.0, ProStufe = {} },
 }
 
 -- Wie stark jede Stufe der Fabrik-Upgrades wirkt (malgenommen, also exponentiell)
 GameConfig.FabrikWachstum = {
-	Baender = 0.8, -- Bandzeit mal 0,8 pro Stufe (20 % schneller)
-	Motoren = 0.75, -- Maschinenzeit mal 0,75 pro Stufe
+	Baender = 0.85, -- Bandzeit mal 0,85 pro Stufe (15 % schneller)
+	Motoren = 0.85, -- Maschinenzeit mal 0,85 pro Stufe
+	Kammer = 1.5, -- Kapazität (Steine gleichzeitig) mal 1,5 pro Stufe der Gruppen-Upgrades
 	Paletten = 2, -- Steine pro Palette mal 2 pro Stufe
 	Lager = 2, -- Fabriklager mal 2 pro Stufe
 }
@@ -1002,14 +1008,21 @@ end
 --   Reihe   = in dieser Reihe (von Norden gezählt) liegen Steinannahme und Ziegelkiste
 --   BandZeit = Sekunden, bis eine Palette ein Feld weiter ist (ohne Upgrades)
 --   Stapel  = so viele Steine liegen auf einer Palette (ohne Upgrades)
---   Maschinen: Von = was hineinkommt, Zu = was herauskommt, Zeit = Sekunden pro Palette
+--   Maschinen: Von = was hineinkommt, Zu = was herauskommt
+--     Zeit        = Sekunden für einen Durchgang
+--     Kapazitaet  = so viele Steine schafft die Maschine in einem Durchgang (ohne Upgrades).
+--                   Eine Palette mit mehr Steinen braucht mehrere Durchgänge: 5 Steine in einem
+--                   Ofen mit Kapazität 2 = 3 Durchgänge. Die Upgrades mit "Gruppe" machen sie größer.
+--     Gruppe      = Maschinen derselben Gruppe machen dasselbe (Schmelzofen, Hochofen, Drachenofen)
+--                   und teilen sich die Kapazitäts-Upgrades. Bessere Stufen gibt es erst ab Level (AbLevel).
+--     Bau         = welches Modell gebaut wird (in Fabrik.server.luau), Stufe = 1, 2, 3 (Schmuck am Modell)
 GameConfig.Fabrik = {
-	Position = Vector3.new(300, 0, 76), -- Mitte der Halle
+	Position = Vector3.new(300, 0, 100), -- Mitte der Halle (ganz ausgebaut; die Nordwand mit dem Tor bleibt bei Z = 46)
 	Preis = 150000,
 	BrauchtFaehigkeit = "Fabrikant",
 	Zelle = 6,
 	Breite = 8,
-	Tiefe = 6,
+	Tiefe = 14, -- so viele Reihen hat die Halle ganz ausgebaut (siehe Ausbau)
 	Reihe = 3,
 	BandZeit = 1.2,
 	Stapel = 5,
@@ -1017,6 +1030,15 @@ GameConfig.Fabrik = {
 	Reichweite = 12, -- so nah muss man am Fabrik-Pult stehen
 	Rand = 12, -- so viel Platz (Studs) ist in der Halle rund um das Raster
 	WandHoehe = 18,
+	-- Hallenausbau: Am Anfang sind nur die ersten StartTiefe Reihen frei (von Norden gezählt).
+	-- Jeder Ausbau gibt ProStufe Reihen dazu (nach Süden). Preise = was jeder Ausbau kostet.
+	-- Der Ausbau bleibt bei Rebirth und Prestige (wie die Maschinen).
+	Ausbau = {
+		StartTiefe = 6,
+		ProStufe = 2,
+		Preise = { 250000, 1500000, 8000000, 40000000 },
+		AbLevel = { 28, 36, 45, 55 },
+	},
 	-- Strom: Ofen, Presse und Co. brauchen Strom (Feld "Strom"). Den erzeugen Dampfgeneratoren
 	-- ("Erzeugt"). Ist zu wenig Strom da, arbeiten alle Maschinen langsamer (halb so viel Strom
 	-- = halb so schnell). Ganz ohne Generator arbeiten sie gar nicht. Generatoren stehen im Raster,
@@ -1024,14 +1046,34 @@ GameConfig.Fabrik = {
 	-- Verteiler: schickt Paletten abwechselnd geradeaus, nach links und nach rechts. Damit baut man
 	-- mehrere Straßen nebeneinander (eine Straße allein ist so schnell wie ihre langsamste Maschine).
 	Maschinen = {
-		{ Id = "Band", Name = "Fließband", Preis = 500, Taste = "1", Farbe = Color3.fromRGB(60, 62, 70), Text = "Schiebt Paletten in Pfeilrichtung weiter." },
-		{ Id = "Ofen", Name = "Schmelzofen", Preis = 20000, Taste = "2", Von = "Stein", Zu = "Geschmolzen", Zeit = 3, Strom = 4, Farbe = Color3.fromRGB(150, 70, 50), Text = "Schmilzt Steine." },
-		{ Id = "Presse", Name = "Formpresse", Preis = 20000, Taste = "3", Von = "Geschmolzen", Zu = "Geformt", Zeit = 2, Strom = 3, Farbe = Color3.fromRGB(110, 110, 160), Text = "Presst geschmolzenen Stein in Ziegelform." },
-		{ Id = "Kuehler", Name = "Kühler", Preis = 20000, Taste = "4", Von = "Geformt", Zu = "Ziegel", Zeit = 3, Strom = 3, Farbe = Color3.fromRGB(70, 140, 200), Text = "Kühlt die Formen ab, dann sind es fertige Ziegel." },
-		{ Id = "Polierer", Name = "Poliermaschine", Preis = 100000, Taste = "5", Von = "Ziegel", Zu = "Poliert", Zeit = 4, Strom = 5, BrauchtFaehigkeit = "Polieren", Farbe = Color3.fromRGB(120, 190, 230), Text = "Poliert Ziegel: +50 % Gold." },
-		{ Id = "Zauberer", Name = "Zaubermaschine", Preis = 300000, Taste = "6", Von = "Ziegel", Zu = "Verzaubert", Zeit = 6, Strom = 8, BrauchtFaehigkeit = "Verzaubern", Farbe = Color3.fromRGB(180, 110, 230), Text = "Verzaubert Ziegel: +150 % Gold." },
-		{ Id = "Verteiler", Name = "Verteiler", Preis = 8000, Taste = "7", Farbe = Color3.fromRGB(190, 150, 60), Text = "Schickt Paletten abwechselnd geradeaus, links und rechts weiter. Für mehrere Straßen nebeneinander." },
-		{ Id = "Generator", Name = "Dampfgenerator", Preis = 15000, Taste = "8", Erzeugt = 10, Farbe = Color3.fromRGB(95, 95, 100), Text = "Erzeugt 10 Strom für die Maschinen. Paletten können nicht darüber fahren." },
+		{ Id = "Band", Name = "Fließband", Preis = 500, Farbe = Color3.fromRGB(60, 62, 70), Text = "Schiebt Paletten in Pfeilrichtung weiter." },
+		{ Id = "Ofen", Name = "Schmelzofen", Gruppe = "Ofen", Bau = "Ofen", Stufe = 1, Preis = 20000, Von = "Stein", Zu = "Geschmolzen", Zeit = 4, Kapazitaet = 2, Strom = 4, Farbe = Color3.fromRGB(150, 70, 50), Text = "Schmilzt Steine. Klein: nur 2 Steine auf einmal." },
+		{ Id = "Hochofen", Name = "Hochofen", Gruppe = "Ofen", Bau = "Ofen", Stufe = 2, AbLevel = 35, Preis = 400000, Von = "Stein", Zu = "Geschmolzen", Zeit = 3, Kapazitaet = 8, Strom = 10, Farbe = Color3.fromRGB(175, 60, 35), Text = "Großer Ofen: 8 Steine auf einmal, schneller." },
+		{ Id = "Drachenofen", Name = "Drachenofen", Gruppe = "Ofen", Bau = "Ofen", Stufe = 3, AbLevel = 50, Preis = 5000000, Von = "Stein", Zu = "Geschmolzen", Zeit = 2, Kapazitaet = 30, Strom = 25, Farbe = Color3.fromRGB(200, 40, 30), Text = "Der Ofen der Kaiser: 30 Steine auf einmal." },
+		{ Id = "Presse", Name = "Formpresse", Gruppe = "Presse", Bau = "Presse", Stufe = 1, Preis = 20000, Von = "Geschmolzen", Zu = "Geformt", Zeit = 3, Kapazitaet = 2, Strom = 3, Farbe = Color3.fromRGB(110, 110, 160), Text = "Presst geschmolzenen Stein in Ziegelform. Nur 2 Formen." },
+		{ Id = "Dampfpresse", Name = "Dampfpresse", Gruppe = "Presse", Bau = "Presse", Stufe = 2, AbLevel = 35, Preis = 400000, Von = "Geschmolzen", Zu = "Geformt", Zeit = 2.5, Kapazitaet = 8, Strom = 8, Farbe = Color3.fromRGB(90, 100, 190), Text = "Mit Dampfkraft: 8 Formen auf einmal." },
+		{ Id = "Kaiserpresse", Name = "Kaiserpresse", Gruppe = "Presse", Bau = "Presse", Stufe = 3, AbLevel = 50, Preis = 5000000, Von = "Geschmolzen", Zu = "Geformt", Zeit = 1.5, Kapazitaet = 30, Strom = 20, Farbe = Color3.fromRGB(70, 80, 220), Text = "Presst 30 Ziegel auf einmal." },
+		{ Id = "Kuehler", Name = "Kühler", Gruppe = "Kuehler", Bau = "Kuehler", Stufe = 1, Preis = 20000, Von = "Geformt", Zu = "Ziegel", Zeit = 4, Kapazitaet = 2, Strom = 3, Farbe = Color3.fromRGB(70, 140, 200), Text = "Kühlt die Formen ab, dann sind es fertige Ziegel. Nur 2 auf einmal." },
+		{ Id = "Kuehlturm", Name = "Kühlturm", Gruppe = "Kuehler", Bau = "Kuehler", Stufe = 2, AbLevel = 35, Preis = 400000, Von = "Geformt", Zu = "Ziegel", Zeit = 3, Kapazitaet = 8, Strom = 8, Farbe = Color3.fromRGB(60, 160, 220), Text = "Kühlt 8 Ziegel auf einmal." },
+		{ Id = "Frostkammer", Name = "Frostkammer", Gruppe = "Kuehler", Bau = "Kuehler", Stufe = 3, AbLevel = 50, Preis = 5000000, Von = "Geformt", Zu = "Ziegel", Zeit = 2, Kapazitaet = 30, Strom = 20, Farbe = Color3.fromRGB(150, 220, 250), Text = "Eiskalt: 30 Ziegel auf einmal." },
+		{ Id = "Polierer", Name = "Poliermaschine", Gruppe = "Polierer", Bau = "Polierer", Stufe = 1, Preis = 100000, Von = "Ziegel", Zu = "Poliert", Zeit = 4, Kapazitaet = 2, Strom = 5, BrauchtFaehigkeit = "Polieren", Farbe = Color3.fromRGB(120, 190, 230), Text = "Poliert Ziegel: +50 % Gold. 2 auf einmal." },
+		{ Id = "Zauberer", Name = "Zaubermaschine", Gruppe = "Zauberer", Bau = "Zauberer", Stufe = 1, Preis = 300000, Von = "Ziegel", Zu = "Verzaubert", Zeit = 6, Kapazitaet = 1, Strom = 8, BrauchtFaehigkeit = "Verzaubern", Farbe = Color3.fromRGB(180, 110, 230), Text = "Verzaubert Ziegel: +150 % Gold. Einer nach dem anderen." },
+		{ Id = "Verteiler", Name = "Verteiler", Preis = 8000, Farbe = Color3.fromRGB(190, 150, 60), Text = "Schickt Paletten abwechselnd geradeaus, links und rechts weiter. Für mehrere Straßen nebeneinander." },
+		{ Id = "Generator", Name = "Dampfgenerator", Bau = "Generator", Stufe = 1, Preis = 15000, Erzeugt = 10, Farbe = Color3.fromRGB(95, 95, 100), Text = "Erzeugt 10 Strom für die Maschinen. Paletten können nicht darüber fahren." },
+		{ Id = "Grossgenerator", Name = "Großer Generator", Bau = "Generator", Stufe = 2, AbLevel = 35, Preis = 350000, Erzeugt = 50, Farbe = Color3.fromRGB(120, 110, 90), Text = "Erzeugt 50 Strom. Für die großen Maschinen." },
+	},
+	-- Module: kleine Zusatzteile, die man in eine einzelne Maschine einbaut (im Baumodus: Modul
+	-- auswählen, auf die Maschine klicken, bestätigen). Nur in Maschinen, die etwas verarbeiten
+	-- (Öfen, Pressen, Kühler, Polier- und Zaubermaschinen). Höchstens MaxModule pro Maschine.
+	-- Baut man die Maschine ab, kommen ihre Module zurück in den Vorrat.
+	--   Zeit = Durchgang dauert so viel mal so lange   Kapazitaet = so viel mal so viele Steine auf einmal
+	--   Strom = braucht so viel mal so viel Strom       Glueck = Chance auf doppelt so viele Ziegel pro Palette
+	MaxModule = 2,
+	Module = {
+		{ Id = "Turbo", Name = "Turbomodul", Preis = 60000, AbLevel = 30, Zeit = 0.6, Farbe = Color3.fromRGB(230, 90, 40), Text = "Diese Maschine arbeitet 40 % schneller." },
+		{ Id = "Kammer", Name = "Erweiterungskammer", Preis = 80000, AbLevel = 32, Kapazitaet = 2, Farbe = Color3.fromRGB(70, 150, 90), Text = "Diese Maschine schafft doppelt so viele Steine auf einmal." },
+		{ Id = "Sparer", Name = "Dampfsparer", Preis = 40000, AbLevel = 30, Strom = 0.5, Farbe = Color3.fromRGB(120, 170, 200), Text = "Diese Maschine braucht nur halb so viel Strom." },
+		{ Id = "Glueck", Name = "Glücksmodul", Preis = 500000, AbLevel = 45, Glueck = 0.15, Farbe = Color3.fromRGB(240, 200, 50), Text = "15 % Chance, dass eine Palette doppelt so viele Ziegel gibt." },
 	},
 	-- Aussehen der Paletten auf dem Band je nach Zustand
 	Zustaende = {
@@ -1069,6 +1111,74 @@ function GameConfig.maschine(id)
 		end
 	end
 	return nil
+end
+
+-- Das Kapazitäts-Upgrade für diese Maschinen-Gruppe (z. B. "Ofen" -> "Größere Brennkammer") oder nil
+function GameConfig.gruppenUpgrade(gruppe)
+	for _, upgrade in GameConfig.Upgrades do
+		if upgrade.Gruppe and upgrade.Gruppe == gruppe then
+			return upgrade
+		end
+	end
+	return nil
+end
+
+-- So viele Steine schafft diese Maschine auf einmal (stufen = die Upgrade-Stufen des Spielers)
+function GameConfig.maschinenKapazitaet(maschine, stufen)
+	if not maschine.Kapazitaet then
+		return math.huge
+	end
+	local upgrade = maschine.Gruppe and GameConfig.gruppenUpgrade(maschine.Gruppe)
+	local stufe = upgrade and stufen and stufen[upgrade.Id] or 0
+	return math.max(1, math.floor(maschine.Kapazitaet * GameConfig.FabrikWachstum.Kammer ^ stufe + 0.001))
+end
+
+-- So lange braucht die Maschine für eine Palette mit "anzahl" Steinen
+-- (faktor = Tempo-Faktor aus Upgrades und Strom, kleiner = schneller)
+function GameConfig.paletteZeit(maschine, anzahl, kapazitaet, faktor)
+	local durchgaenge = math.max(1, math.ceil(anzahl / math.max(1, kapazitaet)))
+	return maschine.Zeit * faktor * durchgaenge
+end
+
+function GameConfig.fabrikModul(id)
+	for _, modul in GameConfig.Fabrik.Module do
+		if modul.Id == id then
+			return modul
+		end
+	end
+	return nil
+end
+
+-- Module einer Maschine: gespeichert als Text "Turbo,Kammer" (geht in den DataStore). Gibt eine Liste zurück.
+function GameConfig.modulListe(text)
+	local liste = {}
+	if type(text) == "string" then
+		for id in string.gmatch(text, "[^,]+") do
+			if GameConfig.fabrikModul(id) and #liste < GameConfig.Fabrik.MaxModule then
+				table.insert(liste, id)
+			end
+		end
+	end
+	return liste
+end
+
+-- Was die Module zusammen bewirken: { Zeit, Kapazitaet, Strom (alles Faktoren), Glueck (Chance) }
+function GameConfig.modulWirkung(text)
+	local w = { Zeit = 1, Kapazitaet = 1, Strom = 1, Glueck = 0 }
+	for _, id in GameConfig.modulListe(text) do
+		local modul = GameConfig.fabrikModul(id)
+		w.Zeit *= modul.Zeit or 1
+		w.Kapazitaet *= modul.Kapazitaet or 1
+		w.Strom *= modul.Strom or 1
+		w.Glueck += modul.Glueck or 0
+	end
+	return w
+end
+
+-- So viele Reihen der Fabrik sind frei (ausbau = wie oft ausgebaut)
+function GameConfig.fabrikTiefe(ausbau)
+	local a = GameConfig.Fabrik.Ausbau
+	return math.min(GameConfig.Fabrik.Tiefe, a.StartTiefe + a.ProStufe * math.clamp(ausbau or 0, 0, #a.Preise))
 end
 
 -- Namen der RemoteEvents (Nachrichten zwischen Client und Server).
