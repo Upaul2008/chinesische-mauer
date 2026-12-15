@@ -215,7 +215,7 @@ local BESONDERS = {
 	Schaufel = "Gräbt deutlich größere Kuhlen.",
 	Spitzhacke = "Große Kuhlen, kräftige Schläge.",
 	Bohrer = "Kleinere Kuhle, aber fast keine Pause: Maustaste gedrückt halten!",
-	Maschine = "Du sitzt in einer Kabine mit Riesenbohrer. Gedrückt halten, große Reichweite.",
+	Maschine = "Ein Kettenfahrzeug mit Riesenbohrer: einsteigen (X), herumfahren und aus der Kabine bohren.",
 }
 
 local UP = GameConfig.WerkzeugUpgrade

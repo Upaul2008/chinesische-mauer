@@ -359,4 +359,47 @@ if MeilensteinConfig and type(MeilensteinConfig.Feste) == "table" and type(Mauer
 	})
 end
 
+----------------------------------------------------------------------
+-- Grabmaschine als Fahrzeug (Zweig "Bohrmaschine als Fahrzeug fahren")
+----------------------------------------------------------------------
+
+if server:FindFirstChild("Grabmaschine") then
+	local Grabmaschine = require(server.Grabmaschine)
+	neu({
+		Id = "GrabmaschineFahren",
+		Kategorie = "Freischalten",
+		Name = "Grabmaschine holen und einsteigen",
+		Text = "Schaltet die Grabmaschine frei (falls nötig), rüstet sie aus und setzt dich hinein. \"An der Grube\" beamt dich vorher an den Rand der ersten Grube.",
+		Optionen = { { Id = "Hier", Name = "Hier" }, { Id = "Grube", Name = "An der Grube" } },
+		Ausfuehren = function(spieler, _, optionId)
+			local maschine = Grabmaschine.werkzeug()
+			if not maschine then
+				return "Es gibt keine Grabmaschine."
+			end
+			local w = Fortschritt.holen(spieler).Werkzeuge
+			w.Freigeschaltet[maschine.Id] = true
+			if maschine.Haltbarkeit > 0 and not Fortschritt.werkzeugHeil(spieler, maschine.Id) then
+				w.Haltbarkeit[maschine.Id] = Fortschritt.maxHaltbarkeit(spieler, maschine)
+			end
+			w.Ausgeruestet = maschine.Id
+			w.Weggepackt = false
+			spieler:SetAttribute("WerkzeugWeg", nil)
+			Fortschritt.aktualisieren(spieler)
+			local figur = spieler.Character
+			local humanoid = figur and figur:FindFirstChildOfClass("Humanoid")
+			if humanoid and humanoid.SeatPart then
+				humanoid.Sit = false
+				task.wait(0.2)
+			end
+			local bruch = type(GameConfig.Steinbrueche) == "table" and GameConfig.Steinbrueche[1]
+			if optionId == "Grube" and figur and bruch and bruch.Position then
+				figur:PivotTo(CFrame.new(bruch.Position.X + (bruch.Breite or 48) / 2 + 8, 4, bruch.Position.Z))
+				task.wait(0.3)
+			end
+			local ok, text = Grabmaschine.rufen(spieler, maschine)
+			return if ok then "Du sitzt in der Grabmaschine. W/S fahren, A/D drehen, Klick = bohren." else (text or "Geht gerade nicht.")
+		end,
+	})
+end
+
 return true

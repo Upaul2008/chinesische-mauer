@@ -28,6 +28,7 @@ local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge 
 local Fortschritt = require(script.Parent.Fortschritt)
 local FundModelle = require(script.Parent.FundModelle)
 local GrubeBau = require(script.Parent.Grube)
+local Grabmaschine = require(script.Parent.Grabmaschine)
 
 local Abbau = GameConfig.Abbau
 local Grube = GameConfig.Grube
@@ -413,6 +414,13 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	-- Werkzeug weggepackt? Beim Graben automatisch wieder in die Hand nehmen.
 	if spieler:GetAttribute("WerkzeugWeg") then
 		Fortschritt.wegpacken(spieler, false)
+	end
+	-- Grabmaschine: gebohrt wird nur aus der Kabine. Wer daneben steht, steigt automatisch ein.
+	local inDerHand = GameConfig.werkzeug(spieler:GetAttribute("Werkzeug") or "")
+	if inDerHand and inDerHand.Art == "Maschine" and not Grabmaschine.sitztDrin(spieler) then
+		local _, text = Grabmaschine.rufen(spieler, inDerHand)
+		meldung(spieler, text)
+		return
 	end
 	local reichweite = spieler:GetAttribute("Reichweite") or Abbau.Reichweite
 	if (wurzel.Position - punkt).Magnitude > reichweite + 4 then
