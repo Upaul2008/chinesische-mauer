@@ -98,6 +98,9 @@ local function neuerSpieler()
 		Gelernt = {},
 		PunkteGekauft = 0,
 		Punkte = 0,
+		Gesetzt = 0, -- alle gesetzten Ziegel (für das Level)
+		GesetztBeiRebirth = 0,
+		LevelBelohnt = 1,
 		Brueche = { Alt = true },
 		Fahrzeug = nil,
 		Rebirths = 0,
@@ -116,6 +119,12 @@ end
 
 local function summe(s, name)
 	local skill, upg, sie = 0, 0, 0
+	local segen = G.rebirthWirkung(s.Rebirths)[name]
+	if segen and (name == "Tragkraft" or name == "Laufen") then
+		skill += segen
+	elseif segen then
+		sie = (1 + sie) * (1 + segen) - 1 -- als eigener Faktor (wird unten malgenommen)
+	end
 	for id in s.Gelernt do
 		local f = G.faehigkeit(id)
 		skill += f.Wirkung[name] or 0
@@ -151,7 +160,13 @@ end
 
 -- Gold pro Ziegel-Faktor (Skills, Siegel, Rebirth, Prestige)
 local function goldFaktor(s)
-	return faktor(s, "Gold") * G.verzauberungsFaktor(s.Rebirths, s.Prestige)
+	local frei = {}
+	for id in s.Werkzeuge do
+		frei[id] = true
+	end
+	-- Glückskelle: Chance auf fünffaches Gold = im Schnitt (1 + 4 * Chance)
+	return faktor(s, "Gold") * G.verzauberungsFaktor(s.Rebirths, s.Prestige) * G.werkzeugGold(frei, s.Werkzeuge)
+		* (1 + 4 * math.min(1, plus(s, "Glueckskelle")))
 end
 
 local function bruchPos(id)
@@ -312,6 +327,7 @@ local function kopie(t)
 	return k
 end
 
+local NUR_SKILLS = false -- Fähigkeiten lernt lernen() extra (kosten keine Gold)
 local function moeglichkeiten(s)
 	local liste = {}
 	-- Werkzeuge
@@ -331,6 +347,10 @@ local function moeglichkeiten(s)
 	end
 	-- Upgrades (Laden und Werkstatt)
 	for _, u in G.Upgrades do
+		local gesperrt = (u.AbLevel and G.levelAus(s.Gesetzt) < u.AbLevel) or (u.AbRebirth and s.RebirthsGesamt < u.AbRebirth)
+		if gesperrt then
+			continue
+		end
 		if u.Station ~= "Arbeiterlager" and u.Station ~= "Fabrik" or (u.Station == "Arbeiterlager" and s.Mitarbeiter.Steinhauer > 0) or (u.Station == "Fabrik" and s.Fabrik) then
 			local stufe = s.Upgrades[u.Id] or 0
 			if stufe < u.MaxStufe then
@@ -349,15 +369,13 @@ local function moeglichkeiten(s)
 					ok = false
 				end
 			end
-			if ok then
-				local fehlen = math.max(0, f.Kosten - s.Punkte)
-				local preis = 0
-				for i = 0, fehlen - 1 do
-					preis += G.skillpunktPreis(s.PunkteGekauft + i)
-				end
-				table.insert(liste, { Name = "Fähigkeit " .. f.Name, Preis = preis, Skill = true, tun = function(x)
-					x.PunkteGekauft += fehlen
-					x.Punkte += fehlen - f.Kosten
+			-- Skillpunkte gibt es nur für Level und Rebirths (nicht für Gold)
+			if (f.AbLevel and G.levelAus(s.Gesetzt) < f.AbLevel) or (f.AbRebirth and s.RebirthsGesamt < f.AbRebirth) or s.Punkte < f.Kosten then
+				ok = false
+			end
+			if ok and NUR_SKILLS then
+				table.insert(liste, { Name = "Fähigkeit " .. f.Name, Preis = 0, Skill = true, Kosten = f.Kosten, tun = function(x)
+					x.Punkte -= f.Kosten
 					x.Gelernt[f.Id] = true
 				end })
 			end
@@ -469,7 +487,41 @@ local function einmal(s, schluessel, text)
 	end
 end
 
+-- Skillpunkte ausgeben: erst was am meisten Tempo pro Punkt bringt, sonst die billigste
+-- (Freischaltungen wie Vorarbeiter oder Meisterschmied lohnen sich erst später)
+local function lernen(s)
+	for _ = 1, 30 do
+		NUR_SKILLS = true
+		local liste = moeglichkeiten(s)
+		NUR_SKILLS = false
+		local skills = {}
+		for _, m in liste do
+			if m.Skill then
+				table.insert(skills, m)
+			end
+		end
+		if #skills == 0 then
+			return
+		end
+		local vorher = tempo(s)
+		local beste, besterWert = nil, -1
+		for _, m in skills do
+			local k = kopie(s)
+			m.tun(k)
+			local wert = (tempo(k) - vorher) / m.Kosten
+			if wert > besterWert + 1e-9 or (math.abs(wert - besterWert) <= 1e-9 and m.Kosten < beste.Kosten) then
+				beste, besterWert = m, wert
+			end
+		end
+		beste.tun(s)
+		if LAUT then
+			ereignis(s, "lernt " .. beste.Name)
+		end
+	end
+end
+
 local function einkaufen(s)
+	lernen(s)
 	for _ = 1, 50 do
 		local beste, besterWert = nil, 0
 		for _, m in moeglichkeiten(s) do
@@ -527,22 +579,33 @@ end
 local function zuruecksetzen(s)
 	s.Gold = 0
 	s.Werkzeuge = { Faust = 0 }
-	if (s.Boni.Werkzeugerbe or 0) > 0 then
-		-- Werkzeuge bleiben (ohne Upgrades)
+	-- Skilltree "Schnellstart": die ersten Werkzeuge gibt es gleich wieder
+	local start = 0
+	for id in s.Gelernt do
+		start = math.max(start, G.faehigkeit(id).Wirkung.StartWerkzeug or 0)
 	end
+	for i = 1, start do
+		s.Werkzeuge[G.Werkzeuge[i].Id] = 0
+	end
+	-- Skilltree "Erbe des Baumeisters": ein Teil der Upgrade-Stufen bleibt
+	local behalten = 0
+	for id in s.Gelernt do
+		behalten += G.faehigkeit(id).Wirkung.UpgradesBehalten or 0
+	end
+	local alt = s.Upgrades
 	s.Upgrades = {}
+	for id, stufe in alt do
+		if math.floor(stufe * behalten) > 0 then
+			s.Upgrades[id] = math.floor(stufe * behalten)
+		end
+	end
+	s.GesetztBeiRebirth = s.Gesetzt
 	s.Abschnitte = 0
 	s.ZiegelImAbschnitt = 0
 	s.Mitarbeiter = { Steinhauer = 0, Traeger = 0 }
 end
 
 local function rebirth(s)
-	-- Vorher alles Gold in Skillpunkte stecken (die bleiben)
-	while s.Gold >= G.skillpunktPreis(s.PunkteGekauft) do
-		s.Gold -= G.skillpunktPreis(s.PunkteGekauft)
-		s.PunkteGekauft += 1
-		s.Punkte += 1
-	end
 	local ziel = G.rebirthZiel(s.Rebirths)
 	s.Siegel += G.siegelFuerRebirth(s.Abschnitte, ziel, s.Prestige)
 	local werkzeuge = s.Werkzeuge
@@ -554,10 +617,10 @@ local function rebirth(s)
 	end
 	s.Rebirths += 1
 	s.RebirthsGesamt += 1
-	s.Punkte += G.Rebirth.SkillpunkteProRebirth
+	s.Punkte += G.rebirthSkillpunkte(s.Rebirths) + plus(s, "RebirthPunkte")
 	siegelLaden(s)
 	s.Gold += plus(s, "StartGold")
-	ereignis(s, ("Rebirth %d (gesamt %d)"):format(s.Rebirths, s.RebirthsGesamt))
+	ereignis(s, ("Rebirth %d (gesamt %d, Level %d, %d Skills gelernt)"):format(s.Rebirths, s.RebirthsGesamt, G.levelAus(s.Gesetzt), (function() local n = 0 for _ in s.Gelernt do n += 1 end return n end)()))
 end
 
 local function prestige(s)
@@ -576,8 +639,16 @@ local ende = STUNDEN * 3600
 local naechsterBericht = 0
 local verlauf = {}
 local offlineGold = 0
+local function rebirthBereit(s)
+	return s.Abschnitte >= G.rebirthZiel(s.Rebirths) and s.Gesetzt - s.GesetztBeiRebirth >= G.rebirthZiegel(s.Rebirths)
+end
 while s.Zeit < ende do
-	einkaufen(s)
+	-- Ist die Mauer für den Rebirth fertig, spart der Spieler auf die Opfergabe
+	if not rebirthBereit(s) then
+		einkaufen(s)
+	else
+		lernen(s)
+	end
 	local _, bruch = tempo(s)
 	local t, n, gold = runde(s, bruch)
 	local autoZiegel, autoGold = automatik(s)
@@ -586,6 +657,13 @@ while s.Zeit < ende do
 	-- Ziegel an die Mauer
 	local ziegel = n + autoZiegel * t
 	s.ZiegelImAbschnitt += ziegel
+	s.Gesetzt += ziegel
+	-- Level: Skillpunkte für jedes neue Level
+	local level = G.levelAus(s.Gesetzt)
+	while s.LevelBelohnt < level do
+		s.LevelBelohnt += 1
+		s.Punkte += G.punkteFuerLevel(s.LevelBelohnt)
+	end
 	while s.ZiegelImAbschnitt >= ZIEGEL_PRO_ABSCHNITT do
 		s.ZiegelImAbschnitt -= ZIEGEL_PRO_ABSCHNITT
 		s.Abschnitte += 1
@@ -605,7 +683,7 @@ while s.Zeit < ende do
 		table.insert(verlauf, { s.Zeit, g, s.Gold, s.Abschnitte, s.RebirthsGesamt, s.Prestige, bruch, bestesWerkzeug(s).Name, grab / t })
 		naechsterBericht += 15 * 60
 	end
-	if s.Abschnitte >= G.rebirthZiel(s.Rebirths) then
+	if rebirthBereit(s) and s.Gold >= G.rebirthPreis(s.Rebirths) then
 		rebirth(s)
 		if s.Rebirths >= G.prestigeZiel(s.Prestige) then
 			prestige(s)

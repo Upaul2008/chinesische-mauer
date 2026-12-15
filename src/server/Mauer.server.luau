@@ -494,7 +494,13 @@ function einenZiegelSetzen(spieler, leise)
 	-- Gold mit Bonus aus dem Skilltree ("Goldene Kelle"). Bruchteile werden gesammelt,
 	-- damit auch bei billigen Ziegeln der Bonus nach und nach dazukommt.
 	-- Veredelte Ziegel (poliert, verzaubert) bringen mehr.
-	local betrag = art.Wert * veredelungsFaktor * (spieler:GetAttribute("GoldFaktor") or 1) + (goldRest[spieler] or 0)
+	local betrag = art.Wert * veredelungsFaktor * (spieler:GetAttribute("GoldFaktor") or 1)
+	-- Skilltree "Glückskelle": manchmal bringt ein Ziegel fünfmal so viel Gold
+	if math.random() < (spieler:GetAttribute("Glueckskelle") or 0) then
+		betrag *= 5
+		Statistik.zaehlen(spieler, "Glueckstreffer", 1)
+	end
+	betrag += goldRest[spieler] or 0
 	local ganze = math.floor(betrag)
 	goldRest[spieler] = betrag - ganze
 
@@ -516,7 +522,7 @@ function einenZiegelSetzen(spieler, leise)
 		local ziel = GameConfig.rebirthZiel(spieler:GetAttribute("Rebirths") or 0)
 		local text = "Abschnitt " .. abschnittFertig .. " ist fertig! Der nächste wird angebaut."
 		if abschnittFertig == ziel then
-			text = "Abschnitt " .. abschnittFertig .. " ist fertig! Jetzt kannst du am Rebirth-Altar neu anfangen."
+			text = "Abschnitt " .. abschnittFertig .. " ist fertig! Die Mauer ist lang genug für den Rebirth. Am Rebirth-Altar siehst du, was noch fehlt."
 		elseif abschnittFertig % GameConfig.MauerStrecke.TurmAlle == 0 then
 			text = "Abschnitt " .. abschnittFertig .. " ist fertig, ein Wachturm steht! Weiter geht's."
 		end

@@ -631,6 +631,10 @@ GameConfig.Werkzeuge = {
 	{ Id = "Spitzhacke", Name = "Spitzhacke", Art = "Spitzhacke", Preis = 700, NachkaufPreis = 100, Haltbarkeit = 400, Gold = 4.5, Radius = 4.3, Abklingzeit = 0.6, Reichweite = 18, UpgradePreis = 250, Farbe = Color3.fromRGB(90, 120, 160) },
 	{ Id = "Bohrer", Name = "Bohrer", Art = "Bohrer", Preis = 3500, NachkaufPreis = 400, Haltbarkeit = 3000, Gold = 8, Radius = 3.0, Abklingzeit = 0.12, Halten = true, Reichweite = 16, UpgradePreis = 1000, Farbe = Color3.fromRGB(240, 170, 30), BrauchtFaehigkeit = "Meisterschmied" },
 	{ Id = "Grabmaschine", Name = "Grabmaschine", Art = "Maschine", Preis = 15000, NachkaufPreis = 1500, Haltbarkeit = 5000, Gold = 15, Radius = 5.0, Abklingzeit = 0.15, Halten = true, Reichweite = 26, UpgradePreis = 4000, Farbe = Color3.fromRGB(245, 200, 40), BrauchtFaehigkeit = "Drachenschmiede" },
+	-- Ab dem 1., 2. und 4. Rebirth (über den Skilltree, Zweig Abbau): Jadehacke, Kaiserbohrer, Drachenhacke
+	{ Id = "Jadehacke", Name = "Jadehacke", Art = "Spitzhacke", Preis = 40000, NachkaufPreis = 4000, Haltbarkeit = 8000, Gold = 22, Radius = 6.5, Abklingzeit = 0.3, Reichweite = 22, UpgradePreis = 10000, Farbe = Color3.fromRGB(70, 200, 140), BrauchtFaehigkeit = "Jadeschmied" },
+	{ Id = "Kaiserbohrer", Name = "Kaiserbohrer", Art = "Bohrer", Preis = 150000, NachkaufPreis = 15000, Haltbarkeit = 12000, Gold = 35, Radius = 4.5, Abklingzeit = 0.07, Halten = true, Reichweite = 24, UpgradePreis = 40000, Farbe = Color3.fromRGB(230, 60, 50), BrauchtFaehigkeit = "Kaiserschmied" },
+	{ Id = "Drachenhacke", Name = "Drachenhacke", Art = "Spitzhacke", Preis = 1500000, NachkaufPreis = 150000, Haltbarkeit = 20000, Gold = 70, Radius = 8, Abklingzeit = 0.3, Reichweite = 28, UpgradePreis = 300000, Farbe = Color3.fromRGB(200, 30, 40), BrauchtFaehigkeit = "Drachenschmied" },
 }
 
 -- Jedes Werkzeug kann man im Werkzeugladen einzeln verbessern (Stufe 0 bis MaxStufe).
@@ -693,78 +697,43 @@ function GameConfig.werkzeug(id)
 	return nil
 end
 
+-- Rune über ihre Id finden (siehe GameConfig.Runen in src/shared/SkilltreeConfig.luau)
+function GameConfig.rune(id)
+	for _, rune in GameConfig.Runen.Liste do
+		if rune.Id == id then
+			return rune
+		end
+	end
+	return nil
+end
+
+-- Was kostet die nächste Stufe dieser Rune auf diesem Werkzeug? (rabatt: 1 = voller Preis)
+function GameConfig.runenPreis(werkzeug, rune, stufe, rabatt)
+	local r = GameConfig.Runen
+	local grund = math.max(r.MinPreis, werkzeug.Preis * r.WerkzeugAnteil) * rune.Preis
+	return math.floor(grund * r.PreisFaktor ^ (stufe or 0) * (rabatt or 1) + 0.5)
+end
+
+-- Kraft über ihre Id finden (siehe GameConfig.Kraefte in src/shared/SkilltreeConfig.luau)
+function GameConfig.kraft(id)
+	for _, kraft in GameConfig.Kraefte do
+		if kraft.Id == id then
+			return kraft
+		end
+	end
+	return nil
+end
+
 -- Grundwerte, die nicht vom Werkzeug kommen (Fähigkeiten verändern sie)
 GameConfig.Laufen = 16 -- normales Lauftempo in Roblox
 
--- Skilltree im Laden "Fähigkeiten".
--- Früher kaufte man Skillpunkte mit Gold (jetzt gibt es sie für Level, siehe GameConfig.Level):
---   Preis = PunktPreis * PunktPreisFaktor ^ (schon gekaufte Punkte)
--- Mit Punkten lernt man Fähigkeiten. Eine Fähigkeit kann man erst lernen, wenn alle
--- Fähigkeiten unter "Braucht" schon gelernt sind (so entsteht der Baum).
--- Der Skilltree bleibt später auch bei einem Rebirth erhalten.
---
--- Wirkung: was die Fähigkeit verändert (mehrere Fähigkeiten zählen zusammen):
---   Kraft = +0.2 heißt 20 % mehr Kraft         Abklingzeit = -0.1 heißt 10 % kürzere Pause
---   Tragkraft = +10 Steine                      Laufen = +3 Lauftempo
---   ZeitProStein = -0.2 heißt Werkbank 20 % schneller
---   ZeitProZiegel = -0.3 heißt Ziegel 30 % schneller setzen ("Alle setzen")
---   Gold = +0.2 heißt 20 % mehr Gold pro Ziegel  Funde = +0.5 heißt 50 % öfter Funde
---   Abnutzung = -0.3 heißt Hacken halten 30 % länger
---   Nachkauf = -0.3 heißt neue Hacken 30 % billiger
--- Fähigkeiten ohne Wirkung schalten etwas frei (siehe BrauchtFaehigkeit bei den Werkzeugen).
-GameConfig.Skilltree = {
-	PunktPreis = 50,
-	PunktPreisFaktor = 1.5,
-
-	-- Die Spalten im Fenster, von links nach rechts
-	Zweige = {
-		{ Id = "Abbau", Name = "Abbau", Farbe = Color3.fromRGB(190, 90, 60) },
-		{ Id = "Tragen", Name = "Tragen & Laufen", Farbe = Color3.fromRGB(70, 130, 190) },
-		{ Id = "Handwerk", Name = "Handwerk", Farbe = Color3.fromRGB(90, 160, 90) },
-		{ Id = "Mauer", Name = "Mauer & Gold", Farbe = Color3.fromRGB(220, 170, 50) },
-		{ Id = "Betrieb", Name = "Betrieb", Farbe = Color3.fromRGB(110, 170, 180) },
-	},
-
-	-- Platz = wo die Fähigkeit in ihrer Spalte steht: { links/rechts, Reihe }
-	--   links/rechts: 0 = links, 1 = rechts, 0.5 = Mitte.  Reihe: 0 = ganz oben, 1 darunter, ...
-	-- Linien im Fenster verbinden jede Fähigkeit mit denen, die sie braucht.
-	Faehigkeiten = {
-		{ Id = "StarkeArme1", Platz = { 0.5, 0 }, Zweig = "Abbau", Name = "Starke Arme I", Kosten = 1, Wirkung = { Kraft = 0.2 } },
-		{ Id = "SchnellerSchlag1", Platz = { 0, 1 }, Zweig = "Abbau", Name = "Schneller Schlag I", Kosten = 1, Braucht = { "StarkeArme1" }, Wirkung = { Abklingzeit = -0.1 } },
-		{ Id = "StarkeArme2", Platz = { 1, 1 }, Zweig = "Abbau", Name = "Starke Arme II", Kosten = 2, Braucht = { "StarkeArme1" }, Wirkung = { Kraft = 0.3 } },
-		{ Id = "Meisterschmied", Platz = { 1, 2 }, Zweig = "Abbau", Name = "Meisterschmied", Kosten = 3, AbLevel = 8, Braucht = { "StarkeArme2" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir den Bohrer." },
-		{ Id = "SchnellerSchlag2", Platz = { 0, 2 }, Zweig = "Abbau", Name = "Schneller Schlag II", Kosten = 3, Braucht = { "SchnellerSchlag1", "StarkeArme2" }, Wirkung = { Abklingzeit = -0.15 } },
-		{ Id = "Drachenschmiede", Platz = { 1, 3 }, Zweig = "Abbau", Name = "Ingenieur", Kosten = 5, AbLevel = 18, Braucht = { "Meisterschmied" }, Wirkung = {}, Text = "Der Werkzeugladen verkauft dir die Grabmaschine." },
-
-		{ Id = "Rucksack1", Platz = { 0.5, 0 }, Zweig = "Tragen", Name = "Großer Rucksack I", Kosten = 1, Wirkung = { Tragkraft = 10 } },
-		{ Id = "FlinkeFuesse1", Platz = { 0, 1 }, Zweig = "Tragen", Name = "Flinke Füße I", Kosten = 1, Braucht = { "Rucksack1" }, Wirkung = { Laufen = 3 } },
-		{ Id = "Rucksack2", Platz = { 1, 1 }, Zweig = "Tragen", Name = "Großer Rucksack II", Kosten = 2, Braucht = { "Rucksack1" }, Wirkung = { Tragkraft = 20 } },
-		{ Id = "FlinkeFuesse2", Platz = { 0, 2 }, Zweig = "Tragen", Name = "Flinke Füße II", Kosten = 2, Braucht = { "FlinkeFuesse1" }, Wirkung = { Laufen = 4 } },
-		{ Id = "Rucksack3", Platz = { 1, 2 }, Zweig = "Tragen", Name = "Großer Rucksack III", Kosten = 4, Braucht = { "Rucksack2" }, Wirkung = { Tragkraft = 40 } },
-
-		{ Id = "GeuebteHaende1", Platz = { 0.5, 0 }, Zweig = "Handwerk", Name = "Geübte Hände I", Kosten = 1, Wirkung = { ZeitProStein = -0.2 } },
-		{ Id = "Sparsam", Platz = { 0, 1 }, Zweig = "Handwerk", Name = "Sorgfältig", Kosten = 2, Braucht = { "GeuebteHaende1" }, Wirkung = { Funde = 0.25 } },
-		{ Id = "GeuebteHaende2", Platz = { 1, 1 }, Zweig = "Handwerk", Name = "Geübte Hände II", Kosten = 2, Braucht = { "GeuebteHaende1" }, Wirkung = { ZeitProStein = -0.2 } },
-		{ Id = "Glueckspilz", Platz = { 0, 2 }, Zweig = "Handwerk", Name = "Glückspilz", Kosten = 2, Braucht = { "Sparsam" }, Wirkung = { Funde = 0.5 } },
-		{ Id = "GeuebteHaende3", Platz = { 1, 2 }, Zweig = "Handwerk", Name = "Geübte Hände III", Kosten = 4, Braucht = { "GeuebteHaende2" }, Wirkung = { ZeitProStein = -0.25 } },
-		-- Veredeln an der Werkbank (siehe GameConfig.Verarbeitung.Veredelungen)
-		{ Id = "Polieren", Platz = { 0, 3 }, Zweig = "Handwerk", Name = "Polieren", Kosten = 2, AbLevel = 6, Braucht = { "Glueckspilz" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel polieren: +50 % Gold" },
-		{ Id = "Verzaubern", Platz = { 1, 3 }, Zweig = "Handwerk", Name = "Verzaubern", Kosten = 4, AbLevel = 12, Braucht = { "Polieren" }, Wirkung = {}, Text = "An der Werkbank kannst du Ziegel verzaubern: +150 % Gold" },
-
-		{ Id = "Maurer1", Platz = { 0.5, 0 }, Zweig = "Mauer", Name = "Flinker Maurer I", Kosten = 1, Wirkung = { ZeitProZiegel = -0.3 } },
-		{ Id = "GoldeneKelle1", Platz = { 0, 1 }, Zweig = "Mauer", Name = "Goldene Kelle I", Kosten = 2, Braucht = { "Maurer1" }, Wirkung = { Gold = 0.2 } },
-		{ Id = "Haendler", Platz = { 1, 2 }, Zweig = "Mauer", Name = "Feilschen", Kosten = 3, Braucht = { "Maurer2" }, Wirkung = { Nachkauf = -0.3 } },
-		{ Id = "Maurer2", Platz = { 1, 1 }, Zweig = "Mauer", Name = "Flinker Maurer II", Kosten = 2, Braucht = { "Maurer1" }, Wirkung = { ZeitProZiegel = -0.3 } },
-		{ Id = "GoldeneKelle2", Platz = { 0, 2 }, Zweig = "Mauer", Name = "Goldene Kelle II", Kosten = 5, Braucht = { "GoldeneKelle1" }, Wirkung = { Gold = 0.3 } },
-
-		-- Automatisierung: Mitarbeiter und Fabrik (siehe GameConfig.Mitarbeiter und GameConfig.Fabrik)
-		{ Id = "Vorarbeiter", Platz = { 0.5, 0 }, Zweig = "Betrieb", Name = "Vorarbeiter", Kosten = 6, AbLevel = 15, Wirkung = {}, Text = "Im Arbeiterlager am Steinbruch kannst du Mitarbeiter einstellen." },
-		{ Id = "Antreiber", Platz = { 0, 1 }, Zweig = "Betrieb", Name = "Antreiber", Kosten = 4, AbLevel = 16, Braucht = { "Vorarbeiter" }, Wirkung = { HauerTempo = 0.25, TraegerTempo = 0.15 }, Text = "Steinhauer arbeiten 25 % schneller, Träger laufen 15 % schneller" },
-		{ Id = "Fabrikant", Platz = { 1, 1 }, Zweig = "Betrieb", Name = "Fabrikant", Kosten = 8, AbLevel = 25, Braucht = { "Vorarbeiter" }, Wirkung = {}, Text = "Du darfst die Fabrik neben der Mauer kaufen." },
-		{ Id = "Grosslager", Platz = { 0, 2 }, Zweig = "Betrieb", Name = "Großlager", Kosten = 4, AbLevel = 18, Braucht = { "Antreiber" }, Wirkung = { LagerGroesse = 300, FabrikLager = 500 }, Text = "+300 Platz im Steinlager, +500 Platz im Fabriklager" },
-		{ Id = "Fliessbandprofi", Platz = { 1, 2 }, Zweig = "Betrieb", Name = "Fließband-Profi", Kosten = 5, AbLevel = 27, Braucht = { "Fabrikant" }, Wirkung = { BandZeit = -0.2, MaschinenZeit = -0.2 }, Text = "Fließbänder und Maschinen in der Fabrik 20 % schneller" },
-	},
-}
+-- Skilltree, Runen (Werkzeuge verzaubern) und aktive Kräfte stehen in einer eigenen Datei:
+-- src/shared/SkilltreeConfig.luau (dort ist auch erklärt, was jede Wirkung macht).
+local SkilltreeConfig = require(script.Parent.SkilltreeConfig)
+GameConfig.Skilltree = SkilltreeConfig.Skilltree
+GameConfig.Runen = SkilltreeConfig.Runen
+GameConfig.Kraefte = SkilltreeConfig.Kraefte
+GameConfig.KraftRemote = "KraftNutzen" -- Client -> Server: "Ich löse diese Kraft aus" (Kraefte.server.luau)
 
 -- Upgrades im Laden "Upgrades": mit Gold Stufe für Stufe ausbauen.
 -- Anders als der Skilltree werden Upgrades bei einem späteren Rebirth zurückgesetzt.
@@ -787,6 +756,15 @@ GameConfig.Upgrades = {
 	{ Id = "Schuhe", Name = "Bessere Schuhe", MaxStufe = 8, Preis = 30, PreisFaktor = 1.6, ProStufe = { Laufen = 1 } },
 	{ Id = "Werkbank", Name = "Werkbank ausbauen", MaxStufe = 15, Preis = 40, PreisFaktor = 1.6, ProStufe = { ZeitProStein = -0.055 } },
 	{ Id = "Kelle", Name = "Bessere Kelle", MaxStufe = 5, Preis = 50, PreisFaktor = 1.8, ProStufe = { ZeitProZiegel = -0.1 } },
+	-- Mehr Upgrades (Skilltree-Wirkungen erklärt in src/shared/SkilltreeConfig.luau)
+	{ Id = "Sprungfedern", Name = "Sprungfedern", MaxStufe = 5, Preis = 150, PreisFaktor = 1.8, AbLevel = 4, ProStufe = { Springen = 1 } },
+	{ Id = "Amulett", Name = "Glücksamulett", MaxStufe = 10, Preis = 250, PreisFaktor = 1.6, AbLevel = 5, ProStufe = { Funde = 0.1 } },
+	{ Id = "Pulverfass", Name = "Pulverfass", MaxStufe = 8, Preis = 400, PreisFaktor = 1.7, AbLevel = 7, ProStufe = { DynamitRadius = 0.08 } },
+	{ Id = "Waage", Name = "Händlerwaage", MaxStufe = 10, Preis = 300, PreisFaktor = 1.6, AbLevel = 6, ProStufe = { FundWert = 0.1 } },
+	{ Id = "Zwillingshammer", Name = "Zwillingshammer", MaxStufe = 10, Preis = 3000, PreisFaktor = 1.7, AbLevel = 14, ProStufe = { Doppelschlag = 0.01 } },
+	{ Id = "Goldwaage", Name = "Goldene Waage", MaxStufe = 20, Preis = 8000, PreisFaktor = 1.55, AbRebirth = 1, ProStufe = { Gold = 0.05 } },
+	{ Id = "Kraftelixier", Name = "Kraftelixier", MaxStufe = 10, Preis = 5000, PreisFaktor = 1.7, AbRebirth = 1, ProStufe = { KraftDauer = 0.05 } },
+	{ Id = "Kaiserrucksack", Name = "Kaiserlicher Rucksack", MaxStufe = 25, Preis = 20000, PreisFaktor = 1.4, AbRebirth = 2, ProStufe = { Tragkraft = 25 } },
 
 	-- Upgrades in der Werkstatt: Die kauft man direkt an der Station (nicht im Upgrades-Laden).
 	--   ZeitSchmelzen/ZeitFormen/ZeitAbkuehlen/ZeitVeredeln = -0.07 heißt dieser Schritt 7 % kürzer
@@ -915,24 +893,124 @@ function GameConfig.skillpunktPreis(gekauft)
 	return math.floor(baum.PunktPreis * baum.PunktPreisFaktor ^ gekauft + 0.5)
 end
 
--- Rebirth: Wenn die Mauer lang genug ist, kann man am Rebirth-Altar neben der Mauer neu anfangen.
--- Zurückgesetzt werden: Gold, Steine, Ziegel, Funde, Werkbank, Hacken, Upgrades und die Mauer.
--- Es bleiben: Skilltree (mit allen Skillpunkten), Fahrzeuge und die Zahl der Rebirths.
--- Dafür sind deine Steine danach "verzaubert": Jeder Ziegel bringt mehr Gold.
+-- Rebirth: Wenn die Mauer lang genug ist und du genug Ziegel selbst gesetzt hast, kannst du am
+-- Rebirth-Altar neben der Mauer neu anfangen. Der Rebirth kostet außerdem Gold (eine Opfergabe).
+-- Zurückgesetzt werden: Gold, Steine, Ziegel, Funde, Werkstatt, Werkzeuge, Upgrades und die Mauer.
+-- Es bleiben: Skilltree (mit allen Skillpunkten), Fahrzeuge, Steinbrüche und die Zahl der Rebirths.
+-- Jeder Rebirth wird teurer, wirkt aber auch stärker, und er schaltet Neues frei
+-- (alles mit AbRebirth im Skilltree, bei Upgrades und Werkzeugen; siehe GameConfig.rebirthFreischaltungen).
 GameConfig.Rebirth = {
-	GoldBonusProRebirth = 0.5, -- +50 % Gold pro Ziegel für jeden Rebirth (2 Rebirths = x2)
-	SkillpunkteProRebirth = 2, -- so viele Skillpunkte gibt es geschenkt
-	-- Rebirth geht, sobald die Mauer lang genug ist. Das Ziel wird mit jedem Rebirth größer:
-	-- Ziel = ZielAbschnitte + Rebirths * MehrAbschnitteProRebirth (also 3, 7, 11, ... Abschnitte)
-	ZielAbschnitte = 3,
-	MehrAbschnitteProRebirth = 4,
+	-- Gold pro Ziegel: Jeder Rebirth legt mehr drauf als der davor:
+	-- 1. Rebirth +50 %, 2. +75 %, 3. +100 %, ... (zusammen: x1,5, x2,25, x3,25, x4,5, x6, ...)
+	GoldBonusErster = 0.5,
+	GoldBonusPlus = 0.25,
+	-- Kaiserlicher Segen: Jeder Rebirth macht dich auch schneller, und jeder spätere noch mehr.
+	-- Nach r Rebirths: Tragkraft + TragkraftProRebirth * (1 + 2 + ... + r), Werkstatt mal
+	-- (1 - WerkstattProRebirth) ^ r, Lauftempo + LaufenProRebirth * r (siehe GameConfig.rebirthWirkung)
+	TragkraftProRebirth = 15,
+	WerkstattProRebirth = 0.08,
+	LaufenProRebirth = 1,
+	-- Skillpunkte geschenkt: beim 1. Rebirth 3, beim 2. Rebirth 4, beim 3. Rebirth 5, ...
+	SkillpunkteProRebirth = 3,
+	SkillpunkteMehrProRebirth = 1,
+	-- Bedingungen für den nächsten Rebirth (r = so viele Rebirths hat man schon):
+	--   Mauer:  Abschnitte = ZielAbschnitte * ZielFaktor ^ r   (10, 16, 24, 37, 58, 90, ...)
+	--   Ziegel: so viele Ziegel musst du seit dem letzten Rebirth selbst gesetzt haben
+	--           (Abschnitte * Ziegel pro Abschnitt * ZielZiegelAnteil)
+	--   Gold:   GoldPreis * GoldPreisFaktor ^ r   (50.000, 300.000, 1,8 Mio., ...), wird beim Rebirth bezahlt
+	ZielAbschnitte = 10,
+	ZielFaktor = 1.55,
+	ZielZiegelAnteil = 1,
+	GoldPreis = 50000,
+	GoldPreisFaktor = 6,
 	AltarPosition = Vector3.new(412, 0, -50), -- hier steht der Altar (neben dem Anfang der Mauer)
 }
 
 -- So viele fertige Abschnitte braucht man für den nächsten Rebirth
 function GameConfig.rebirthZiel(rebirths)
 	local r = GameConfig.Rebirth
-	return r.ZielAbschnitte + (rebirths or 0) * r.MehrAbschnitteProRebirth
+	return math.floor(r.ZielAbschnitte * r.ZielFaktor ^ (rebirths or 0) + 0.5)
+end
+
+-- So viele Ziegel muss man seit dem letzten Rebirth selbst gesetzt haben
+function GameConfig.rebirthZiegel(rebirths)
+	local s = GameConfig.MauerStrecke
+	local proAbschnitt = s.LaengeInZiegeln * s.HoeheInZiegeln * s.DickeInZiegeln
+	return math.floor(GameConfig.rebirthZiel(rebirths) * proAbschnitt * GameConfig.Rebirth.ZielZiegelAnteil + 0.5)
+end
+
+-- So viel Gold kostet der nächste Rebirth
+function GameConfig.rebirthPreis(rebirths)
+	local r = GameConfig.Rebirth
+	return math.floor(r.GoldPreis * r.GoldPreisFaktor ^ (rebirths or 0) + 0.5)
+end
+
+-- Skillpunkte für diesen Rebirth (nummer = der wievielte Rebirth seit dem Prestige, ab 1)
+function GameConfig.rebirthSkillpunkte(nummer)
+	local r = GameConfig.Rebirth
+	return r.SkillpunkteProRebirth + math.max(0, (nummer or 1) - 1) * r.SkillpunkteMehrProRebirth
+end
+
+-- Gold-Faktor nur aus den Rebirths (ohne Prestige)
+function GameConfig.rebirthGoldFaktor(rebirths)
+	local r = GameConfig.Rebirth
+	local faktor = 1
+	for i = 1, (rebirths or 0) do
+		faktor += r.GoldBonusErster + r.GoldBonusPlus * (i - 1)
+	end
+	return faktor
+end
+
+-- Kaiserlicher Segen nach so vielen Rebirths: Wirkung wie bei Fähigkeiten,
+-- z. B. { Tragkraft = 45, ZeitProStein = -0.15, Laufen = 2 } nach 2 Rebirths
+function GameConfig.rebirthWirkung(rebirths)
+	local r = GameConfig.Rebirth
+	local n = rebirths or 0
+	if n <= 0 then
+		return {}
+	end
+	return {
+		Tragkraft = r.TragkraftProRebirth * n * (n + 1) / 2,
+		ZeitProStein = (1 - r.WerkstattProRebirth) ^ n - 1,
+		Laufen = r.LaufenProRebirth * n,
+	}
+end
+
+-- Was schaltet dieser Rebirth frei? (rebirthsGesamt = Zahl nach dem Rebirth, z. B. 1 für den ersten)
+-- Gibt eine Liste von Texten zurück, z. B. { "Fähigkeit: Vorarbeiter (Betrieb)", "Werkzeug: Jadehacke" }
+function GameConfig.rebirthFreischaltungen(rebirthsGesamt)
+	local liste = {}
+	for _, zweig in GameConfig.Skilltree.Zweige do
+		if zweig.AbRebirth == rebirthsGesamt then
+			table.insert(liste, "Neuer Skilltree-Reiter: " .. zweig.Name)
+		end
+	end
+	local zweigName = {}
+	for _, zweig in GameConfig.Skilltree.Zweige do
+		zweigName[zweig.Id] = zweig.Name
+	end
+	for _, f in GameConfig.Skilltree.Faehigkeiten do
+		if f.AbRebirth == rebirthsGesamt then
+			table.insert(liste, "Fähigkeit: " .. f.Name .. " (" .. (zweigName[f.Zweig] or f.Zweig) .. ")")
+		end
+	end
+	for _, w in GameConfig.Werkzeuge do
+		local f = w.BrauchtFaehigkeit and GameConfig.faehigkeit(w.BrauchtFaehigkeit)
+		if f and f.AbRebirth == rebirthsGesamt then
+			table.insert(liste, "Werkzeug: " .. w.Name)
+		end
+	end
+	for _, u in GameConfig.Upgrades do
+		if u.AbRebirth == rebirthsGesamt then
+			table.insert(liste, "Upgrade: " .. u.Name)
+		end
+	end
+	for _, b in GameConfig.Steinbrueche or {} do
+		if b.BrauchtRebirths == rebirthsGesamt then
+			table.insert(liste, "Steinbruch: " .. b.Name)
+		end
+	end
+	return liste
 end
 
 -- Kaisersiegel: Bei jedem Rebirth bekommt man Kaisersiegel. Damit kauft man am Rebirth-Altar
@@ -997,8 +1075,8 @@ end
 -- Dafür gibt es für immer: mehr Gold, mehr Siegel pro Rebirth, Skillpunkte, einen Titel
 -- über dem Kopf und eine leuchtende Aura in der Farbe deiner Prestige-Stufe.
 GameConfig.Prestige = {
-	ZielRebirths = 8, -- so viele Rebirths braucht das erste Prestige ...
-	MehrRebirthsProPrestige = 2, -- ... und jedes weitere so viele mehr (8, 10, 12, ...)
+	ZielRebirths = 6, -- so viele Rebirths braucht das erste Prestige ...
+	MehrRebirthsProPrestige = 1, -- ... und jedes weitere so viele mehr (6, 7, 8, ...)
 	GoldBonusProPrestige = 1.5, -- Gold pro Ziegel mal (1 + Prestige * 1,5): x2,5, x4, x5,5, ...
 	SiegelBonusProPrestige = 0.5, -- +50 % Kaisersiegel pro Rebirth für jedes Prestige
 	SkillpunkteProPrestige = 5,
@@ -1027,8 +1105,7 @@ end
 
 -- Gold-Faktor aus Rebirths und Prestige zusammen
 function GameConfig.verzauberungsFaktor(rebirths, prestige)
-	return (1 + (rebirths or 0) * GameConfig.Rebirth.GoldBonusProRebirth)
-		* (1 + (prestige or 0) * GameConfig.Prestige.GoldBonusProPrestige)
+	return GameConfig.rebirthGoldFaktor(rebirths) * (1 + (prestige or 0) * GameConfig.Prestige.GoldBonusProPrestige)
 end
 
 -- So viele Kaisersiegel gibt ein Rebirth mit dieser Mauer

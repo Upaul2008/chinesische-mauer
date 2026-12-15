@@ -360,6 +360,7 @@ local function graben(spieler, grube, punkt, radius)
 	angefangen[spieler] = angefangen[spieler] or {}
 	local rest = angefangen[spieler]
 	local bekommen = 0
+	local erhalten = {} -- [Steinart-Id] = so viele Steine gab es gerade (für Zwillingsschlag und Steinkenner)
 	for _, art in GameConfig.Steinarten do
 		if volumen[art.Id] then
 			rest[art.Id] = math.min((rest[art.Id] or 0) + volumen[art.Id] / (Abbau.VolumenProStein * (art.Haerte or 1)), platz + 1)
@@ -369,8 +370,11 @@ local function graben(spieler, grube, punkt, radius)
 			bekommen += ganze
 			inventar[art.Id].Value += ganze
 			Statistik.zaehlen(spieler, "Stein_" .. art.Id, ganze)
+			erhalten[art.Id] = ganze
 		end
 	end
+	-- Skilltree, Runen und Kräfte: manche Steine sind doppelt oder eine Sorte besser
+	bekommen += Fortschritt.bonusSteine(spieler, inventar, erhalten, platz)
 
 	-- Wurde überhaupt etwas weggegraben? Dann wächst die Stelle später wieder zu.
 	local etwasWeg = next(volumen) ~= nil
@@ -554,7 +558,8 @@ dynamitEvent.OnServerEvent:Connect(function(spieler, punkt)
 		if not spieler.Parent then
 			return
 		end
-		local bekommen = graben(spieler, grube, punkt, Dynamit.Radius)
+		-- Fähigkeit "Sprengmeister" und Upgrade "Pulverfass" machen das Loch größer
+		local bekommen = graben(spieler, grube, punkt, Dynamit.Radius * math.min(2.5, spieler:GetAttribute("DynamitRadius") or 1))
 		meldung(spieler, "BUMM! +" .. bekommen .. " Steine" .. (if bekommen == 0 then " (Inventar voll?)" else ""))
 	end)
 end)

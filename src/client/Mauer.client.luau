@@ -199,10 +199,19 @@ RunService.Heartbeat:Connect(function()
 	local ziel = GameConfig.rebirthZiel(spieler:GetAttribute("Rebirths") or 0)
 
 	local text = "Mauer: " .. mitPunkten(meter) .. " m  ·  Abschnitt " .. (fertig + 1) .. " zu " .. prozent .. " %"
-	if fertig >= ziel then
+	-- Rebirth: Mauer lang genug, genug Ziegel selbst gesetzt und genug Gold? (siehe GameConfig.Rebirth)
+	local rebirths = spieler:GetAttribute("Rebirths") or 0
+	local zielZiegel = GameConfig.rebirthZiegel(rebirths)
+	local eigene = spieler:GetAttribute("ZiegelDurchgang") or 0
+	local leaderstats = spieler:FindFirstChild("leaderstats")
+	local goldWert = leaderstats and leaderstats:FindFirstChild("Gold")
+	local genugGold = goldWert ~= nil and goldWert.Value >= GameConfig.rebirthPreis(rebirths)
+	if fertig >= ziel and eigene >= zielZiegel and genugGold then
 		text ..= "  ·  Rebirth bereit!"
+	elseif fertig >= ziel and eigene >= zielZiegel then
+		text ..= "  ·  Rebirth: noch " .. mitPunkten(GameConfig.rebirthPreis(rebirths)) .. " Gold sammeln"
 	else
-		text ..= "  ·  Rebirth ab " .. ziel .. " Abschnitten"
+		text ..= "  ·  Rebirth: " .. mitPunkten(math.min(eigene, zielZiegel)) .. "/" .. mitPunkten(zielZiegel) .. " Ziegel"
 	end
 	-- Das nächste besondere Ziel an der Mauer (Tor, Dorf, ...), siehe MeilensteinConfig
 	local meilenstein = MeilensteinConfig.naechsterNach(fertig)

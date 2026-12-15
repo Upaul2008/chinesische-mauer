@@ -264,7 +264,8 @@ function Automatik.fabrikErlaubt(spieler)
 	local f = GameConfig.Fabrik
 	if not Fortschritt.hatGelernt(spieler, f.BrauchtFaehigkeit) then
 		local faehigkeit = GameConfig.faehigkeit(f.BrauchtFaehigkeit)
-		return false, "Lerne zuerst \"" .. (faehigkeit and faehigkeit.Name or f.BrauchtFaehigkeit) .. "\" im Skilltree (Zweig Betrieb)."
+		local ab = if faehigkeit and faehigkeit.AbRebirth then " (gibt es ab dem " .. faehigkeit.AbRebirth .. ". Rebirth)" else ""
+		return false, "Lerne zuerst \"" .. (faehigkeit and faehigkeit.Name or f.BrauchtFaehigkeit) .. "\" im Skilltree (Zweig Betrieb)" .. ab .. "."
 	end
 	return true, nil
 end

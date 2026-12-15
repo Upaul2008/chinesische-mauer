@@ -11,6 +11,7 @@
 --        "DynamitKaufen", "1"   -> so viele Stangen Dynamit kaufen ("1" oder "10")
 --        "PunktKaufen"          -> geht nicht mehr (Skillpunkte gibt es für Level), gibt nur einen Hinweis
 --        "Lernen", Id           -> Fähigkeit im Skilltree lernen
+--        "Rune", Id             -> Rune auf dem Werkzeug in der Hand eine Stufe höher (Werkzeugladen)
 --        "UpgradeKaufen", Id    -> Upgrade eine Stufe höher
 --        "Verkaufen", Id        -> Funde dieser Sorte verkaufen (ohne Id: alle Funde)
 --        "Daten"                -> "Schick mir bitte meine Daten" (beim Start des Clients)
@@ -140,6 +141,8 @@ local function fundeVerkaufen(spieler, fundId)
 			anzahl.Value = 0
 		end
 	end
+	-- Fähigkeit "Feilschen" und Upgrade "Händlerwaage": Funde bringen mehr
+	erloes = math.floor(erloes * (spieler:GetAttribute("FundWert") or 1) + 0.5)
 	if stueck == 0 then
 		return false, "Du hast nichts zum Verkaufen. Funde gibt's beim Graben in der Grube."
 	end
@@ -173,7 +176,7 @@ ladenAktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 	if aktion == "Wegpacken" then
 		-- Werkzeug wegpacken/auspacken geht überall (Taste X)
 		ok, text = Fortschritt.wegpacken(spieler)
-	elseif aktion == "WerkzeugKaufen" or aktion == "Ausruesten" or aktion == "WerkzeugUpgraden" or aktion == "DynamitKaufen" then
+	elseif aktion == "WerkzeugKaufen" or aktion == "Ausruesten" or aktion == "WerkzeugUpgraden" or aktion == "DynamitKaufen" or aktion == "Rune" then
 		if not amLaden(spieler, "Werkzeuge") then
 			meldung(spieler, "Geh näher an den Werkzeugladen.")
 			return
@@ -184,6 +187,8 @@ ladenAktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 			ok, text = Fortschritt.werkzeugUpgraden(spieler, id)
 		elseif aktion == "DynamitKaufen" then
 			ok, text = Fortschritt.dynamitKaufen(spieler, tonumber(id))
+		elseif aktion == "Rune" then
+			ok, text = Fortschritt.runeKaufen(spieler, id)
 		else
 			ok, text = Fortschritt.werkzeugAusruesten(spieler, id)
 		end

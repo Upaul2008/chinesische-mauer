@@ -472,6 +472,22 @@ local rebirthsVorher = spieler:GetAttribute("Rebirths") or 0
 local punkteVorher = Fortschritt.holen(spieler).Skilltree.Punkte
 hinstellen(spieler, GameConfig.Rebirth.AltarPosition + Vector3.new(0, 3, 6))
 M.laufen(1)
+-- Ohne Studio-Abkürzung: Mauer zu kurz und zu wenig eigene Ziegel -> kein Rebirth
+GameConfig.Test.RebirthOhneMauer = false
+client(function()
+	remote(game, GameConfig.Remotes.RebirthBestaetigen):FireServer()
+end)
+M.laufen(3)
+pruefe("Rebirth geht nicht ohne Mauer und eigene Ziegel", (spieler:GetAttribute("Rebirths") or 0) == rebirthsVorher, tostring(spieler:GetAttribute("ZiegelDurchgang")) .. " von " .. GameConfig.rebirthZiegel(rebirthsVorher) .. " Ziegeln")
+GameConfig.Test.RebirthOhneMauer = true
+-- Erbe: Schnellstart I (Schaufel) und Erbe des Baumeisters I (20 % der Upgrade-Stufen bleiben)
+server(function()
+	local d = Fortschritt.holen(spieler)
+	d.Skilltree.Gelernt.Schnellstart1 = true
+	d.Skilltree.Gelernt.Erbe1 = true
+	d.Upgrades.Rucksack = 10
+	Fortschritt.aktualisieren(spieler)
+end)
 client(function()
 	remote(game, GameConfig.Remotes.RebirthBestaetigen):FireServer()
 end)
@@ -485,6 +501,54 @@ pruefe("Rebirth: Inventar leer", steineZaehlen(spieler) == 0 and ziegelZaehlen(s
 pruefe("Rebirth: Mitarbeiter entlassen", next(Automatik.holen(spieler).Mitarbeiter) == nil)
 pruefe("Rebirth: Fabrik bleibt", Automatik.holen(spieler).Fabrik.Gekauft == true and #Automatik.holen(spieler).Fabrik.Platziert >= 1)
 pruefe("Rebirth: Skilltree bleibt", Fortschritt.hatGelernt(spieler, GameConfig.Fabrik.BrauchtFaehigkeit))
+pruefe("Rebirth: eigene Ziegel zählen neu", (spieler:GetAttribute("ZiegelDurchgang") or -1) == 0, tostring(spieler:GetAttribute("ZiegelDurchgang")))
+pruefe("Erbe: Schaufel nach Rebirth schon da", Fortschritt.holen(spieler).Werkzeuge.Freigeschaltet.Schaufel == true)
+pruefe("Erbe: 20 % der Upgrade-Stufen bleiben", Fortschritt.holen(spieler).Upgrades.Rucksack == 2, tostring(Fortschritt.holen(spieler).Upgrades.Rucksack))
+
+----------------------------------------------------------------------
+-- 7. Neuer Skilltree: Sperren nach Rebirth, Kräfte, Runen, Zwillingsschlag
+----------------------------------------------------------------------
+local kaiser = GameConfig.faehigkeit("Kaiserschmied")
+local antwort = server(function()
+	Fortschritt.holen(spieler).Skilltree.Gelernt.Jadeschmied = true
+	Fortschritt.holen(spieler).Skilltree.Punkte += 20
+	return { Fortschritt.kannLernen(spieler, kaiser) }
+end)
+local okKaiser, grundKaiser = antwort[1], antwort[2]
+pruefe("Fähigkeit ab 2. Rebirth ist nach 1 Rebirth gesperrt", not okKaiser and tostring(grundKaiser):find("Rebirth") ~= nil, tostring(grundKaiser))
+local radiusVorher = spieler:GetAttribute("Radius") or 0
+server(function()
+	Fortschritt.holen(spieler).Skilltree.Gelernt.KraftRiesen = true
+	Fortschritt.aktualisieren(spieler)
+end)
+client(function()
+	remote(game, GameConfig.KraftRemote):FireServer("Riesenkraft")
+end)
+M.laufen(1)
+local radiusKraft = spieler:GetAttribute("Radius") or 0
+pruefe("Kraft Riesenkraft macht größere Kuhlen", radiusKraft > radiusVorher * 1.3, string.format("%.2f -> %.2f", radiusVorher, radiusKraft))
+M.laufen(GameConfig.kraft("Riesenkraft").Dauer + 2)
+pruefe("Kraft hört nach ihrer Dauer auf", math.abs((spieler:GetAttribute("Radius") or 0) - radiusVorher) < 0.01, string.format("%.2f", spieler:GetAttribute("Radius") or 0))
+local okRune = server(function()
+	Fortschritt.holen(spieler).Skilltree.Gelernt.Runenkunde = true
+	gold.Value += 100000
+	Fortschritt.aktualisieren(spieler)
+	return Fortschritt.runeKaufen(spieler, "Wucht")
+end)
+pruefe("Rune der Wucht aufs Werkzeug", okRune == true and (spieler:GetAttribute("Radius") or 0) > radiusVorher, string.format("Radius %.2f", spieler:GetAttribute("Radius") or 0))
+local okZweiteRune = server(function()
+	return Fortschritt.runeKaufen(spieler, "Eile")
+end)
+pruefe("Nur ein Runenplatz am Anfang", okZweiteRune == false)
+local dazu = server(function()
+	spieler:SetAttribute("Doppelschlag", 1)
+	local n = Fortschritt.bonusSteine(spieler, spieler.Inventar, { Rohstein = 5 }, 100)
+	Fortschritt.aktualisieren(spieler)
+	return n
+end)
+pruefe("Zwillingsschlag gibt doppelte Steine", dazu == 5, tostring(dazu))
+local freiR2 = GameConfig.rebirthFreischaltungen(2)
+pruefe("Rebirth-Weg: 2. Rebirth schaltet Fabrik frei", table.concat(freiR2, ";"):find("Fabrikant") ~= nil, #freiR2 .. " Freischaltungen")
 
 -- Weiterspielen nach dem Rebirth: speichern und laden klappt noch
 M.spielerWeg(spieler)

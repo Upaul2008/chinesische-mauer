@@ -1,8 +1,10 @@
 -- Rebirth (Client): das Fenster am Rebirth-Altar und die Anzeige deiner Verzauberung.
 --
 -- Was dieses Skript macht:
---   1. Drückst du am Altar neben der Mauer E, geht ein Fenster mit drei Reitern auf:
---        Rebirth      was zurückgesetzt wird, was bleibt, was du bekommst (vorher -> nachher)
+--   1. Drückst du am Altar neben der Mauer E, geht ein Fenster mit vier Reitern auf:
+--        Rebirth      was du dafür brauchst (Mauer, eigene Ziegel, Gold), was zurückgesetzt wird,
+--                     was bleibt, was du bekommst (vorher -> nachher) und was neu freigeschaltet wird
+--        Rebirth-Weg  was jeder Rebirth freischaltet (Fähigkeiten, Werkzeuge, Upgrades, Steinbrüche)
 --        Siegel-Laden Boni für Kaisersiegel, die jeden Rebirth überleben
 --        Prestige     die große Stufe über dem Rebirth
 --   2. Ist die Mauer lang genug, kannst du "Neu anfangen" klicken. Sonst ist der Knopf grau.
@@ -158,7 +160,7 @@ local function neueSeite(name, beschriftung)
 	seiten[name] = seite
 
 	local k = knopf(reiterLeiste, beschriftung, KARTE)
-	k.Size = UDim2.new(1 / 3, -4, 1, 0)
+	k.Size = UDim2.new(1 / 4, -5, 1, 0)
 	k.TextSize = 15
 	reiterKnoepfe[name] = k
 	return seite
@@ -177,9 +179,10 @@ end
 ----------------------------------------------------------------------
 
 local rebirthSeite = neueSeite("Rebirth", "Rebirth")
+local brauchst = text(rebirthSeite, 0, 15, HELL)
 local bekommst = text(rebirthSeite, 1, 15, Color3.fromRGB(210, 170, 255))
 local weg = text(rebirthSeite, 2, 14, ROT)
-weg.Text = "<b>Wird zurückgesetzt:</b> Gold, Steine, Ziegel, Funde, Werkstatt, Werkzeuge, Upgrades, Mitarbeiter und die Mauer."
+weg.Text = "<b>Wird zurückgesetzt:</b> Gold (die Opfergabe), Steine, Ziegel, Funde, Werkstatt, Werkzeuge, Upgrades, Mitarbeiter und die Mauer. Mit dem Skilltree-Reiter \"Erbe\" behältst du später einen Teil."
 local bleibt = text(rebirthSeite, 3, 14, GRUEN)
 bleibt.Text = "<b>Bleibt:</b> Skilltree mit allen Skillpunkten, Fahrzeuge, Steinbrüche, Fabrik und deine Siegel-Boni."
 local hinweis = text(rebirthSeite, 4, 14, GRAU)
@@ -199,6 +202,29 @@ abbrechen.Size = UDim2.new(0.4, 0, 1, 0)
 abbrechen.TextSize = 18
 -- Modal = true: Solange das Fenster offen ist, ist die Maus frei
 abbrechen.Modal = true
+
+----------------------------------------------------------------------
+-- Seite 1b: Rebirth-Weg (was jeder Rebirth freischaltet)
+----------------------------------------------------------------------
+
+local wegSeite = neueSeite("Weg", "Rebirth-Weg")
+local wegInfo = text(wegSeite, 0, 14, GRAU)
+wegInfo.Text = "Jeder Rebirth schaltet Neues frei. Damit bist du nach dem Neuanfang schneller wieder da, wo du vorher warst."
+local wegListe = Instance.new("ScrollingFrame")
+wegListe.BackgroundTransparency = 1
+wegListe.BorderSizePixel = 0
+wegListe.Size = UDim2.new(1, 0, 0, 300)
+wegListe.CanvasSize = UDim2.new()
+wegListe.AutomaticCanvasSize = Enum.AutomaticSize.Y
+wegListe.ScrollBarThickness = 6
+wegListe.LayoutOrder = 1
+wegListe.Parent = wegSeite
+local wegLayout = Instance.new("UIListLayout")
+wegLayout.SortOrder = Enum.SortOrder.LayoutOrder
+wegLayout.Padding = UDim.new(0, 6)
+wegLayout.Parent = wegListe
+local wegText = text(wegListe, 1, 14, HELL)
+wegText.Size = UDim2.new(1, -10, 0, 0)
 
 ----------------------------------------------------------------------
 -- Seite 2: Siegel-Laden
@@ -301,20 +327,52 @@ local function anzeigen(neu)
 	if stufeDanach ~= stufe then
 		gewinn ..= "  (" .. stufeDanach.Name .. "!)"
 	end
-	gewinn ..= "\n• " .. Einstellungen.SkillpunkteProRebirth .. " Skillpunkte geschenkt"
+	-- Kaiserlicher Segen: jeder Rebirth macht dich stärker (GameConfig.rebirthWirkung)
+	local segen = GameConfig.rebirthWirkung(info.Rebirths + 1)
+	gewinn ..= "\n• Kaiserlicher Segen: +" .. math.floor(segen.Tragkraft or 0) .. " Tragkraft, Werkstatt "
+		.. math.floor(-(segen.ZeitProStein or 0) * 100 + 0.5) .. " % schneller, +" .. (segen.Laufen or 0) .. " Lauftempo"
+	gewinn ..= "\n• " .. info.Punkte .. " Skillpunkte geschenkt"
 	gewinn ..= "\n• " .. info.SiegelGewinn .. " Kaisersiegel"
 	if info.StartGold > 0 then
 		gewinn ..= "\n• " .. info.StartGold .. " Startgold (Siegel-Bonus)"
 	end
+	if #info.Freischaltungen > 0 then
+		gewinn ..= "\n<b>Neu freigeschaltet:</b>"
+		for _, eintrag in info.Freischaltungen do
+			gewinn ..= "\n• " .. eintrag
+		end
+	end
 	bekommst.Text = gewinn
 
-	local standText = "Deine Mauer hat " .. info.Abschnitte .. " von " .. info.Ziel .. " Abschnitten."
-	if info.Bereit then
-		hinweis.Text = standText .. " Bereit für einen Neuanfang? Jeder Abschnitt mehr gibt "
-			.. Einstellungen.SiegelProExtraAbschnitt .. " Siegel extra. Nächstes Ziel: " .. info.NaechstesZiel .. " Abschnitte."
-	else
-		hinweis.Text = standText .. " Bau noch " .. (info.Ziel - info.Abschnitte) .. " Abschnitte, dann kannst du neu anfangen."
+	-- Was du für den Rebirth brauchst (grün = geschafft)
+	local function zeile(ok, textInhalt)
+		local f = if ok then "#96DC96" else "#FF9682"
+		return '\n<font color="' .. f .. '">' .. (if ok then "✓ " else "✗ ") .. textInhalt .. "</font>"
 	end
+	brauchst.Text = "<b>Für Rebirth " .. (info.Rebirths + 1) .. " brauchst du:</b>"
+		.. zeile(info.MauerOk, "Mauer: " .. info.Abschnitte .. " von " .. info.Ziel .. " Abschnitten fertig")
+		.. zeile(info.ZiegelOk, "Selbst gesetzt: " .. math.min(info.Ziegel, info.ZielZiegel) .. " von " .. info.ZielZiegel .. " Ziegeln (seit dem letzten Rebirth)")
+		.. zeile(info.GoldOk, "Opfergabe: " .. info.Preis .. " Gold (du hast " .. info.Gold .. ")")
+
+	if info.Bereit then
+		hinweis.Text = "Bereit für einen Neuanfang? Jeder Abschnitt mehr gibt " .. Einstellungen.SiegelProExtraAbschnitt
+			.. " Siegel extra. Danach brauchst du: " .. info.NaechstesZiel .. " Abschnitte, " .. info.NaechstesZielZiegel
+			.. " Ziegel und " .. info.NaechsterPreis .. " Gold."
+	else
+		hinweis.Text = "Jeder Rebirth braucht mehr, wirkt aber auch stärker."
+	end
+
+	-- Rebirth-Weg
+	local weg = ""
+	for _, stufe in info.Weg do
+		local farbe = if stufe.Erreicht then "#96DC96" else (if stufe.Nummer == info.RebirthsGesamt + 1 then "#D2AAFF" else "#AAA096")
+		weg ..= '<font color="' .. farbe .. '"><b>' .. stufe.Nummer .. ". Rebirth" .. (if stufe.Erreicht then " ✓" else "") .. "</b></font>"
+		for _, eintrag in stufe.Liste do
+			weg ..= "\n   • " .. eintrag
+		end
+		weg ..= "\n"
+	end
+	wegText.Text = weg
 	knopfAn(neuAnfangen, info.Bereit, LILA)
 
 	-- Siegel-Laden

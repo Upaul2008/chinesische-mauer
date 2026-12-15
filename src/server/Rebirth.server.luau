@@ -1,8 +1,12 @@
 -- Rebirth und Prestige: Neu anfangen, wenn die Mauer lang genug ist, und dafür stärker werden.
 --
 -- REBIRTH
---   Die Mauer ist endlos. Für den Rebirth braucht man eine bestimmte Zahl fertiger Abschnitte,
---   und dieses Ziel wird mit jedem Rebirth größer (GameConfig.rebirthZiel).
+--   Die Mauer ist endlos. Für den Rebirth braucht man drei Dinge (alle werden mit jedem Rebirth mehr):
+--     1. genug fertige Abschnitte an der Mauer (GameConfig.rebirthZiel),
+--     2. genug Ziegel, die man seit dem letzten Rebirth SELBST gesetzt hat (GameConfig.rebirthZiegel),
+--     3. genug Gold für die Opfergabe am Altar (GameConfig.rebirthPreis), die beim Rebirth bezahlt wird.
+--   Dafür wirkt jeder Rebirth stärker als der davor und schaltet Neues frei
+--   (GameConfig.rebirthFreischaltungen: Skilltree-Reiter, Fähigkeiten, Werkzeuge, Upgrades, Steinbrüche).
 --   Zurückgesetzt: Gold, Steine, Ziegel, Funde, Werkstatt, Werkzeuge, Upgrades, Mitarbeiter, Mauer.
 --   Es bleiben: Skilltree mit Skillpunkten, Fahrzeuge, Steinbrüche, Fabrik, Siegel-Boni.
 --   Dafür gibt es: verzauberte Steine (mehr Gold pro Ziegel), Skillpunkte und Kaisersiegel.
@@ -128,11 +132,39 @@ local function zielFuer(spieler)
 	return GameConfig.rebirthZiel(spieler:GetAttribute("Rebirths") or 0)
 end
 
-local function mauerBereit(spieler)
-	if RunService:IsStudio() and GameConfig.Test.RebirthOhneMauer then
-		return true -- zum Testen in Studio (siehe GameConfig.Test)
+local function testOhneBedingungen()
+	return RunService:IsStudio() and GameConfig.Test.RebirthOhneMauer -- zum Testen in Studio (siehe GameConfig.Test)
+end
+
+local function goldVon(spieler)
+	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
+	return gold
+end
+
+-- Die drei Bedingungen einzeln: Mauer, eigene Ziegel, Gold
+local function bedingungen(spieler)
+	local rebirths = spieler:GetAttribute("Rebirths") or 0
+	local gold = goldVon(spieler)
+	local b = {
+		Abschnitte = MauerSlots.fertigeAbschnitte(spieler),
+		Ziel = zielFuer(spieler),
+		Ziegel = Fortschritt.ziegelDurchgang(spieler),
+		ZielZiegel = GameConfig.rebirthZiegel(rebirths),
+		Gold = if gold then gold.Value else 0,
+		Preis = GameConfig.rebirthPreis(rebirths),
+	}
+	if testOhneBedingungen() then
+		b.Preis = 0
 	end
-	return MauerSlots.fertigeAbschnitte(spieler) >= zielFuer(spieler)
+	b.MauerOk = b.Abschnitte >= b.Ziel or testOhneBedingungen()
+	b.ZiegelOk = b.Ziegel >= b.ZielZiegel or testOhneBedingungen()
+	b.GoldOk = b.Gold >= b.Preis
+	return b
+end
+
+local function mauerBereit(spieler)
+	local b = bedingungen(spieler)
+	return b.MauerOk and b.ZiegelOk and b.GoldOk
 end
 
 local function prestigeBereit(spieler)
@@ -152,18 +184,40 @@ end
 local function infoFuer(spieler)
 	local d = Fortschritt.holen(spieler)
 	local p = d.Prestige
+	local b = bedingungen(spieler)
+	-- Was die nächsten Rebirths freischalten (für den Reiter "Rebirth-Weg")
+	local weg = {}
+	for nummer = 1, math.max(8, p.RebirthsGesamt + 3) do
+		local neu = GameConfig.rebirthFreischaltungen(nummer)
+		if #neu > 0 then
+			table.insert(weg, { Nummer = nummer, Erreicht = p.RebirthsGesamt >= nummer, Liste = neu })
+		end
+	end
 	return {
-		Bereit = mauerBereit(spieler),
-		Abschnitte = MauerSlots.fertigeAbschnitte(spieler),
-		Ziel = zielFuer(spieler),
+		Bereit = b.MauerOk and b.ZiegelOk and b.GoldOk,
+		Abschnitte = b.Abschnitte,
+		Ziel = b.Ziel,
+		Ziegel = b.Ziegel,
+		ZielZiegel = b.ZielZiegel,
+		Gold = b.Gold,
+		Preis = b.Preis,
+		MauerOk = b.MauerOk,
+		ZiegelOk = b.ZiegelOk,
+		GoldOk = b.GoldOk,
+		Punkte = Fortschritt.rebirthPunkte(spieler, d.Rebirths + 1),
+		Freischaltungen = GameConfig.rebirthFreischaltungen(p.RebirthsGesamt + 1),
+		Weg = weg,
+		RebirthsGesamt = p.RebirthsGesamt,
 		NaechstesZiel = GameConfig.rebirthZiel(d.Rebirths + 1),
+		NaechstesZielZiegel = GameConfig.rebirthZiegel(d.Rebirths + 1),
+		NaechsterPreis = GameConfig.rebirthPreis(d.Rebirths + 1),
 		Rebirths = d.Rebirths,
 		Prestige = p.Stufe,
 		Siegel = p.Siegel,
 		SiegelGewinn = siegelGewinn(spieler),
 		VerzJetzt = GameConfig.verzauberungsFaktor(d.Rebirths, p.Stufe),
 		VerzDanach = GameConfig.verzauberungsFaktor(d.Rebirths + 1, p.Stufe),
-		StartGold = Fortschritt.siegelWirkung(spieler).StartGold or 0,
+		StartGold = Fortschritt.startGold(spieler),
 		Boni = table.clone(p.Boni),
 		PrestigeBereit = prestigeBereit(spieler),
 		PrestigeZiel = GameConfig.prestigeZiel(p.Stufe),
@@ -210,7 +264,7 @@ end
 
 local function startgoldGeben(spieler)
 	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
-	local start = Fortschritt.siegelWirkung(spieler).StartGold or 0
+	local start = Fortschritt.startGold(spieler)
 	if gold and start > 0 then
 		gold.Value += start
 	end
@@ -232,11 +286,20 @@ bestaetigenEvent.OnServerEvent:Connect(function(spieler)
 	if laeuft[spieler] or not amAltar(spieler) then
 		return
 	end
-	if not mauerBereit(spieler) then
-		meldung(spieler, "Deine Mauer braucht erst " .. zielFuer(spieler) .. " fertige Abschnitte!")
+	local b = bedingungen(spieler)
+	if not b.MauerOk then
+		meldung(spieler, "Deine Mauer braucht erst " .. b.Ziel .. " fertige Abschnitte!")
+		return
+	elseif not b.ZiegelOk then
+		meldung(spieler, "Setz erst " .. b.ZielZiegel - b.Ziegel .. " Ziegel mehr selbst in die Mauer!")
+		return
+	elseif not b.GoldOk then
+		meldung(spieler, "Die Opfergabe für den Rebirth kostet " .. b.Preis .. " Gold!")
 		return
 	end
 	laeuft[spieler] = true
+	local punkte = Fortschritt.rebirthPunkte(spieler, (spieler:GetAttribute("Rebirths") or 0) + 1)
+	local neu = GameConfig.rebirthFreischaltungen(Fortschritt.rebirthsGesamt(spieler) + 1)
 
 	local siegel = siegelGewinn(spieler) -- vor dem Abreißen der Mauer ausrechnen
 	allesZuruecksetzen(spieler)
@@ -249,8 +312,9 @@ bestaetigenEvent.OnServerEvent:Connect(function(spieler)
 	local stufe = GameConfig.verzauberungsstufe(spieler:GetAttribute("Rebirths"))
 	meldung(spieler, "Rebirth " .. (spieler:GetAttribute("Rebirths") or 1) .. "! " .. stufe.Name .. ": x"
 		.. zahlText(spieler:GetAttribute("Verzauberung") or 1) .. " Gold pro Ziegel, +"
-		.. Einstellungen.SkillpunkteProRebirth .. " Skillpunkte, +" .. siegel .. " Kaisersiegel"
-		.. (if start > 0 then ", " .. start .. " Startgold." else "."))
+		.. punkte .. " Skillpunkte, +" .. siegel .. " Kaisersiegel"
+		.. (if start > 0 then ", " .. start .. " Startgold." else ".")
+		.. (if #neu > 0 then " Neu freigeschaltet: " .. #neu .. " Dinge (schau im Skilltree!)" else ""))
 	laeuft[spieler] = nil
 end)
 
