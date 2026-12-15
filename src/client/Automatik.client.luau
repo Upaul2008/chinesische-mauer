@@ -1,8 +1,9 @@
 -- Automatik (Client): die Fenster vom Arbeiterlager und von der Fabrik.
 --
 --   Arbeiterlager (Hütte am Steinbruch, E): Steinhauer und Träger einstellen, Upgrades kaufen.
---   Fabrik (Steuerpult hinter dem Tor, E): Fabrik kaufen, Maschinen kaufen, Upgrades,
---     Steine abladen, Ziegel abholen und "Bauen" (startet den Baumodus in FabrikBauen.client.luau).
+--   Fabrik (Steuerpult hinter dem Tor, E, oder überall mit der Taste K / Handy-Knopf "Fabrik"):
+--     Fabrik kaufen, Maschinen kaufen, Upgrades, Hallenausbau. In der Halle zusätzlich Steine
+--     abladen, Ziegel abholen und "Bauen" (startet den Baumodus in FabrikBauen.client.luau).
 --
 -- Die Daten (wie viele Mitarbeiter, was in den Lagern liegt ...) schickt der Server über
 -- das RemoteEvent AutomatikDaten (siehe src/server/Automatik.luau). Was wirklich passiert,
@@ -13,6 +14,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
+local FENSTER_TASTE = Enum.KeyCode.K
 
 local spieler = Players.LocalPlayer
 local remotesOrdner = ReplicatedStorage:WaitForChild("Remotes")
@@ -240,11 +243,16 @@ local function upgradesZeigen(station, aktionName)
 			local stufe = daten.Stufen[upgrade.Id] or 0
 			local voll = stufe >= upgrade.MaxStufe
 			local preis = GameConfig.upgradePreis(upgrade, stufe)
+			local zuFrueh = upgrade.AbLevel and (daten.Level or 1) < upgrade.AbLevel
+			local info = "<b>" .. upgrade.Name .. "</b>  " .. stufe .. "/" .. upgrade.MaxStufe .. "\n" .. grau(upgrade.Text or "")
+			if zuFrueh then
+				info ..= '\n<font color="#FFC878">Ab Level ' .. upgrade.AbLevel .. "</font>"
+			end
 			zeile(
 				k,
-				"<b>" .. upgrade.Name .. "</b>  " .. stufe .. "/" .. upgrade.MaxStufe .. "\n" .. grau(upgrade.Text or ""),
+				info,
 				if voll then "Ganz ausgebaut" else preis .. " Gold",
-				not voll and gold() >= preis,
+				not voll and not zuFrueh and gold() >= preis,
 				function()
 					aktion(aktionName, upgrade.Id)
 				end
@@ -303,24 +311,36 @@ end
 -- Fabrik
 ----------------------------------------------------------------------
 
+local function inDerHalle()
+	local F = GameConfig.Fabrik
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	if not wurzel then
+		return false
+	end
+	local p = wurzel.Position - F.Position
+	return math.abs(p.X) < (F.Breite * F.Zelle) / 2 + F.Rand + 4 and math.abs(p.Z) < (F.Tiefe * F.Zelle) / 2 + F.Rand + 10
+end
+
 local function fabrikZeigen()
 	titel.Text = "Ziegelfabrik"
 	local F = GameConfig.Fabrik
 	local w = daten.Werte
+	local halle = inDerHalle()
 
 	if not daten.Fabrik.Gekauft then
 		text(inhalt, "In der Fabrik baust du dir eine Fertigungsstraße aus Fließbändern und Maschinen. Sie macht aus Rohsteinen Ziegel, ganz ohne Minispiele.", 16)
 		text(inhalt, "Die Steine bringen dir Träger aus dem Arbeiterlager, oder du lädst sie selbst ab.", 15, GRAU)
-		local gelernt = daten.Gelernt[F.BrauchtFaehigkeit]
+		-- Ob man die Fabrik kaufen darf, entscheidet der Server (Automatik.fabrikErlaubt)
+		local gelernt = daten.FabrikErlaubt
 		if not gelernt then
-			text(inhalt, "Lerne zuerst die Fähigkeit <b>Fabrikant</b> im Laden \"Fähigkeiten\" (Zweig Betrieb).", 16, Color3.fromRGB(255, 200, 120))
+			text(inhalt, daten.FabrikErlaubtText or "Die Fabrik ist noch nicht freigeschaltet.", 16, Color3.fromRGB(255, 200, 120))
 		end
 		knopf(inhalt, "Fabrik kaufen  (" .. F.Preis .. " Gold)", Color3.fromRGB(200, 150, 40), gelernt and gold() >= F.Preis, function()
 			aktion("FabrikKaufen")
 		end)
 		if summe(daten.Fabriklager) > 0 then
 			text(inhalt, "Im Fabriklager liegen schon " .. summe(daten.Fabriklager) .. " Steine von deinen Trägern.", 15)
-			knopf(inhalt, "Rohsteine nehmen", Color3.fromRGB(120, 110, 100), true, function()
+			knopf(inhalt, if halle then "Rohsteine nehmen" else "Rohsteine nehmen (in der Fabrik)", Color3.fromRGB(120, 110, 100), halle, function()
 				aktion("RohsteineNehmen")
 			end)
 		end
@@ -332,25 +352,29 @@ local function fabrikZeigen()
 	text(lager, "Fabriklager:  <b>" .. summe(daten.Fabriklager) .. " / " .. w.FabrikLager .. "</b> Rohsteine", 17)
 	text(lager, grau(lagerText(daten.Fabriklager)), 14)
 	text(lager, "Ziegelkiste:  <b>" .. summe(daten.Ziegellager) .. "</b> fertige Ziegel", 17)
-	knopf(lager, "Ziegel abholen", GRUEN, summe(daten.Ziegellager) > 0, function()
-		aktion("ZiegelAbholen")
-	end)
-	knopf(lager, "Meine Steine abladen", Color3.fromRGB(150, 120, 80), true, function()
-		aktion("SteineAbladen")
-	end)
+	if halle then
+		knopf(lager, "Ziegel abholen", GRUEN, summe(daten.Ziegellager) > 0, function()
+			aktion("ZiegelAbholen")
+		end)
+		knopf(lager, "Meine Steine abladen", Color3.fromRGB(150, 120, 80), true, function()
+			aktion("SteineAbladen")
+		end)
 
-	-- Bauen
-	knopf(inhalt, "Bauen  (Taste C)", Color3.fromRGB(230, 170, 40), true, function()
-		offen = nil
-		fenster.Visible = false
-		spieler:SetAttribute("FabrikBaumodus", true)
-	end).TextSize = 20
+		-- Bauen
+		knopf(inhalt, "Bauen  (Taste C)", Color3.fromRGB(230, 170, 40), true, function()
+			offen = nil
+			fenster.Visible = false
+			spieler:SetAttribute("FabrikBaumodus", true)
+		end).TextSize = 20
+	else
+		text(lager, grau("Ziegel abholen, Steine abladen und Maschinen aufstellen geht nur in der Fabrik. Kaufen und verbessern kannst du hier überall."), 14)
+	end
 	text(
 		inhalt,
 		grau("Die Steine kommen links aus der Steinannahme und müssen rechts in die Ziegelkiste. Reihenfolge: Schmelzofen, Formpresse, Kühler. Bänder dazwischen, Pfeile zeigen die Richtung."),
 		14
 	)
-	text(inhalt, string.format("Band: %.1f s pro Feld   ·   %d Steine pro Palette   ·   Maschinen x%.2f", w.BandZeit, w.Stapel, 1 / w.MaschinenFaktor), 14)
+	text(inhalt, string.format("Band: %.1f s pro Feld   ·   %d Steine pro Palette   ·   Maschinen-Tempo x%.2f", w.BandZeit, w.Stapel, 1 / w.MaschinenFaktor), 14)
 	local stromOk = (w.StromErzeugt or 0) >= (w.StromBedarf or 0)
 	text(inhalt, string.format('<font color="%s">Strom: %d erzeugt / %d gebraucht%s</font>', if stromOk then "#8CE08C" else "#FF8C6E", w.StromErzeugt or 0, w.StromBedarf or 0,
 		if stromOk then "" elseif (w.StromErzeugt or 0) == 0 then "  ·  Maschinen stehen still! Stell einen Dampfgenerator auf." else string.format("  ·  Maschinen laufen nur mit %d %%", math.floor((w.Strom or 0) * 100))), 14)
@@ -358,21 +382,68 @@ local function fabrikZeigen()
 	-- Maschinen kaufen
 	local k = karte(Color3.fromRGB(110, 170, 180))
 	text(k, "Maschinen", 18)
+	text(k, grau("Jede Maschine schafft nur so viele Steine auf einmal, wie dasteht. Mehr Steine auf der Palette = mehrere Durchgänge."), 13)
 	for _, maschine in F.Maschinen do
 		local besitz = daten.Fabrik.Besitz[maschine.Id] or 0
 		local aufgestellt = daten.Fabrik.Platziert[maschine.Id] or 0
 		local gesperrt = maschine.BrauchtFaehigkeit and not daten.Gelernt[maschine.BrauchtFaehigkeit]
+		local zuFrueh = maschine.AbLevel and (daten.Level or 1) < maschine.AbLevel
 		local info = "<b>" .. maschine.Name .. "</b>  (" .. aufgestellt .. " aufgestellt, " .. (besitz - aufgestellt) .. " übrig)\n" .. grau(maschine.Text)
 		if maschine.Zeit then
-			info ..= grau(string.format("  %.1f s", maschine.Zeit * w.MaschinenFaktor))
+			local kapazitaet = w.Kapazitaet and w.Kapazitaet[maschine.Id] or maschine.Kapazitaet or 1
+			info ..= "\n" .. string.format("<b>%d</b> auf einmal  ·  %.1f s pro Durchgang", kapazitaet, maschine.Zeit * w.MaschinenFaktor)
+			if maschine.Strom then
+				info ..= grau("  ·  Strom " .. maschine.Strom)
+			end
 		end
 		if gesperrt then
 			info ..= '\n<font color="#FFC878">Braucht die Fähigkeit ' .. GameConfig.faehigkeit(maschine.BrauchtFaehigkeit).Name .. "</font>"
+		end
+		if zuFrueh then
+			info ..= '\n<font color="#FFC878">Ab Level ' .. maschine.AbLevel .. " (du bist Level " .. (daten.Level or 1) .. ")</font>"
+			gesperrt = true
 		end
 		local menge = if maschine.Id == "Band" then 5 else 1
 		zeile(k, info, (if menge > 1 then menge .. "x  " else "") .. maschine.Preis * menge .. " Gold", not gesperrt and gold() >= maschine.Preis * menge, function()
 			aktion("MaschineKaufen", maschine.Id, menge)
 		end, maschine.Farbe)
+	end
+
+	-- Module für einzelne Maschinen
+	local mk = karte(Color3.fromRGB(240, 200, 50))
+	text(mk, "Module", 18)
+	text(mk, grau("Zusatzteile für eine einzelne Maschine, bis zu " .. F.MaxModule .. " pro Maschine. Einbauen im Baumodus: Modul wählen, auf die Maschine klicken, bestätigen."), 13)
+	for _, modul in F.Module do
+		local m = daten.Module and daten.Module[modul.Id] or { Besitz = 0, Benutzt = 0 }
+		local zuFrueh = modul.AbLevel and (daten.Level or 1) < modul.AbLevel
+		local info = "<b>" .. modul.Name .. "</b>  (" .. m.Benutzt .. " eingebaut, " .. (m.Besitz - m.Benutzt) .. " übrig)\n" .. grau(modul.Text)
+		if zuFrueh then
+			info ..= '\n<font color="#FFC878">Ab Level ' .. modul.AbLevel .. "</font>"
+		end
+		zeile(mk, info, modul.Preis .. " Gold", not zuFrueh and gold() >= modul.Preis, function()
+			aktion("ModulKaufen", modul.Id, 1)
+		end, modul.Farbe)
+	end
+
+	-- Hallenausbau: mehr Reihen zum Bauen
+	local a = F.Ausbau
+	local stufe = daten.Fabrik.Ausbau or 0
+	local ausbau = karte(Color3.fromRGB(200, 120, 80))
+	text(ausbau, "Halle ausbauen", 18)
+	text(ausbau, "Freie Reihen:  <b>" .. GameConfig.fabrikTiefe(stufe) .. " / " .. F.Tiefe .. "</b>  (je " .. F.Breite .. " Felder)", 15)
+	if stufe >= #a.Preise then
+		text(ausbau, grau("Die ganze Halle gehört dir."), 14)
+	else
+		local preis = a.Preise[stufe + 1]
+		local abLevel = a.AbLevel and a.AbLevel[stufe + 1]
+		local zuFrueh = abLevel and (daten.Level or 1) < abLevel
+		local info = "Ausbau " .. stufe + 1 .. "/" .. #a.Preise .. ":  +" .. a.ProStufe .. " Reihen im Süden der Halle"
+		if zuFrueh then
+			info ..= '\n<font color="#FFC878">Ab Level ' .. abLevel .. "</font>"
+		end
+		zeile(ausbau, info, preis .. " Gold", not zuFrueh and gold() >= preis, function()
+			aktion("Ausbauen")
+		end, Color3.fromRGB(200, 120, 80))
 	end
 
 	upgradesZeigen("Fabrik", "FabrikUpgrade")
@@ -392,7 +463,7 @@ local function zeigen()
 	if not offen or not daten then
 		return
 	end
-	if not daten.IstBesitzer then
+	if offen == "Arbeiterlager" and not daten.IstBesitzer then
 		titel.Text = offen
 		text(inhalt, "Das hier arbeitet gerade für " .. (daten.Besitzer or "jemand anderen") .. ".", 16)
 		return
@@ -528,5 +599,28 @@ UserInputService.InputBegan:Connect(function(eingabe, vomSpielBenutzt)
 		schliessenJetzt()
 	end
 end)
+
+-- Taste K (Handy: Knopf "Fabrik"): Fabrik-Fenster überall öffnen und schließen.
+-- Es bleibt offen, auch wenn man weiterläuft (offenBei = nil).
+local function fensterUmschalten()
+	if offen == "Fabrik" then
+		schliessenJetzt()
+		return
+	end
+	aktionEvent:FireServer("Daten")
+	offen = "Fabrik"
+	offenBei = nil
+	fenster.Visible = true
+	inhalt.CanvasPosition = Vector2.zero
+	zeigen()
+end
+
+TouchSteuerung.knopf("FabrikFenster", {
+	Text = "Fabrik",
+	Taste = FENSTER_TASTE,
+	Farbe = Color3.fromRGB(200, 120, 80),
+	Reihenfolge = 45,
+	Druecken = fensterUmschalten,
+})
 
 aktionEvent:FireServer("Daten")

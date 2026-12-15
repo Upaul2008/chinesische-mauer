@@ -21,6 +21,7 @@ local RunService = game:GetService("RunService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
 local FahrzeugModelle = require(script.Parent.FahrzeugModelle)
+local Kollision = require(script.Parent.Kollision)
 
 local Bus = GameConfig.Bus
 local HOEHE = 1.25 -- Höhe des Fahrgestells über null (Straße liegt bei 0.2)
@@ -154,7 +155,7 @@ end
 -- Den Bus bauen
 ----------------------------------------------------------------------
 
-local ordner = BauHelfer.neuerOrdner("Linienbus", workspace)
+local ordner = BauHelfer.neuerOrdner("Linienbus", workspace) -- heißt weiter so (die Postkutsche liegt darin)
 local bus = FahrzeugModelle.busBauen()
 local fahrgestell = bus.PrimaryPart
 
@@ -176,6 +177,8 @@ drehen.Parent = fahrgestell
 
 local abschnitt, anteil = wo(workspace:GetServerTimeNow())
 bus:PivotTo(abschnitt.Ort(anteil))
+Kollision.einrichten()
+Kollision.fahrzeug(bus) -- fährt durch Spieler und andere Wagen hindurch
 bus.Parent = ordner
 
 local function serverRechnet()
@@ -200,7 +203,7 @@ local tuer = bus:FindFirstChild("Boden")
 local einsteigen = Instance.new("ProximityPrompt")
 einsteigen.Name = "Einsteigen"
 einsteigen.ActionText = "Einsteigen"
-einsteigen.ObjectText = "Bus"
+einsteigen.ObjectText = "Postkutsche"
 einsteigen.KeyboardKeyCode = Enum.KeyCode.E
 einsteigen.MaxActivationDistance = 16
 einsteigen.RequiresLineOfSight = false
@@ -288,10 +291,10 @@ local function schilderAktualisieren(jetzt)
 	for nummer, text in schilder do
 		local istDa, sekunden, ziel = naechsterHalt(nummer, jetzt)
 		if istDa then
-			text.Text = "Bus nach " .. ziel .. ": Abfahrt in " .. uhrzeit(sekunden)
+			text.Text = "Kutsche nach " .. ziel .. ": Abfahrt in " .. uhrzeit(sekunden)
 			text.TextColor3 = Color3.fromRGB(120, 230, 120)
 		else
-			text.Text = "Bus nach " .. ziel .. " kommt in " .. uhrzeit(sekunden)
+			text.Text = "Kutsche nach " .. ziel .. " kommt in " .. uhrzeit(sekunden)
 			text.TextColor3 = Color3.new(1, 1, 1)
 		end
 	end

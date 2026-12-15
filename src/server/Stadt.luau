@@ -184,11 +184,12 @@ local function laden(modell, basis, info, maxBreite, maxTiefe)
 	Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, STOCKWERK)
 end
 
--- Fahrzeughändler: große, flache Halle mit Glasfront. Drinnen stehen alle Fahrzeuge zum Anschauen.
+-- Fahrzeughändler (Wagenhändler): große Halle über den ganzen Häuserblock.
+-- Drinnen stehen alle Wagen mit ihren Zugtieren in zwei Reihen zum Anschauen.
 local function halle(modell, basis, info, maxBreite, maxTiefe)
-	local breite = math.min(64, maxBreite)
-	local tiefe = math.min(30, maxTiefe)
-	local hoehe = 12
+	local breite = math.min(72, maxBreite)
+	local tiefe = math.min(80, maxTiefe)
+	local hoehe = 14
 	Ladeneinrichtung.huelle(modell, basis, breite, tiefe, hoehe, info.Farbe)
 	Deko.dach(modell, basis * CFrame.new(0, hoehe, tiefe / 2), breite, tiefe, 6, Deko.Farben.DachBlau, { perle = true })
 	ladenSchild(modell, basis, info.Name, 24, hoehe - 1.6)
@@ -341,10 +342,14 @@ function Stadt.bauen(karte)
 			modell.Parent = laedenOrdner
 			if grosserLaden.Id == "Kasino" then
 				KasinoBau.bauen(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, maxTiefe)
+			elseif ausBlock then
+				-- Der Wagenhändler nimmt den ganzen Block (beide Reihen), sonst passen die Wagen nicht hinein
+				halle(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, reihenTiefe * 2 - 2 * GEHWEG - 2)
+				return true
 			else
 				halle(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, maxTiefe)
 			end
-			-- Auf der anderen Hälfte des Blocks: Parkplatz für die Autos
+			-- Auf der anderen Hälfte des Blocks: Parkplatz
 			if ausBlock then
 				local parkZ = vorderZ + richtung * (reihenTiefe * 1.5 - GEHWEG)
 				parkplatz(Vector3.new(mitteX, 0, parkZ), Vector3.new(reihenBreite - 6, 0, reihenTiefe - 6), stadtOrdner)

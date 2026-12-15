@@ -215,7 +215,7 @@ local function runde(s, bruchId)
 	local grabZeit = n / proSchlag * pause
 	zeit += grabZeit + A.GrubeExtra
 	if ladung > 0 then
-		zeit += ladung * G.Beladen.ZeitProStein * 2 -- Beladen und Abladen
+		zeit += math.min(ladung * G.Beladen.Takt, G.Beladen.DauerMax) * 2 -- Beladen und Abladen
 		-- Für Ladungen muss man mehrmals den Rucksack füllen und zum Auto laufen
 		zeit += math.ceil(ladung / tragen) * 6
 	end
@@ -280,7 +280,10 @@ local function automatik(s)
 	local langsamste = 0
 	for _, m in F.Maschinen do
 		if m.Zeit and (m.Id == "Ofen" or m.Id == "Presse" or m.Id == "Kuehler") then
-			langsamste = math.max(langsamste, m.Zeit * faktor(s, "MaschinenZeit"))
+			-- kleine Maschinen schaffen nur ein paar Steine auf einmal (Kapazität, Gruppen-Upgrades)
+			local kapazitaet = if G.maschinenKapazitaet then G.maschinenKapazitaet(m, s.Upgrades) else stapel
+			local zeit = if G.paletteZeit then G.paletteZeit(m, stapel, kapazitaet, faktor(s, "MaschinenZeit")) else m.Zeit * faktor(s, "MaschinenZeit")
+			langsamste = math.max(langsamste, zeit)
 		end
 	end
 	langsamste = math.max(langsamste, F.BandZeit * faktor(s, "BandZeit"))
