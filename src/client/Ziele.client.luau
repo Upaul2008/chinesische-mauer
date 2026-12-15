@@ -287,7 +287,8 @@ end
 -- Wo ist das Ziel gerade? Gibt Position und Namen zurück (oder nil).
 local function zielFinden(ziel)
 	if ziel == "Grube" then
-		return GameConfig.Zonen.Steinbruch.Position + Vector3.new(0, 2, 0), "Grube"
+		-- der Alte Steinbruch auf der eigenen Parzelle
+		return GameConfig.bruchMitte(GameConfig.Steinbrueche[1], GameConfig.parzelleVon(spieler)) + Vector3.new(0, 2, 0), "Grube"
 	elseif ziel == "Werkstatt" then
 		return GameConfig.Zonen.Verarbeitung.Position + Vector3.new(0, 2, 0), "Werkstatt"
 	elseif ziel == "Station" then
@@ -307,11 +308,14 @@ local function zielFinden(ziel)
 		end
 		return GameConfig.Zonen.Verarbeitung.Position, station.Name
 	elseif ziel == "Mauer" then
-		local mauerZiel = workspace:FindFirstChild("MauerZiel")
+		-- das Ziel auf der eigenen Mauer (MauerSlots legt pro Spieler eine Mauer an)
+		local mauern = workspace:FindFirstChild("MauerStrecke") and workspace.MauerStrecke:FindFirstChild("Mauern")
+		local eigene = mauern and mauern:FindFirstChild("Mauer_" .. GameConfig.parzelleVon(spieler))
+		local mauerZiel = eigene and eigene:FindFirstChild("MauerZiel")
 		if mauerZiel and mauerZiel:IsA("BasePart") then
 			return mauerZiel.Position, "Mauer"
 		end
-		return GameConfig.Zonen.Mauer.Position, "Mauer"
+		return GameConfig.Zonen.Mauer.Position + Vector3.new(0, 0, GameConfig.parzelleZ(GameConfig.parzelleVon(spieler))), "Mauer"
 	elseif type(ziel) == "string" and ziel:sub(1, 6) == "Laden:" then
 		local ladenId = ziel:sub(7)
 		for _, eingang in CollectionService:GetTagged(GameConfig.Tags.Laden) do

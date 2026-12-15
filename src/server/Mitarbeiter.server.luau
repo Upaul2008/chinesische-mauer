@@ -1,6 +1,8 @@
 -- Mitarbeiter: Steinhauer und Träger arbeiten von selbst für dich.
 --
--- Am Steinbruch steht das Arbeiterlager (Hütte mit Schild) und daneben das Steinlager (große Holzkiste).
+-- Jede Parzelle (GameConfig.Parzellen) hat am Ende ihrer Steinbruch-Reihe ein eigenes Arbeiterlager
+-- (Hütte mit Schild) und daneben das Steinlager (große Holzkiste). Es arbeitet nur für den Spieler,
+-- dem die Parzelle gerade gehört.
 --   Hütte, "Mitarbeiter" (E): Fenster zum Einstellen und Verbessern (src/client/Automatik.client.luau)
 --   Steinlager, "Steine nehmen" (E): Steine aus dem Lager in deinen Rucksack
 --
@@ -25,9 +27,9 @@ local Automatik = require(script.Parent.Automatik)
 local Fortschritt = require(script.Parent.Fortschritt)
 local BauHelfer = require(script.Parent.BauHelfer)
 local TraegerWeg = require(ReplicatedStorage.Shared.TraegerWeg)
+local Parzellen = require(script.Parent.Parzellen)
 
 local Einstellungen = GameConfig.Mitarbeiter
-local zone = GameConfig.Zonen.Arbeiterlager
 
 ----------------------------------------------------------------------
 -- Kleine Bau-Helfer
@@ -83,10 +85,28 @@ local STROH = Color3.fromRGB(215, 185, 110)
 -- Arbeiterlager und Steinlager bauen
 ----------------------------------------------------------------------
 
-local ordner = BauHelfer.neuerOrdner("Arbeiterlager", workspace)
-local figurenOrdner = BauHelfer.neuerOrdner("Mitarbeiter", workspace)
+local hauptOrdner = BauHelfer.neuerOrdner("Arbeiterlager", workspace)
+local hauptFiguren = BauHelfer.neuerOrdner("Mitarbeiter", workspace)
 
-local mitte = zone.Position
+local lager = {} -- [parzelle] = { Parzelle, Mitte, Ordner, Figuren, LagerSteine, LagerText, Hauer, Traeger, Angefangen, Pfad }
+
+local function lagerVon(spieler)
+	local parzelle = spieler and spieler.Parent and Parzellen.von(spieler)
+	return parzelle and lager[parzelle]
+end
+
+local lagerAnzeigen -- kommt weiter unten
+
+local function lagerBauen(parzelle)
+local L = { Parzelle = parzelle, Hauer = {}, Traeger = {}, Angefangen = 0, LagerSteine = {} }
+lager[parzelle] = L
+local ordner = BauHelfer.neuerOrdner("Arbeiterlager_" .. parzelle, hauptOrdner)
+L.Ordner = ordner
+L.Figuren = BauHelfer.neuerOrdner("Mitarbeiter_" .. parzelle, hauptFiguren)
+L.Figuren:SetAttribute("Parzelle", parzelle)
+
+local mitte = GameConfig.arbeiterlagerMitte(parzelle)
+L.Mitte = mitte
 -- Die Hütte (westliche Hälfte), Tür nach Süden zur Straße
 local huetteMitte = CFrame.new(mitte + Vector3.new(-6, 0, -2))
 do
@@ -132,7 +152,7 @@ do
 	label.Font = Enum.Font.GothamBold
 	label.TextScaled = true
 	label.TextColor3 = Color3.fromRGB(255, 220, 120)
-	label.Text = "Arbeiterlager"
+	label.Text = "Arbeiterlager " .. parzelle
 	label.Parent = gui
 end
 
@@ -150,8 +170,7 @@ huettePrompt.Parent = pult
 
 -- Das Steinlager: eine große Holzkiste (östliche Hälfte), vorne an der Straße
 local lagerCF = CFrame.new(mitte + TraegerWeg.LagerVersatz)
-local lagerSteine = {} -- Steine in der Kiste, die je nach Füllstand sichtbar werden
-local lagerText
+local lagerSteine = L.LagerSteine -- Steine in der Kiste, die je nach Füllstand sichtbar werden
 do
 	local kiste = Instance.new("Model")
 	kiste.Name = "Steinlager"
@@ -184,7 +203,7 @@ do
 	end
 	local anzeige = geist(teil("Anzeige", Vector3.new(1, 1, 1), lagerCF * CFrame.new(0, 7, 0), Color3.new(1, 1, 1), nil, kiste))
 	anzeige.Transparency = 1
-	lagerText = schild("Steinlager", Color3.fromRGB(255, 230, 160), anzeige)
+	L.LagerText = schild("Steinlager", Color3.fromRGB(255, 230, 160), anzeige)
 end
 
 local lagerPrompt = Instance.new("ProximityPrompt")
@@ -198,9 +217,45 @@ local promptTeil = geist(teil("PromptTeil", Vector3.new(1, 1, 1), lagerCF * CFra
 promptTeil.Transparency = 1
 lagerPrompt.Parent = promptTeil
 
+lagerPrompt.Triggered:Connect(function(spieler)
+	if spieler ~= Parzellen.besitzer(parzelle) then
+		Automatik.meldung(spieler, "Das ist nicht dein Steinlager. Deins steht auf deiner eigenen Parzelle.")
+		return
+	end
+	local d = Automatik.holen(spieler)
+	if Automatik.summe(d.Steinlager) == 0 then
+		Automatik.meldung(spieler, "Das Steinlager ist leer. Stell Steinhauer ein, dann füllt es sich von selbst.")
+		return
+	end
+	local genommen = Automatik.insInventar(spieler, d.Steinlager)
+	if genommen == 0 then
+		Automatik.meldung(spieler, "Dein Rucksack ist voll!")
+	else
+		Automatik.meldung(spieler, "+" .. genommen .. " Steine aus dem Steinlager")
+	end
+	lagerAnzeigen(L)
+	Automatik.geaendert(spieler)
+end)
+
+huettePrompt.Triggered:Connect(function(spieler)
+	if spieler ~= Parzellen.besitzer(parzelle) then
+		Automatik.meldung(spieler, "Das ist nicht dein Arbeiterlager. Deins steht auf deiner eigenen Parzelle.")
+		return
+	end
+	Automatik.senden(spieler)
+	Automatik.OeffnenEvent:FireClient(spieler, "Arbeiterlager")
+end)
+return L
+end
+
+for parzelle = 1, GameConfig.Parzellen.Anzahl do
+	lagerBauen(parzelle)
+end
+
 -- Steinlager-Anzeige und sichtbare Steine an den Füllstand anpassen
-local function lagerAnzeigen()
-	local besitzer = Automatik.besitzer()
+function lagerAnzeigen(L)
+	local lagerText, lagerSteine = L.LagerText, L.LagerSteine
+	local besitzer = Parzellen.besitzer(L.Parzelle)
 	if not besitzer then
 		lagerText.Text = "Steinlager"
 		for _, stein in lagerSteine do
@@ -231,30 +286,7 @@ local function lagerAnzeigen()
 	end
 end
 
-lagerPrompt.Triggered:Connect(function(spieler)
-	if spieler ~= Automatik.besitzer() then
-		Automatik.meldung(spieler, "Das Steinlager gehört " .. (Automatik.besitzer() and Automatik.besitzer().DisplayName or "jemand anderem") .. ".")
-		return
-	end
-	local d = Automatik.holen(spieler)
-	if Automatik.summe(d.Steinlager) == 0 then
-		Automatik.meldung(spieler, "Das Steinlager ist leer. Stell Steinhauer ein, dann füllt es sich von selbst.")
-		return
-	end
-	local genommen = Automatik.insInventar(spieler, d.Steinlager)
-	if genommen == 0 then
-		Automatik.meldung(spieler, "Dein Rucksack ist voll!")
-	else
-		Automatik.meldung(spieler, "+" .. genommen .. " Steine aus dem Steinlager")
-	end
-	lagerAnzeigen()
-	Automatik.geaendert(spieler)
-end)
 
-huettePrompt.Triggered:Connect(function(spieler)
-	Automatik.senden(spieler)
-	Automatik.OeffnenEvent:FireClient(spieler, "Arbeiterlager")
-end)
 
 ----------------------------------------------------------------------
 -- Figuren: chinesische Arbeiter mit Strohhut (Dǒulì), Tunika, roter Schärpe und Zopf
@@ -425,37 +457,40 @@ local function figurHinstellen(modell, cf)
 end
 
 ----------------------------------------------------------------------
--- Steinhauer am Rand der Grube
+-- Steinhauer am Rand der Grube (am besten freigeschalteten Steinbruch der eigenen Parzelle)
 ----------------------------------------------------------------------
 
-local grube = GameConfig.Zonen.Steinbruch.Position
-local randAbstand = GameConfig.Grube.Laenge / 2 + 4 -- so weit vom Mittelpunkt der Grube stehen sie
-
 -- Stellplätze: abwechselnd am Nord- und Südrand, schauen zur Grube
-local hauerPlaetze = {}
-for i = 1, 10 do
-	local seite = if i % 2 == 1 then -1 else 1
-	local spalte = math.ceil(i / 2) -- 1 bis 5
-	local x = grube.X + (spalte - 3) * 7
-	local position = Vector3.new(x, 3.3, grube.Z + seite * randAbstand)
-	hauerPlaetze[i] = CFrame.lookAt(position, Vector3.new(x, 3.3, grube.Z))
+local function hauerPlaetze(L, spieler)
+	local bruch = if spieler then Automatik.besterBruch(spieler) else GameConfig.Steinbrueche[1]
+	local grube = GameConfig.bruchMitte(bruch, L.Parzelle)
+	local randAbstand = bruch.Laenge / 2 + 4 -- so weit vom Mittelpunkt der Grube stehen sie
+	local plaetze = {}
+	for i = 1, 10 do
+		local seite = if i % 2 == 1 then -1 else 1
+		local spalte = math.ceil(i / 2) -- 1 bis 5
+		local x = grube.X + (spalte - 3) * 7
+		local position = Vector3.new(x, 3.3, grube.Z + seite * randAbstand)
+		plaetze[i] = CFrame.lookAt(position, Vector3.new(x, 3.3, grube.Z))
+	end
+	return plaetze, bruch.Id
 end
 
-local hauer = {} -- Liste von Modellen
-
-local function hauerEntfernen()
-	for _, h in hauer do
+local function hauerEntfernen(L)
+	for _, h in L.Hauer do
 		h:Destroy()
 	end
-	hauer = {}
+	L.Hauer = {}
 end
 
-local function hauerBauen(anzahl)
-	hauerEntfernen()
+local function hauerBauen(L, anzahl, spieler)
+	hauerEntfernen(L)
 	local zufall = Random.new(11)
-	for i = 1, math.min(anzahl, #hauerPlaetze) do
+	local plaetze, bruchId = hauerPlaetze(L, spieler)
+	L.HauerBruch = bruchId
+	for i = 1, math.min(anzahl, #plaetze) do
 		local modell = figurBauen("Steinhauer", zufall)
-		local platz = hauerPlaetze[i]
+		local platz = plaetze[i]
 		-- Ein Felsbrocken vor dem Steinhauer, an dem er arbeitet, und ein kleiner Haufen daneben
 		local fels = geist(teil("Fels", Vector3.new(2.6, 2.2, 2.4), platz * CFrame.new(0.6, -2.4, -3.6) * CFrame.Angles(0.3, 0.7, 0.2), Color3.fromRGB(125, 120, 112), Enum.Material.Slate, modell))
 		fels.CanCollide = true
@@ -465,9 +500,10 @@ local function hauerBauen(anzahl)
 		-- Takt und Startzeit, damit nicht alle im Gleichschritt hacken
 		modell:SetAttribute("Takt", zufall:NextNumber(1.1, 1.5))
 		modell:SetAttribute("Versetzt", zufall:NextNumber(0, 2))
-		modell.Parent = figurenOrdner
+		modell:SetAttribute("Parzelle", L.Parzelle)
+		modell.Parent = L.Figuren
 		figurHinstellen(modell, platz)
-		table.insert(hauer, modell)
+		table.insert(L.Hauer, modell)
 	end
 end
 
@@ -475,27 +511,25 @@ end
 -- Träger mit Schulterstange und zwei Körben
 ----------------------------------------------------------------------
 
-local pfad = nil
+local karteFertig = false
 
-local function holePfad()
-	if not pfad then
-		pfad = TraegerWeg.berechnen()
+local function holePfad(L)
+	if not L.Pfad then
+		L.Pfad = TraegerWeg.berechnen(L.Parzelle)
 	end
-	return pfad
+	return L.Pfad
 end
 
 -- Für die Rechnung "Während du weg warst": eine ganze Fahrt hin und zurück, plus Laden
 Automatik.fahrtDauer = function(werte)
-	return 2 * holePfad().Laenge / werte.TraegerTempo + 6
+	return 2 * holePfad(lager[1]).Laenge / werte.TraegerTempo + 6
 end
 
-local traeger = {} -- Liste von { Modell, Steine = { Teile }, Phase, Start, Dauer, Ladung, Nummer }
-
-local function traegerEntfernen()
-	for _, t in traeger do
+local function traegerEntfernen(L)
+	for _, t in L.Traeger do
 		t.Modell:Destroy()
 	end
-	traeger = {}
+	L.Traeger = {}
 end
 
 -- Phase am Model eintragen: Daraus rechnet der Client, wo der Träger gerade läuft
@@ -506,8 +540,8 @@ local function phaseSetzen(t, phase, start, dauer)
 	t.Modell:SetAttribute("Dauer", dauer)
 end
 
-local function traegerBauen(anzahl)
-	traegerEntfernen()
+local function traegerBauen(L, anzahl)
+	traegerEntfernen(L)
 	local zufall = Random.new(23)
 	local jetzt = workspace:GetServerTimeNow()
 	for i = 1, anzahl do
@@ -518,21 +552,22 @@ local function traegerBauen(anzahl)
 				table.insert(steine, t)
 			end
 		end
-		modell.Parent = figurenOrdner
-		local start, richtung = TraegerWeg.punkt(holePfad(), 0)
+		modell:SetAttribute("Parzelle", L.Parzelle) -- der Client sucht damit den richtigen Weg
+		modell.Parent = L.Figuren
+		local start, richtung = TraegerWeg.punkt(holePfad(L), 0)
 		figurHinstellen(modell, CFrame.lookAt(start + Vector3.new(0, 3, 0), start + Vector3.new(0, 3, 0) + richtung))
 		local t = { Modell = modell, Steine = steine, Ladung = {}, Nummer = i }
 		phaseSetzen(t, "Warten", jetzt + (i - 1) * 3, 0) -- nicht alle gleichzeitig losschicken
-		table.insert(traeger, t)
+		table.insert(L.Traeger, t)
 	end
 end
 
 -- Was gerade in den Körben liegt (zum Speichern: kommt zurück ins Steinlager)
-local letzterBesitzer = Automatik.besitzer() -- für wen die Träger gerade laufen
 Automatik.karrenLadung = function(spieler)
 	local summe = {}
-	if spieler == letzterBesitzer then
-		for _, t in traeger do
+	local L = lagerVon(spieler)
+	if L and L.Spieler == spieler then
+		for _, t in L.Traeger do
 			for id, n in t.Ladung do
 				Automatik.dazu(summe, id, n)
 			end
@@ -560,18 +595,18 @@ local function koerbeFuellen(t)
 end
 
 -- Alle 0,2 Sekunden: Ist ein Träger angekommen? Dann laden, abladen oder umkehren.
--- (Das Laufen selbst zeigt der Client.)
-local function traegerSchritt()
-	local besitzer = Automatik.besitzer()
-	if not besitzer or #traeger == 0 then
+-- (Das Laufen selbst zeigt der Client.) Die Steine kommen ins Fabriklager des Besitzers.
+local function traegerSchritt(L)
+	local besitzer = L.Spieler
+	if not besitzer or #L.Traeger == 0 then
 		return
 	end
 	local d = Automatik.holen(besitzer)
 	local werte = Automatik.werte(besitzer)
 	local jetzt = workspace:GetServerTimeNow()
-	local p = holePfad()
+	local p = holePfad(L)
 
-	for _, t in traeger do
+	for _, t in L.Traeger do
 		local vergangen = jetzt - t.Start
 		if t.Phase == "Warten" then
 			-- am Steinlager: aufladen, sobald Steine da sind
@@ -580,7 +615,7 @@ local function traegerSchritt()
 				if gesamt > 0 then
 					t.Ladung = ladung
 					koerbeFuellen(t)
-					lagerAnzeigen()
+					lagerAnzeigen(L)
 					Automatik.geaendert(besitzer)
 					phaseSetzen(t, "Hin", jetzt, p.Laenge / werte.TraegerTempo)
 				else
@@ -608,14 +643,13 @@ local function traegerSchritt()
 		end
 	end
 end
+
 ----------------------------------------------------------------------
 -- Steinhauer: alle paar Sekunden ein Stein ins Steinlager
 ----------------------------------------------------------------------
 
-local angefangen = 0 -- angefangene Steine (Bruchteile)
-
-local function hauerArbeiten(sekunden)
-	local besitzer = Automatik.besitzer()
+local function hauerArbeiten(L, sekunden)
+	local besitzer = L.Spieler
 	if not besitzer then
 		return
 	end
@@ -625,19 +659,19 @@ local function hauerArbeiten(sekunden)
 		return
 	end
 	local werte = Automatik.werte(besitzer)
-	angefangen += anzahl * werte.SteineProMinute / 60 * sekunden
+	L.Angefangen += anzahl * werte.SteineProMinute / 60 * sekunden
 	local neu = false
-	while angefangen >= 1 do
-		angefangen -= 1
+	while L.Angefangen >= 1 do
+		L.Angefangen -= 1
 		if Automatik.summe(d.Steinlager) < werte.LagerGroesse then
 			Automatik.dazu(d.Steinlager, Automatik.zufallsStein(werte.HauerLage, werte.Bruch), 1)
 			neu = true
 		else
-			angefangen = 0 -- Lager voll: Die Steinhauer machen Pause
+			L.Angefangen = 0 -- Lager voll: Die Steinhauer machen Pause
 		end
 	end
 	if neu then
-		lagerAnzeigen()
+		lagerAnzeigen(L)
 		Automatik.geaendert(besitzer)
 	end
 end
@@ -646,58 +680,81 @@ end
 -- Alles neu aufbauen (Spielstand geladen, Rebirth, Mitarbeiter eingestellt, neuer Besitzer)
 ----------------------------------------------------------------------
 
-local function aufbauen()
-	local besitzer = Automatik.besitzer()
+local function aufbauen(L)
+	if not karteFertig then
+		return -- der Weg braucht die fertige Karte (Bodenhöhe)
+	end
+	local besitzer = L.Spieler
 	local d = besitzer and Automatik.holen(besitzer)
 	local hauerAnzahl = d and d.Mitarbeiter.Steinhauer or 0
 	local traegerAnzahl = d and d.Mitarbeiter.Traeger or 0
-	if #hauer ~= hauerAnzahl then
-		hauerBauen(hauerAnzahl)
+	-- Neuer Steinbruch freigeschaltet? Dann ziehen die Steinhauer dorthin um.
+	local bruchId = if besitzer then Automatik.besterBruch(besitzer).Id else nil
+	if #L.Hauer ~= hauerAnzahl or (hauerAnzahl > 0 and L.HauerBruch ~= bruchId) then
+		hauerBauen(L, hauerAnzahl, besitzer)
 	end
-	if #traeger ~= traegerAnzahl then
+	if #L.Traeger ~= traegerAnzahl then
 		-- Ladungen, die gerade unterwegs sind, gehen zurück ins Steinlager
 		if d then
-			for _, t in traeger do
+			for _, t in L.Traeger do
 				for id, n in t.Ladung do
 					Automatik.dazu(d.Steinlager, id, n)
 				end
 			end
 		end
-		traegerBauen(traegerAnzahl)
+		traegerBauen(L, traegerAnzahl)
 	end
-	lagerAnzeigen()
+	lagerAnzeigen(L)
 end
 
 Automatik.NeuAufbauen.Event:Connect(function(spieler)
-	if spieler == Automatik.besitzer() then
+	local L = lagerVon(spieler)
+	if L and L.Spieler == spieler then
 		-- Nach Rebirth oder Laden: Träger sind leer (die Lager wurden neu gesetzt)
-		traegerEntfernen()
-		aufbauen()
+		traegerEntfernen(L)
+		aufbauen(L)
 	end
 end)
-Automatik.BesitzerGeaendert.Event:Connect(function(neuer)
-	-- Ladungen in den Körben gehören dem alten Besitzer: zurück in sein Steinlager
-	if letzterBesitzer then
-		local alt = Automatik.holen(letzterBesitzer)
-		for _, t in traeger do
-			for id, n in t.Ladung do
-				Automatik.dazu(alt.Steinlager, id, n)
-			end
+
+-- Neuer Spieler auf der Parzelle: Das Lager arbeitet ab jetzt für ihn
+Parzellen.Zugewiesen.Event:Connect(function(spieler, parzelle)
+	local L = lager[parzelle]
+	L.Spieler = spieler
+	L.Angefangen = 0
+	traegerEntfernen(L)
+	hauerEntfernen(L)
+	aufbauen(L)
+end)
+for parzelle, spieler in Parzellen.alle() do
+	lager[parzelle].Spieler = spieler
+end
+
+-- Spieler weg: Seine Körbe hat der DataStore beim Speichern schon zurück ins Steinlager gezählt
+Parzellen.Freigegeben.Event:Connect(function(parzelle)
+	local L = lager[parzelle]
+	L.Spieler = nil
+	traegerEntfernen(L)
+	hauerEntfernen(L)
+	lagerAnzeigen(L)
+end)
+
+-- Ein neuer Steinbruch wurde freigeschaltet: Steinhauer ziehen um
+Players.PlayerAdded:Connect(function(spieler)
+	spieler:GetAttributeChangedSignal("Steinbrueche"):Connect(function()
+		local L = lagerVon(spieler)
+		if L and L.Spieler == spieler then
+			aufbauen(L)
 		end
-	end
-	letzterBesitzer = neuer
-	traegerEntfernen()
-	hauerEntfernen()
-	aufbauen()
+	end)
 end)
 
 ----------------------------------------------------------------------
 -- Was der Spieler im Fenster drückt
 ----------------------------------------------------------------------
 
-local function nahAmLager(spieler)
+local function nahAmLager(spieler, L)
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-	return wurzel ~= nil and (wurzel.Position - mitte).Magnitude < 30
+	return wurzel ~= nil and (wurzel.Position - L.Mitte).Magnitude < 30
 end
 
 Automatik.AktionEvent.OnServerEvent:Connect(function(spieler, aktion, extra)
@@ -708,11 +765,11 @@ Automatik.AktionEvent.OnServerEvent:Connect(function(spieler, aktion, extra)
 	if aktion ~= "Einstellen" and aktion ~= "LagerUpgrade" then
 		return -- andere Aktionen gehören zur Fabrik
 	end
-	if spieler ~= Automatik.besitzer() then
-		Automatik.meldung(spieler, "Das Arbeiterlager arbeitet gerade für " .. (Automatik.besitzer() and Automatik.besitzer().DisplayName or "jemand anderen") .. ".")
+	local L = lagerVon(spieler)
+	if not L then
 		return
 	end
-	if not nahAmLager(spieler) then
+	if not nahAmLager(spieler, L) then
 		Automatik.meldung(spieler, "Geh näher an das Arbeiterlager.")
 		return
 	end
@@ -741,7 +798,7 @@ Automatik.AktionEvent.OnServerEvent:Connect(function(spieler, aktion, extra)
 		gold.Value -= preis
 		d.Mitarbeiter[art.Id] = anzahl + 1
 		Automatik.meldung(spieler, "Ein neuer " .. art.Name .. " fängt an zu arbeiten!")
-		aufbauen()
+		aufbauen(L)
 	elseif aktion == "LagerUpgrade" and type(extra) == "string" then
 		local upgrade = GameConfig.upgrade(extra)
 		if not upgrade or upgrade.Station ~= "Arbeiterlager" then
@@ -751,7 +808,7 @@ Automatik.AktionEvent.OnServerEvent:Connect(function(spieler, aktion, extra)
 		if text then
 			Automatik.meldung(spieler, text)
 		end
-		lagerAnzeigen()
+		lagerAnzeigen(L)
 	end
 	Automatik.geaendert(spieler)
 end)
@@ -763,14 +820,18 @@ end)
 task.spawn(function()
 	while true do
 		task.wait(0.2)
-		traegerSchritt()
+		for _, L in lager do
+			traegerSchritt(L)
+		end
 	end
 end)
 
 task.spawn(function()
 	while true do
 		task.wait(1)
-		hauerArbeiten(1)
+		for _, L in lager do
+			hauerArbeiten(L, 1)
+		end
 	end
 end)
 
@@ -778,12 +839,11 @@ end)
 task.defer(function()
 	workspace:WaitForChild("Karte", 30)
 	task.wait(1)
-	pfad = TraegerWeg.berechnen()
-	aufbauen()
-end)
-
-Players.PlayerAdded:Connect(function()
-	lagerAnzeigen()
+	karteFertig = true
+	for _, L in lager do
+		L.Pfad = TraegerWeg.berechnen(L.Parzelle)
+		aufbauen(L)
+	end
 end)
 
 print("[Server] Mitarbeiter bereit")

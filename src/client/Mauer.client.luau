@@ -191,10 +191,10 @@ RunService.Heartbeat:Connect(function()
 	end
 	letzteAnzeige = os.clock()
 
-	local fertig = ReplicatedStorage:GetAttribute("MauerAbschnitte") or 0
-	local gesetzt = ReplicatedStorage:GetAttribute("MauerGesetzt") or 0
-	local proAbschnitt = ReplicatedStorage:GetAttribute("MauerProAbschnitt") or 1
-	local meter = ReplicatedStorage:GetAttribute("MauerMeter") or 0
+	local fertig = spieler:GetAttribute("MauerAbschnitte") or 0
+	local gesetzt = spieler:GetAttribute("MauerGesetzt") or 0
+	local proAbschnitt = spieler:GetAttribute("MauerProAbschnitt") or 1
+	local meter = spieler:GetAttribute("MauerMeter") or 0
 	local prozent = math.floor(gesetzt / proAbschnitt * 100)
 	local ziel = GameConfig.rebirthZiel(spieler:GetAttribute("Rebirths") or 0)
 
@@ -220,7 +220,7 @@ RunService.Heartbeat:Connect(function()
 	end
 
 	-- Weit weg vom Bauende? Dann zeigen, wie weit
-	local endeX = ReplicatedStorage:GetAttribute("MauerEndeX")
+	local endeX = spieler:GetAttribute("MauerEndeX")
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
 	if endeX and wurzel then
 		local abstand = math.abs(endeX - wurzel.Position.X)

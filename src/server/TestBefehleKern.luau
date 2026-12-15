@@ -456,9 +456,9 @@ neu({
 ----------------------------------------------------------------------
 
 -- Wie viele Plätze im aktuellen Abschnitt sind noch frei?
-local function freiePlaetze()
+local function freiePlaetze(spieler)
 	local frei = 0
-	for _, slot in MauerSlots.aktuelleSlots() do
+	for _, slot in MauerSlots.aktuelleSlots(spieler) do
 		if not slot:GetAttribute("Belegt") then
 			frei += 1
 		end
@@ -467,10 +467,10 @@ local function freiePlaetze()
 end
 
 -- So viele Ziegel einzeln setzen (wie ein Spieler, also mit allem, was dabei passiert)
-local function ziegelSetzen(art, anzahl)
+local function ziegelSetzen(spieler, art, anzahl)
 	local fertig = nil
 	for i = 1, anzahl do
-		local _, abschnittFertig = MauerSlots.setzen(art, false)
+		local _, abschnittFertig = MauerSlots.setzen(spieler, art, false)
 		fertig = abschnittFertig or fertig
 		if abschnittFertig then
 			break
@@ -479,7 +479,7 @@ local function ziegelSetzen(art, anzahl)
 			task.wait() -- dem Server kurz Luft lassen
 		end
 	end
-	MauerSlots.Geladen:Fire() -- Mauer.server sucht den nächsten freien Platz
+	MauerSlots.Geladen:Fire(spieler) -- Mauer.server sucht den nächsten freien Platz
 	return fertig
 end
 
@@ -493,12 +493,12 @@ neu({
 	end,
 	Ausfuehren = function(spieler, _, optionId)
 		local art = GameConfig.steinart(optionId or "") or GameConfig.Steinarten[1]
-		local fertig = ziegelSetzen(art, freiePlaetze())
+		local fertig = ziegelSetzen(spieler, art, freiePlaetze(spieler))
 		-- Meilensteine (aus dem Meilenstein-Zweig) feiern, wenn es dieses Event gibt
 		if fertig and MauerSlots.AbschnittFertig then
 			MauerSlots.AbschnittFertig:Fire(spieler, fertig)
 		end
-		return "Abschnitt " .. tostring(fertig or MauerSlots.fertigeAbschnitte()) .. " ist fertig."
+		return "Abschnitt " .. tostring(fertig or MauerSlots.fertigeAbschnitte(spieler)) .. " ist fertig."
 	end,
 })
 
@@ -507,10 +507,10 @@ neu({
 	Kategorie = "Mauer",
 	Name = "Abschnitt bis auf 1 Ziegel füllen",
 	Text = "Dann setzt du den letzten Ziegel selbst und siehst, was beim Fertigwerden passiert.",
-	Ausfuehren = function()
-		local frei = freiePlaetze()
+	Ausfuehren = function(spieler)
+		local frei = freiePlaetze(spieler)
 		if frei > 1 then
-			ziegelSetzen(GameConfig.Steinarten[1], frei - 1)
+			ziegelSetzen(spieler, GameConfig.Steinarten[1], frei - 1)
 		end
 		return "Noch 1 Platz frei. Setz den letzten Ziegel mit E!"
 	end,
@@ -528,13 +528,13 @@ neu({
 	Ausfuehren = function(spieler, zahl, optionId)
 		zahl = math.clamp(zahl or 1, 1, 200)
 		local art = GameConfig.steinart(optionId or "") or GameConfig.Steinarten[1]
-		local stand = MauerSlots.speichern()
+		local stand = MauerSlots.speichern(spieler)
 		local arten = stand.Arten or {}
 		for i = 1, zahl do
 			arten[stand.Abschnitte + i] = art.Id
 		end
-		MauerSlots.laden({ Format = 2, Abschnitte = stand.Abschnitte + zahl, Arten = arten, Aktuell = {} })
-		return "Die Mauer hat jetzt " .. MauerSlots.fertigeAbschnitte() .. " fertige Abschnitte."
+		MauerSlots.laden(spieler, { Format = 2, Abschnitte = stand.Abschnitte + zahl, Arten = arten, Aktuell = {} })
+		return "Die Mauer hat jetzt " .. MauerSlots.fertigeAbschnitte(spieler) .. " fertige Abschnitte."
 	end,
 })
 
@@ -543,8 +543,8 @@ neu({
 	Kategorie = "Mauer",
 	Name = "Ganze Mauer abreißen",
 	Gefaehrlich = true,
-	Ausfuehren = function()
-		MauerSlots.zuruecksetzen()
+	Ausfuehren = function(spieler)
+		MauerSlots.zuruecksetzen(spieler)
 		return "Die Mauer ist weg. Du fängst bei Abschnitt 1 an."
 	end,
 })
@@ -607,7 +607,11 @@ local function teleportZiele()
 	if type(GameConfig.Steinbrueche) == "table" then
 		for _, bruch in GameConfig.Steinbrueche do
 			if typeof(bruch.Position) == "Vector3" then
-				dazu("Bruch_" .. bruch.Id, "Steinbruch: " .. (bruch.Name or bruch.Id), aufBoden(bruch.Position))
+				-- in der eigenen Parzelle, am Rand der Grube auf der Straßenseite
+				dazu("Bruch_" .. bruch.Id, "Steinbruch: " .. (bruch.Name or bruch.Id), function(spieler)
+					local p = GameConfig.bruchMitte(bruch, GameConfig.parzelleVon(spieler)) + Vector3.new(0, 0, bruch.Laenge / 2 + 6)
+					return Vector3.new(p.X, bodenUnter(p.X, p.Z, 300), p.Z)
+				end)
 			end
 		end
 	end
@@ -660,10 +664,11 @@ local function teleportZiele()
 		dazu("Altar", "Rebirth-Altar", aufBoden(GameConfig.Rebirth.AltarPosition + Vector3.new(0, 0, 10)))
 	end
 
-	dazu("Bauende", "Mauer: Bauende", function()
-		-- wie Taste M: am Straßenrand direkt neben der Mauer, nah genug für "Ziegel setzen"
-		local x = MauerSlots.bauEnde().X - 8
-		return Vector3.new(x, bodenUnter(x, -6, 300), -6)
+	dazu("Bauende", "Mauer: Bauende", function(spieler)
+		-- wie Taste M: am Straßenrand direkt neben der eigenen Mauer, nah genug für "Ziegel setzen"
+		local x = MauerSlots.bauEnde(spieler).X - 8
+		local z = GameConfig.parzelleZ(GameConfig.parzelleVon(spieler)) - 6
+		return Vector3.new(x, bodenUnter(x, z, 300), z)
 	end)
 
 	return ziele
@@ -709,7 +714,7 @@ neu({
 	Ausfuehren = function(spieler, _, optionId)
 		for _, ziel in teleportZiele() do
 			if ziel.Id == optionId then
-				if teleportieren(spieler, ziel.Ort()) then
+				if teleportieren(spieler, ziel.Ort(spieler)) then
 					return "Gebeamt: " .. ziel.Name
 				end
 				return "Deine Figur ist gerade nicht da."

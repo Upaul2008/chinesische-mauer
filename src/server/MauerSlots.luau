@@ -1,11 +1,20 @@
--- MauerSlots: Die (fast) endlose Mauer. Baut, merkt sich und speichert alle Abschnitte.
+-- MauerSlots: Die (fast) endlosen Mauern. Baut, merkt sich und speichert alle Abschnitte.
+--
+-- Jeder Spieler hat seine EIGENE Mauer auf der Mauerspur seiner Parzelle (GameConfig.Parzellen,
+-- src/server/Parzellen.luau). Die Spuren liegen nebeneinander, jede mit eigener Straße bei
+-- Z = GameConfig.parzelleZ(parzelle). Die Landschaft drumherum teilen sich alle.
 --
 -- Benutzt von:
 --   Mauer.server.luau     (Ziegel setzen, Reisen zum Bauende)
 --   DataStore.server.luau (Mauer speichern und beim nächsten Besuch wieder aufbauen)
 --   Rebirth.server.luau   (Länge prüfen, Mauer zurücksetzen)
+--   Meilensteine.luau     (Feiern, wenn ein Abschnitt fertig ist)
 --
--- So funktioniert die Mauer:
+-- Alle Funktionen bekommen den Spieler als erstes Argument, z. B. MauerSlots.fertigeAbschnitte(spieler).
+-- Am Spieler stehen zum Anzeigen die Attribute MauerAbschnitte, MauerGesetzt (im aktuellen
+-- Abschnitt), MauerProAbschnitt, MauerZiegel (alle Ziegel der Mauer), MauerMeter, MauerEndeX, MauerSpurZ.
+--
+-- So funktioniert eine Mauer:
 --   - Sie besteht aus Abschnitten (GameConfig.MauerStrecke). Nur im AKTUELLEN Abschnitt gibt es
 --     leere Plätze ("Slots"). Ist er voll, wird sofort der nächste Abschnitt angebaut.
 --   - Nach jedem dritten Abschnitt kommt ein Wachturm, wie bei der echten Chinesischen Mauer.
@@ -16,16 +25,20 @@
 --   - Gespeichert wird nur: wie viele Abschnitte fertig sind, die Steinart jedes Abschnitts
 --     und die Ziegel im aktuellen Abschnitt (als "so viele Rohstein, dann so viele Granit").
 --     Nicht jeder Ziegel einzeln, sonst würde der Spielstand irgendwann riesig.
+--   - Verlässt der Spieler das Spiel, wird seine Mauer gespeichert und abgerissen. Die Spur ist
+--     dann frei für den nächsten Spieler. Kommt er wieder, wird sie aus dem Spielstand aufgebaut.
 --
 -- Die Mauer läuft entlang der X-Achse nach Osten. Ziegel liegen der Länge nach in Mauerrichtung.
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
 local Landschaften = require(script.Parent.Landschaften)
+local Parzellen = require(script.Parent.Parzellen)
 
 local S = GameConfig.MauerStrecke
 local ZIEGEL_LANG = GameConfig.ZiegelGroesse.Z -- entlang der Mauer
@@ -42,7 +55,7 @@ local STEIN_GRAU = Color3.fromRGB(150, 142, 128)
 
 local MauerSlots = {}
 
--- Feuert, wenn die Mauer neu aufgebaut wurde (Spielstand geladen, Rebirth).
+-- Feuert mit (spieler), wenn seine Mauer neu aufgebaut wurde (Spielstand geladen, Rebirth, neu angelegt).
 -- Mauer.server.luau hört darauf und sucht dann den nächsten freien Platz.
 MauerSlots.Geladen = Instance.new("BindableEvent")
 
@@ -50,22 +63,19 @@ MauerSlots.Geladen = Instance.new("BindableEvent")
 -- (Mauer.server.luau feuert es). Meilensteine.luau feiert dann, falls dort einer steht.
 MauerSlots.AbschnittFertig = Instance.new("BindableEvent")
 
+-- Feuert mit (spieler, mauer), wenn ein Spieler seine Mauer bekommt (beim Betreten)
+MauerSlots.Angelegt = Instance.new("BindableEvent")
+-- Feuert mit (spieler, parzelle), nachdem die Mauer eines Spielers abgerissen wurde (Spieler ist weg)
+MauerSlots.Entfernt = Instance.new("BindableEvent")
+
 MauerSlots.ProAbschnitt = PRO_ABSCHNITT
 
-----------------------------------------------------------------------
--- Zustand
-----------------------------------------------------------------------
-
-local fertig = 0 -- so viele Abschnitte sind ganz fertig
-local arten = {} -- [Abschnitt] = Steinart-Id, die dort am meisten verbaut wurde
-local aktuelleSlots = {} -- die Plätze des aktuellen Abschnitts, in Bau-Reihenfolge
-local naechster = 1 -- Nummer des nächsten freien Platzes in aktuelleSlots
-local detailListe = {} -- fertige Abschnitte, die noch einzelne Ziegel haben: { {nummer, ordner}, ... }
-
 local hauptOrdner = BauHelfer.neuerOrdner("MauerStrecke", workspace)
-local abschnittOrdner = BauHelfer.neuerOrdner("Abschnitte", hauptOrdner)
-local turmOrdner = BauHelfer.neuerOrdner("Tuerme", hauptOrdner)
+local mauernOrdner = BauHelfer.neuerOrdner("Mauern", hauptOrdner) -- eine Mauer pro Spieler
+local startOrdner = BauHelfer.neuerOrdner("StartTuerme", hauptOrdner)
 local landOrdner = BauHelfer.neuerOrdner("Landschaft", hauptOrdner)
+
+local mauern = {} -- [spieler] = Mauer-Objekt
 
 ----------------------------------------------------------------------
 -- Hilfen
@@ -76,7 +86,7 @@ function MauerSlots.steinart(id)
 	return GameConfig.steinart(id)
 end
 
--- Wo beginnt Abschnitt nummer (X-Wert am westlichen Ende)?
+-- Wo beginnt Abschnitt nummer (X-Wert am westlichen Ende)? Gleich für alle Spuren.
 -- Vor jedem Abschnitt, der auf einen Turm folgt, ist Platz für den Turm.
 local function abschnittStartX(nummer)
 	local tuermeDavor = math.floor((nummer - 1) / S.TurmAlle)
@@ -90,6 +100,11 @@ end
 MauerSlots.abschnittStartX = abschnittStartX
 MauerSlots.abschnittEndeX = abschnittEndeX
 
+-- Straße der Mauerspur einer Parzelle (Z-Wert). Die Mauer steht nördlich davon (S.MitteZ).
+function MauerSlots.spurZ(parzelle)
+	return GameConfig.parzelleZ(parzelle)
+end
+
 -- Leicht hellere oder dunklere Farbe, damit die Mauer lebendig aussieht
 local function zufallsFarbe(farbe)
 	local helligkeit = (math.random() - 0.5) * 0.16
@@ -98,23 +113,13 @@ local function zufallsFarbe(farbe)
 		else farbe:Lerp(Color3.new(0, 0, 0), -helligkeit)
 end
 
--- Statistik für die Anzeige im Bild (der Client liest diese Werte an ReplicatedStorage)
-local function statistikAktualisieren()
-	local gesetzt = naechster - 1
-	ReplicatedStorage:SetAttribute("MauerAbschnitte", fertig)
-	ReplicatedStorage:SetAttribute("MauerGesetzt", gesetzt)
-	ReplicatedStorage:SetAttribute("MauerProAbschnitt", PRO_ABSCHNITT)
-	ReplicatedStorage:SetAttribute("MauerMeter", math.floor((fertig + gesetzt / PRO_ABSCHNITT) * ABSCHNITT_LAENGE * S.MeterProStud))
-	ReplicatedStorage:SetAttribute("MauerEndeX", MauerSlots.bauEnde().X)
-end
-
 ----------------------------------------------------------------------
--- Landschaft vor der Mauer: Wiese, Straße und Bäume
+-- Landschaft vor den Mauern: Wiese, Straßen und Bäume (für alle Spuren gemeinsam)
 ----------------------------------------------------------------------
 
 local WIESE_STUECK = 200 -- so lang ist ein Stück Landschaft (Studs)
 local wieseBisX = GameConfig.Zonen.Mauer.Position.X + 100 -- bis hier reicht die Wiese von MapSetup
-local strasseBisX = GameConfig.Zonen.Mauer.Position.X - 20 -- bis hier reicht die Straße von MapSetup
+local strasseBisX = GameConfig.Parzellen.SammelStrasseOstX -- hier beginnen die Straßen der Spuren
 local landNummer = 0
 
 -- Feuert mit (von, bis), wenn ein neues Stück Landschaft gebaut wurde.
@@ -138,7 +143,9 @@ local function landschaftBis(zielX)
 	end
 	while strasseBisX < zielX do
 		local von, bis = strasseBisX, strasseBisX + WIESE_STUECK
-		BauHelfer.strasse(Vector3.new((von + bis) / 2, 0, 0), bis - von, GameConfig.StrassenBreite, true, landOrdner)
+		for parzelle = 1, GameConfig.Parzellen.Anzahl do
+			BauHelfer.strasse(Vector3.new((von + bis) / 2, 0, MauerSlots.spurZ(parzelle)), bis - von, GameConfig.StrassenBreite, true, landOrdner)
+		end
 		strasseBisX = bis
 	end
 end
@@ -147,13 +154,12 @@ end
 -- Wachtürme
 ----------------------------------------------------------------------
 
--- Ein Wachturm zwischen zwei Abschnitten. vonX = westliche Kante.
-local function turmBauen(vonX, name)
+-- Ein Wachturm zwischen zwei Abschnitten. vonX = westliche Kante, z = Mittellinie der Mauer.
+local function turmBauen(vonX, z, name, eltern)
 	local modell = Instance.new("Model")
 	modell.Name = name
-	modell.Parent = turmOrdner
+	modell.Parent = eltern
 	local mitteX = vonX + S.TurmBreite / 2
-	local z = S.MitteZ
 	local tiefe = MAUER_DICKE + 6
 	-- 2 Studs breiter als der Platz, damit die versetzten Ziegel-Enden darin verschwinden
 	local breite = S.TurmBreite + 2
@@ -185,23 +191,59 @@ local function turmBauen(vonX, name)
 	return modell
 end
 
+----------------------------------------------------------------------
+-- Eine Mauer (eine pro Spieler)
+----------------------------------------------------------------------
+
+local Mauer = {}
+Mauer.__index = Mauer
+
+local function mauerNeu(spieler, parzelle)
+	local self = setmetatable({}, Mauer)
+	self.Spieler = spieler
+	self.Parzelle = parzelle
+	self.SpurZ = MauerSlots.spurZ(parzelle)
+	self.MitteZ = self.SpurZ + S.MitteZ -- Mittellinie dieser Mauer
+	self.fertig = 0 -- so viele Abschnitte sind ganz fertig
+	self.arten = {} -- [Abschnitt] = Steinart-Id, die dort am meisten verbaut wurde
+	self.slots = {} -- die Plätze des aktuellen Abschnitts, in Bau-Reihenfolge
+	self.naechster = 1 -- Nummer des nächsten freien Platzes in self.slots
+	self.detailListe = {} -- fertige Abschnitte, die noch einzelne Ziegel haben: { {nummer, ordner}, ... }
+	self.aktuellerOrdner = nil
+	self.Ordner = BauHelfer.neuerOrdner("Mauer_" .. parzelle, mauernOrdner)
+	self.Ordner:SetAttribute("Parzelle", parzelle)
+	self.Ordner:SetAttribute("Besitzer", spieler.UserId)
+	self.abschnittOrdner = BauHelfer.neuerOrdner("Abschnitte", self.Ordner)
+	self.turmOrdner = BauHelfer.neuerOrdner("Tuerme", self.Ordner)
+	return self
+end
+
+-- Statistik für die Anzeige im Bild (der Client liest diese Werte am eigenen Spieler)
+function Mauer:statistik()
+	local spieler = self.Spieler
+	local gesetzt = self.naechster - 1
+	spieler:SetAttribute("MauerAbschnitte", self.fertig)
+	spieler:SetAttribute("MauerGesetzt", gesetzt)
+	spieler:SetAttribute("MauerProAbschnitt", PRO_ABSCHNITT)
+	spieler:SetAttribute("MauerZiegel", self.fertig * PRO_ABSCHNITT + gesetzt)
+	spieler:SetAttribute("MauerMeter", math.floor((self.fertig + gesetzt / PRO_ABSCHNITT) * ABSCHNITT_LAENGE * S.MeterProStud))
+	spieler:SetAttribute("MauerEndeX", self:bauEnde().X)
+	spieler:SetAttribute("MauerSpurZ", self.SpurZ)
+end
+
 -- Nach Abschnitt nummer kommt ein Turm, wenn nummer durch TurmAlle teilbar ist
-local function turmNachAbschnitt(nummer)
-	if nummer % S.TurmAlle == 0 and not turmOrdner:FindFirstChild("Turm" .. nummer) then
-		turmBauen(abschnittEndeX(nummer), "Turm" .. nummer)
+function Mauer:turmNach(nummer)
+	if nummer % S.TurmAlle == 0 and not self.turmOrdner:FindFirstChild("Turm" .. nummer) then
+		turmBauen(abschnittEndeX(nummer), self.MitteZ, "Turm" .. nummer, self.turmOrdner)
 	end
 end
 
-----------------------------------------------------------------------
--- Abschnitte
-----------------------------------------------------------------------
-
-local function fundament(nummer, ordner)
+function Mauer:fundament(nummer, ordner)
 	local von = abschnittStartX(nummer)
 	BauHelfer.neuesTeil(
 		"Fundament",
 		Vector3.new(ABSCHNITT_LAENGE, S.FundamentHoehe, MAUER_DICKE + 4),
-		Vector3.new(von + ABSCHNITT_LAENGE / 2, S.FundamentHoehe / 2, S.MitteZ),
+		Vector3.new(von + ABSCHNITT_LAENGE / 2, S.FundamentHoehe / 2, self.MitteZ),
 		Color3.fromRGB(125, 118, 105),
 		Enum.Material.Cobblestone,
 		ordner
@@ -209,13 +251,13 @@ local function fundament(nummer, ordner)
 end
 
 -- Ein fertiger Abschnitt als ein einziger Block (statt 480 einzelner Ziegel)
-local function alsBlock(nummer, ordner)
-	local art = GameConfig.steinart(arten[nummer] or "Rohstein") or GameConfig.Steinarten[1]
+function Mauer:alsBlock(nummer, ordner)
+	local art = GameConfig.steinart(self.arten[nummer] or "Rohstein") or GameConfig.Steinarten[1]
 	local von = abschnittStartX(nummer)
 	local block = BauHelfer.neuesTeil(
 		"Block",
 		Vector3.new(ABSCHNITT_LAENGE, MAUER_HOEHE, MAUER_DICKE),
-		Vector3.new(von + ABSCHNITT_LAENGE / 2, S.FundamentHoehe + MAUER_HOEHE / 2, S.MitteZ),
+		Vector3.new(von + ABSCHNITT_LAENGE / 2, S.FundamentHoehe + MAUER_HOEHE / 2, self.MitteZ),
 		art.Farbe,
 		Enum.Material.Brick,
 		ordner
@@ -224,33 +266,33 @@ local function alsBlock(nummer, ordner)
 end
 
 -- Fertigen Abschnitt mit Block bauen (beim Laden)
-local function fertigenAbschnittBauen(nummer)
-	local ordner = BauHelfer.neuerOrdner("Abschnitt" .. nummer, abschnittOrdner)
-	fundament(nummer, ordner)
-	alsBlock(nummer, ordner)
-	turmNachAbschnitt(nummer)
+function Mauer:fertigenBauen(nummer)
+	local ordner = BauHelfer.neuerOrdner("Abschnitt" .. nummer, self.abschnittOrdner)
+	self:fundament(nummer, ordner)
+	self:alsBlock(nummer, ordner)
+	self:turmNach(nummer)
 end
 
 -- Einen Abschnitt mit einzelnen Ziegeln zum Block machen
-local function zusammenfassen(nummer, ordner)
+function Mauer:zusammenfassen(nummer, ordner)
 	local ziegelOrdner = ordner:FindFirstChild("Ziegel")
 	if ziegelOrdner then
 		ziegelOrdner:Destroy()
 	end
-	alsBlock(nummer, ordner)
+	self:alsBlock(nummer, ordner)
 end
 
 -- Den neuen aktuellen Abschnitt mit leeren Plätzen bauen.
 -- Reihenfolge: Lage 1 (unten) zuerst, in jeder Lage von West nach Ost, quer über die ganze Dicke.
 -- Jede zweite Lage ist um einen halben Ziegel versetzt, wie bei einer echten Mauer.
-local function neuerAbschnitt(nummer)
-	local ordner = BauHelfer.neuerOrdner("Abschnitt" .. nummer, abschnittOrdner)
-	fundament(nummer, ordner)
+function Mauer:neuerAbschnitt(nummer)
+	local ordner = BauHelfer.neuerOrdner("Abschnitt" .. nummer, self.abschnittOrdner)
+	self:fundament(nummer, ordner)
 	local ziegelOrdner = BauHelfer.neuerOrdner("Ziegel", ordner)
 	local von = abschnittStartX(nummer)
 
-	aktuelleSlots = {}
-	naechster = 1
+	self.slots = {}
+	self.naechster = 1
 	for lage = 1, S.HoeheInZiegeln do
 		local versatz = if lage % 2 == 0 then ZIEGEL_LANG / 2 else 0
 		for spalte = 1, S.LaengeInZiegeln do
@@ -258,7 +300,7 @@ local function neuerAbschnitt(nummer)
 				local position = Vector3.new(
 					von + versatz + (spalte - 0.5) * ZIEGEL_LANG,
 					S.FundamentHoehe + (lage - 0.5) * ZIEGEL_HOCH,
-					S.MitteZ + (reihe - (S.DickeInZiegeln + 1) / 2) * ZIEGEL_BREIT
+					self.MitteZ + (reihe - (S.DickeInZiegeln + 1) / 2) * ZIEGEL_BREIT
 				)
 				local slot = BauHelfer.neuesTeil("Slot", ZIEGEL_GROESSE, position, SLOT_FARBE, Enum.Material.Neon, ziegelOrdner)
 				slot.Transparency = 0.9
@@ -278,16 +320,78 @@ local function neuerAbschnitt(nummer)
 				rahmen.Parent = slot
 
 				CollectionService:AddTag(slot, GameConfig.Tags.MauerSlot)
-				table.insert(aktuelleSlots, slot)
+				table.insert(self.slots, slot)
 			end
 		end
 	end
 
 	landschaftBis(abschnittEndeX(nummer) + S.LandschaftVoraus)
+	self.aktuellerOrdner = ordner
 	return ordner
 end
 
-local aktuellerOrdner = nil -- Ordner des aktuellen Abschnitts
+-- Die Steinart, die in diesem Abschnitt am meisten verbaut wurde
+function Mauer:haeufigsteArt()
+	local zaehler = {}
+	local beste, besteZahl = "Rohstein", 0
+	for _, slot in self.slots do
+		local id = slot:GetAttribute("Steinart")
+		if id then
+			zaehler[id] = (zaehler[id] or 0) + 1
+			if zaehler[id] > besteZahl then
+				beste, besteZahl = id, zaehler[id]
+			end
+		end
+	end
+	return beste
+end
+
+-- Der aktuelle Abschnitt ist voll: merken, Turm bauen, ältere zusammenfassen, nächsten anbauen
+function Mauer:abschliessen()
+	self.fertig += 1
+	self.arten[self.fertig] = self:haeufigsteArt()
+	for _, slot in self.slots do
+		CollectionService:RemoveTag(slot, GameConfig.Tags.MauerSlot)
+	end
+	table.insert(self.detailListe, { self.fertig, self.aktuellerOrdner })
+	while #self.detailListe > S.DetailAbschnitte do
+		local alt = table.remove(self.detailListe, 1)
+		self:zusammenfassen(alt[1], alt[2])
+	end
+	self:turmNach(self.fertig)
+	self:neuerAbschnitt(self.fertig + 1)
+end
+
+-- Wo gerade gebaut wird (Position des nächsten freien Platzes)
+function Mauer:bauEnde()
+	local slot = self.slots[self.naechster]
+	return if slot then slot.Position else Vector3.new(S.StartX, 0, self.MitteZ)
+end
+
+function Mauer:setzen(art, animiert)
+	local slot = self.slots[self.naechster]
+	slot:SetAttribute("Belegt", true)
+	slot:SetAttribute("Steinart", art.Id)
+	MauerSlots.ziegelZeigen(slot, art, animiert)
+	self.naechster += 1
+	local abschnittFertig = nil
+	if self.naechster > #self.slots then
+		self:abschliessen()
+		abschnittFertig = self.fertig
+	end
+	return slot, abschnittFertig
+end
+
+-- Alles abreißen (Rebirth, Laden)
+function Mauer:abreissen()
+	self.abschnittOrdner:ClearAllChildren()
+	self.turmOrdner:ClearAllChildren()
+	self.fertig = 0
+	self.arten = {}
+	self.detailListe = {}
+	self.slots = {}
+	self.naechster = 1
+end
 
 ----------------------------------------------------------------------
 -- Ziegel zeigen
@@ -314,93 +418,94 @@ function MauerSlots.ziegelZeigen(slot, art, animiert)
 	end
 end
 
--- Die Steinart, die in diesem Abschnitt am meisten verbaut wurde
-local function haeufigsteArt()
-	local zaehler = {}
-	local beste, besteZahl = "Rohstein", 0
-	for _, slot in aktuelleSlots do
-		local id = slot:GetAttribute("Steinart")
-		if id then
-			zaehler[id] = (zaehler[id] or 0) + 1
-			if zaehler[id] > besteZahl then
-				beste, besteZahl = id, zaehler[id]
-			end
-		end
+----------------------------------------------------------------------
+-- Was andere Skripte benutzen (immer mit dem Spieler)
+----------------------------------------------------------------------
+
+-- Die Mauer des Spielers (wird beim ersten Mal auf seiner Parzelle angelegt). nil, wenn er keine hat.
+function MauerSlots.von(spieler)
+	local mauer = mauern[spieler]
+	if mauer then
+		return mauer
 	end
-	return beste
+	if not spieler or not spieler.Parent then
+		return nil
+	end
+	local parzelle = Parzellen.von(spieler)
+	if not parzelle then
+		return nil
+	end
+	if mauern[spieler] then
+		return mauern[spieler] -- beim Zuteilen der Parzelle gerade schon angelegt
+	end
+	mauer = mauerNeu(spieler, parzelle)
+	mauern[spieler] = mauer
+	mauer:neuerAbschnitt(1)
+	mauer:statistik()
+	MauerSlots.Angelegt:Fire(spieler, mauer)
+	MauerSlots.Geladen:Fire(spieler)
+	return mauer
 end
 
--- Der aktuelle Abschnitt ist voll: merken, Turm bauen, ältere zusammenfassen, nächsten anbauen
-local function abschnittAbschliessen()
-	fertig += 1
-	arten[fertig] = haeufigsteArt()
-	for _, slot in aktuelleSlots do
-		CollectionService:RemoveTag(slot, GameConfig.Tags.MauerSlot)
-	end
-	table.insert(detailListe, { fertig, aktuellerOrdner })
-	while #detailListe > S.DetailAbschnitte do
-		local alt = table.remove(detailListe, 1)
-		zusammenfassen(alt[1], alt[2])
-	end
-	turmNachAbschnitt(fertig)
-	aktuellerOrdner = neuerAbschnitt(fertig + 1)
+-- Alle Mauern: { [spieler] = mauer }
+function MauerSlots.alle()
+	return mauern
 end
-
-----------------------------------------------------------------------
--- Was andere Skripte benutzen
-----------------------------------------------------------------------
 
 -- Der nächste freie Platz (es gibt immer einen, die Mauer ist nie fertig)
-function MauerSlots.naechsterSlot()
-	return aktuelleSlots[naechster]
+function MauerSlots.naechsterSlot(spieler)
+	local mauer = MauerSlots.von(spieler)
+	return mauer and mauer.slots[mauer.naechster]
 end
 
 -- Alle Plätze des aktuellen Abschnitts (für die Rahmenfarben)
-function MauerSlots.aktuelleSlots()
-	return aktuelleSlots
+function MauerSlots.aktuelleSlots(spieler)
+	local mauer = MauerSlots.von(spieler)
+	return if mauer then mauer.slots else {}
 end
 
 -- Einen Ziegel auf den nächsten freien Platz legen.
 -- Gibt zurück: der Platz, und die Nummer des fertigen Abschnitts, falls dadurch einer fertig wurde.
-function MauerSlots.setzen(art, animiert)
-	local slot = aktuelleSlots[naechster]
-	slot:SetAttribute("Belegt", true)
-	slot:SetAttribute("Steinart", art.Id)
-	MauerSlots.ziegelZeigen(slot, art, animiert)
-	naechster += 1
-	local abschnittFertig = nil
-	if naechster > #aktuelleSlots then
-		abschnittAbschliessen()
-		abschnittFertig = fertig
+function MauerSlots.setzen(spieler, art, animiert)
+	local mauer = MauerSlots.von(spieler)
+	if not mauer then
+		return nil, nil
 	end
-	statistikAktualisieren()
+	local slot, abschnittFertig = mauer:setzen(art, animiert)
+	mauer:statistik()
 	return slot, abschnittFertig
 end
 
-function MauerSlots.fertigeAbschnitte()
-	return fertig
+function MauerSlots.fertigeAbschnitte(spieler)
+	local mauer = MauerSlots.von(spieler)
+	return if mauer then mauer.fertig else 0
 end
 
 -- Alle Ziegel der ganzen Mauer
-function MauerSlots.gesamtZiegel()
-	return fertig * PRO_ABSCHNITT + naechster - 1
+function MauerSlots.gesamtZiegel(spieler)
+	local mauer = MauerSlots.von(spieler)
+	return if mauer then mauer.fertig * PRO_ABSCHNITT + mauer.naechster - 1 else 0
 end
 
-function MauerSlots.istLeer()
-	return MauerSlots.gesamtZiegel() == 0
+function MauerSlots.istLeer(spieler)
+	return MauerSlots.gesamtZiegel(spieler) == 0
 end
 
 -- Wo gerade gebaut wird (Position des nächsten freien Platzes)
-function MauerSlots.bauEnde()
-	local slot = aktuelleSlots[naechster]
-	return if slot then slot.Position else Vector3.new(S.StartX, 0, S.MitteZ)
+function MauerSlots.bauEnde(spieler)
+	local mauer = MauerSlots.von(spieler)
+	return if mauer then mauer:bauEnde() else Vector3.new(S.StartX, 0, S.MitteZ)
 end
 
 -- Spielstand: { Format = 2, Abschnitte = 5, Arten = {"Rohstein", ...}, Aktuell = { {"Rohstein", 120}, {"Granit", 8} } }
-function MauerSlots.speichern()
+function MauerSlots.speichern(spieler)
+	local mauer = mauern[spieler]
+	if not mauer then
+		return { Format = 2, Abschnitte = 0, Arten = {}, Aktuell = {} }
+	end
 	local laeufe = {}
-	for i = 1, naechster - 1 do
-		local id = aktuelleSlots[i]:GetAttribute("Steinart") or "Rohstein"
+	for i = 1, mauer.naechster - 1 do
+		local id = mauer.slots[i]:GetAttribute("Steinart") or "Rohstein"
 		local letzter = laeufe[#laeufe]
 		if letzter and letzter[1] == id then
 			letzter[2] += 1
@@ -410,54 +515,49 @@ function MauerSlots.speichern()
 	end
 	return {
 		Format = 2,
-		Abschnitte = fertig,
-		Arten = table.clone(arten),
+		Abschnitte = mauer.fertig,
+		Arten = table.clone(mauer.arten),
 		Aktuell = laeufe,
 	}
 end
 
--- Alles abreißen und mit einem leeren ersten Abschnitt neu anfangen (Rebirth, Laden)
-local function allesAbreissen()
-	abschnittOrdner:ClearAllChildren()
-	turmOrdner:ClearAllChildren()
-	fertig = 0
-	arten = {}
-	detailListe = {}
-	aktuelleSlots = {}
-	naechster = 1
-	turmBauen(S.StartX - S.TurmBreite, "StartTurm")
-end
-
-function MauerSlots.zuruecksetzen()
-	allesAbreissen()
-	aktuellerOrdner = neuerAbschnitt(1)
-	statistikAktualisieren()
-	MauerSlots.Geladen:Fire()
+-- Mauer abreißen und mit einem leeren ersten Abschnitt neu anfangen (Rebirth)
+function MauerSlots.zuruecksetzen(spieler)
+	local mauer = MauerSlots.von(spieler)
+	if not mauer then
+		return
+	end
+	mauer:abreissen()
+	mauer:neuerAbschnitt(1)
+	mauer:statistik()
+	MauerSlots.Geladen:Fire(spieler)
 end
 
 -- Spielstand laden. Versteht das neue Format (Format = 2) und das alte
 -- ({ {Platznummer, Steinart}, ... } aus der Zeit, als die Mauer eine feste Länge hatte):
 -- Alte Ziegel werden der Reihe nach auf die neue Mauer gelegt, es geht also nichts verloren.
-function MauerSlots.laden(daten)
-	if type(daten) ~= "table" then
+-- Gibt die Zahl der Ziegel zurück.
+function MauerSlots.laden(spieler, daten)
+	local mauer = MauerSlots.von(spieler)
+	if not mauer or type(daten) ~= "table" then
 		return 0
 	end
 
 	if daten.Format == 2 then
-		allesAbreissen()
+		mauer:abreissen()
 		local anzahl = if type(daten.Abschnitte) == "number" then math.max(0, math.floor(daten.Abschnitte)) else 0
 		for nummer = 1, anzahl do
 			local id = type(daten.Arten) == "table" and daten.Arten[nummer]
-			arten[nummer] = if type(id) == "string" and GameConfig.steinart(id) then id else "Rohstein"
-			fertigenAbschnittBauen(nummer)
+			mauer.arten[nummer] = if type(id) == "string" and GameConfig.steinart(id) then id else "Rohstein"
+			mauer:fertigenBauen(nummer)
 		end
-		fertig = anzahl
-		aktuellerOrdner = neuerAbschnitt(fertig + 1)
+		mauer.fertig = anzahl
+		mauer:neuerAbschnitt(anzahl + 1)
 		for _, lauf in if type(daten.Aktuell) == "table" then daten.Aktuell else {} do
 			local art = type(lauf) == "table" and GameConfig.steinart(lauf[1])
 			if art and type(lauf[2]) == "number" then
 				for _ = 1, lauf[2] do
-					MauerSlots.setzen(art, false)
+					mauer:setzen(art, false)
 				end
 			end
 		end
@@ -475,25 +575,46 @@ function MauerSlots.laden(daten)
 		table.sort(eintraege, function(a, b)
 			return a[1] < b[1]
 		end)
-		allesAbreissen()
-		aktuellerOrdner = neuerAbschnitt(1)
+		mauer:abreissen()
+		mauer:neuerAbschnitt(1)
 		for _, eintrag in eintraege do
-			MauerSlots.setzen(GameConfig.steinart(eintrag[2]), false)
+			mauer:setzen(GameConfig.steinart(eintrag[2]), false)
 		end
 		print("[Mauer] Alter Spielstand umgewandelt: " .. #eintraege .. " Ziegel")
 	end
 
-	statistikAktualisieren()
-	MauerSlots.Geladen:Fire()
-	return MauerSlots.gesamtZiegel()
+	mauer:statistik()
+	MauerSlots.Geladen:Fire(spieler)
+	return MauerSlots.gesamtZiegel(spieler)
 end
 
 ----------------------------------------------------------------------
--- Beim Start: Start-Turm und erster Abschnitt
+-- Beim Start: Start-Türme an allen Spuren, Mauern für die Spieler
 ----------------------------------------------------------------------
 
 landschaftBis(S.StartX + S.LandschaftVoraus)
-BauHelfer.neuesSchild("Große Mauer", Vector3.new(S.StartX - S.TurmBreite / 2, S.TurmHoehe + 10, S.MitteZ), hauptOrdner)
-MauerSlots.zuruecksetzen()
+for parzelle = 1, GameConfig.Parzellen.Anzahl do
+	local z = MauerSlots.spurZ(parzelle) + S.MitteZ
+	turmBauen(S.StartX - S.TurmBreite, z, "StartTurm_" .. parzelle, startOrdner)
+	BauHelfer.neuesSchild("Große Mauer", Vector3.new(S.StartX - S.TurmBreite / 2, S.TurmHoehe + 10, z), startOrdner)
+end
+
+-- Jeder Spieler bekommt seine Mauer, sobald er eine Parzelle hat
+Parzellen.Zugewiesen.Event:Connect(function(spieler)
+	MauerSlots.von(spieler)
+end)
+for _, spieler in Players:GetPlayers() do
+	task.spawn(MauerSlots.von, spieler)
+end
+
+-- Spieler weg (der DataStore hat die Mauer schon eingesammelt): abreißen, Spur ist wieder frei
+Parzellen.Freigegeben.Event:Connect(function(parzelle, spieler)
+	local mauer = mauern[spieler]
+	if mauer then
+		mauern[spieler] = nil
+		mauer.Ordner:Destroy()
+		MauerSlots.Entfernt:Fire(spieler, parzelle)
+	end
+end)
 
 return MauerSlots

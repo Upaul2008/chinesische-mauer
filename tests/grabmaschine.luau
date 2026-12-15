@@ -36,7 +36,9 @@ local maschine = Grabmaschine.werkzeug()
 pruefe("Grabmaschine steht in GameConfig.Werkzeuge", maschine ~= nil)
 
 local bruch = GameConfig.Steinbrueche[1]
-local rand = bruch.Position + Vector3.new(bruch.Breite / 2 + 6, 3, 0)
+-- Die Gruben des Spielers liegen auf seiner Parzelle (GameConfig.Parzellen)
+local bruchMitte = GameConfig.bruchMitte(bruch, GameConfig.parzelleVon(spieler))
+local rand = bruchMitte + Vector3.new(bruch.Breite / 2 + 6, 3, 0)
 spieler.Character.HumanoidRootPart.CFrame = CFrame.new(rand)
 
 -- Freischalten und ausrüsten
@@ -80,7 +82,7 @@ end
 local vorher = steine()
 for i = 0, 5 do
 	client(function()
-		abbauen:FireServer(bruch.Position + Vector3.new(bruch.Breite / 2 - 4, -2 - i, (i - 3) * 3))
+		abbauen:FireServer(bruchMitte + Vector3.new(bruch.Breite / 2 - 4, -2 - i, (i - 3) * 3))
 	end)
 	M.laufen(1)
 end
@@ -98,7 +100,7 @@ pruefe("Ausgestiegen: Einsteigen-Knopf da", modell.Sitz.Einsteigen.Enabled and m
 -- Klick in die Grube steigt automatisch wieder ein (dieselbe Maschine, sie steht ja nah)
 vorher = steine()
 client(function()
-	abbauen:FireServer(bruch.Position + Vector3.new(bruch.Breite / 2 - 4, -8, 0))
+	abbauen:FireServer(bruchMitte + Vector3.new(bruch.Breite / 2 - 4, -8, 0))
 end)
 M.laufen(1)
 pruefe("Klick in die Grube: wieder drin", Grabmaschine.sitztDrin(spieler))

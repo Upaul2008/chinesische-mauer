@@ -9,6 +9,7 @@
 local Players = game:GetService("Players")
 
 local Aufenthalt = require(script.Parent.Aufenthalt)
+local Parzellen = require(script.Parent.Parzellen)
 
 local MERKEN_ALLE = 2 -- Sekunden
 
@@ -48,9 +49,25 @@ local function absetzen(spieler, figur)
 	figur:PivotTo(CFrame.new(boden + Vector3.new(0, 3.5, 0)))
 end
 
+-- Noch kein gemerkter Ort (neuer Spieler, oder der Spielstand lädt noch):
+-- an den Anfang der eigenen Parzelle, vor die eigenen Steinbrüche
+local function zurParzelle(spieler, figur)
+	local wurzel = figur:WaitForChild("HumanoidRootPart", 10)
+	task.wait(0.2)
+	if not wurzel or figur.Parent == nil or Aufenthalt.holen(spieler) then
+		return
+	end
+	local nummer = Parzellen.von(spieler)
+	if nummer then
+		figur:PivotTo(CFrame.new(Parzellen.startPunkt(nummer) + Vector3.new(0, 3.5, 0)) * CFrame.Angles(0, math.rad(90), 0))
+	end
+end
+
 local function figurDa(spieler, figur)
 	if spieler:GetAttribute("AufenthaltGeladen") or Aufenthalt.holen(spieler) then
 		task.spawn(absetzen, spieler, figur)
+	else
+		task.spawn(zurParzelle, spieler, figur)
 	end
 end
 

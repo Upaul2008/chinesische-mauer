@@ -146,7 +146,7 @@ local function bedingungen(spieler)
 	local rebirths = spieler:GetAttribute("Rebirths") or 0
 	local gold = goldVon(spieler)
 	local b = {
-		Abschnitte = MauerSlots.fertigeAbschnitte(),
+		Abschnitte = MauerSlots.fertigeAbschnitte(spieler),
 		Ziel = zielFuer(spieler),
 		Ziegel = Fortschritt.ziegelDurchgang(spieler),
 		ZielZiegel = GameConfig.rebirthZiegel(rebirths),
@@ -177,7 +177,7 @@ end
 
 local function siegelGewinn(spieler)
 	local d = Fortschritt.holen(spieler)
-	return GameConfig.siegelFuerRebirth(MauerSlots.fertigeAbschnitte(), zielFuer(spieler), d.Prestige.Stufe)
+	return GameConfig.siegelFuerRebirth(MauerSlots.fertigeAbschnitte(spieler), zielFuer(spieler), d.Prestige.Stufe)
 end
 
 -- Alle Zahlen, die das Fenster braucht (der Client rechnet nichts selbst aus)
@@ -258,8 +258,8 @@ local function allesZuruecksetzen(spieler)
 	zahlenAufNull(inventar and inventar:FindFirstChild("Ziegel"))
 	zahlenAufNull(inventar and inventar:FindFirstChild("Funde"))
 
-	-- Die Mauer fängt wieder mit dem ersten Abschnitt an (das Spiel ist für einen Spieler gedacht)
-	MauerSlots.zuruecksetzen()
+	-- Die eigene Mauer fängt wieder mit dem ersten Abschnitt an
+	MauerSlots.zuruecksetzen(spieler)
 end
 
 local function startgoldGeben(spieler)

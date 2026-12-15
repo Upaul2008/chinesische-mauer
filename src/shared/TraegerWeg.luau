@@ -1,4 +1,5 @@
 -- TraegerWeg: der Weg der Träger vom Steinlager am Steinbruch bis vor die Tür der Fabrik.
+-- Jede Parzelle hat ihr eigenes Arbeiterlager, also auch ihren eigenen Weg.
 --
 -- Server (Mitarbeiter.server.luau) und Client (MitarbeiterAnimation.client.luau) rechnen
 -- denselben Weg aus: Der Server weiß so, wie lange eine Fahrt dauert, und der Client lässt
@@ -16,20 +17,28 @@ local TraegerWeg = {}
 TraegerWeg.LagerVersatz = Vector3.new(8, 0, 4)
 TraegerWeg.SpurZ = 5 -- auf der rechten Fahrspur der Hauptstraße (die Träger sind nicht anfassbar)
 
-local function ecken()
-	local lager = GameConfig.Zonen.Arbeiterlager.Position + TraegerWeg.LagerVersatz
+-- Der Weg einer Parzelle: vom eigenen Steinlager zur Straße der Steinbruch-Reihe, an der
+-- Sammelstraße entlang zur Hauptstraße und darauf bis zur Fabrik.
+local function ecken(parzelle)
+	local P = GameConfig.Parzellen
+	local lager = GameConfig.arbeiterlagerMitte(parzelle) + TraegerWeg.LagerVersatz
+	local reiheZ = GameConfig.parzelleZ(parzelle) + P.ReiheStrasseVersatz + 3
+	local sammelX = P.SammelStrasseWestX + 4
 	local f = GameConfig.Fabrik
 	local tuerZ = f.Position.Z - (f.Tiefe * f.Zelle) / 2 - f.Rand - 6 -- vor der Nordwand der Fabrik
 	return {
 		Vector3.new(lager.X, 0, lager.Z + 6),
-		Vector3.new(lager.X, 0, TraegerWeg.SpurZ),
+		Vector3.new(lager.X, 0, reiheZ),
+		Vector3.new(sammelX, 0, reiheZ),
+		Vector3.new(sammelX, 0, TraegerWeg.SpurZ),
 		Vector3.new(f.Position.X, 0, TraegerWeg.SpurZ),
 		Vector3.new(f.Position.X, 0, tuerZ),
 	}
 end
 
 -- Gibt { Punkte = { Vector3 }, Strecke = { bis hierher gelaufene Studs }, Laenge } zurück
-function TraegerWeg.berechnen()
+-- parzelle: wessen Arbeiterlager (GameConfig.Parzellen), ohne Angabe 1
+function TraegerWeg.berechnen(parzelle)
 	local karte = workspace:FindFirstChild("Karte")
 	local parameter = RaycastParams.new()
 	parameter.FilterType = Enum.RaycastFilterType.Include
@@ -46,7 +55,7 @@ function TraegerWeg.berechnen()
 		table.insert(punkte, punkt)
 		table.insert(strecke, gelaufen)
 	end
-	local e = ecken()
+	local e = ecken(parzelle or 1)
 	hinzu(e[1])
 	for i = 2, #e do
 		local von, bis = e[i - 1], e[i]

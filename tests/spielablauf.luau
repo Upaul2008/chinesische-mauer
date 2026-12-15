@@ -62,7 +62,8 @@ pruefe("Spieler hat Gold-Anzeige und Inventar", spieler:FindFirstChild("leaderst
 -- 2. Abbau im ersten Steinbruch
 ----------------------------------------------------------------------
 local bruch = GameConfig.Steinbrueche[1]
-local mitte = bruch.Position
+pruefe("Spieler hat eine Parzelle", spieler:GetAttribute("Parzelle") == 1, tostring(spieler:GetAttribute("Parzelle")))
+local mitte = GameConfig.bruchMitte(bruch, spieler:GetAttribute("Parzelle"))
 local abbauen = remote(game, GameConfig.Remotes.SteinAbbauen)
 local vorher = steineZaehlen(spieler)
 local schlaege = 0
@@ -81,10 +82,11 @@ pruefe("Werkzeug nutzt sich ab oder Attribut da", spieler:GetAttribute("Radius")
 
 -- Gesperrter Steinbruch gibt nichts
 local gesperrt = GameConfig.Steinbrueche[2]
+local gesperrtMitte = GameConfig.bruchMitte(gesperrt, 1)
 local v2 = steineZaehlen(spieler)
-hinstellen(spieler, gesperrt.Position + Vector3.new(0, 2, 3))
+hinstellen(spieler, gesperrtMitte + Vector3.new(0, 2, 3))
 client(function()
-	abbauen:FireServer(gesperrt.Position + Vector3.new(0, -2, 0))
+	abbauen:FireServer(gesperrtMitte + Vector3.new(0, -2, 0))
 end)
 M.laufen(3)
 pruefe("Gesperrter Steinbruch (" .. gesperrt.Name .. ") gibt keine Steine", steineZaehlen(spieler) == v2)
@@ -144,7 +146,12 @@ pruefe("Werkstatt macht Ziegel", ziegel > 0, ziegel .. " Ziegel aus " .. steine 
 ----------------------------------------------------------------------
 local gold = spieler.leaderstats.Gold
 local goldVorher = gold.Value
-local ziel = game.Workspace:FindFirstChild("MauerZiel")
+local function mauerZiel(s)
+	local mauern = game.Workspace.MauerStrecke.Mauern
+	local m = mauern:FindFirstChild("Mauer_" .. tostring(s:GetAttribute("Parzelle")))
+	return m and m:FindFirstChild("MauerZiel")
+end
+local ziel = mauerZiel(spieler)
 pruefe("Mauer-Ziel ist da", ziel ~= nil)
 hinstellen(spieler, ziel.Position + Vector3.new(0, 0, 4))
 M.laufen(1)
@@ -180,7 +187,7 @@ local function imCanyonGraben()
 	end)
 	local n = 0
 	for i = 0, 3 do
-		local punkt = canyon.Position + Vector3.new(i * 4 - 6, -2, 0)
+		local punkt = GameConfig.bruchMitte(canyon, GameConfig.parzelleVon(spieler)) + Vector3.new(i * 4 - 6, -2, 0)
 		hinstellen(spieler, punkt + Vector3.new(0, 4, 3))
 		client(function()
 			abbauen:FireServer(punkt)
@@ -206,7 +213,8 @@ end
 pruefe("Härte: edle Steine sind härter", GameConfig.haerte("Drachenstein") > GameConfig.haerte("Saphir") and GameConfig.haerte("Saphir") > GameConfig.haerte("Rohstein"))
 M.laufen(1)
 goldGespeichert = gold.Value -- Aufträge können beim Graben Gold geben
-local abschnitteVorher = game.ReplicatedStorage:GetAttribute("MauerAbschnitte")
+local abschnitteVorher = spieler:GetAttribute("MauerAbschnitte")
+local mauerZiegelVorher = spieler:GetAttribute("MauerZiegel")
 
 M.spielerWeg(spieler)
 M.herunterfahren(5)
@@ -225,7 +233,8 @@ Fortschritt = M.modul(Server.Fortschritt, "server")
 gold = spieler.leaderstats.Gold
 pruefe("Gold nach Neustart geladen", gold.Value == goldGespeichert, gold.Value .. " (gespeichert " .. goldGespeichert .. ")")
 pruefe("Steinbruch nach Neustart noch frei", (spieler:GetAttribute("Steinbrueche") or ""):find(GameConfig.Steinbrueche[2].Id) ~= nil, spieler:GetAttribute("Steinbrueche"))
-pruefe("Mauer nach Neustart wieder da", game.ReplicatedStorage:GetAttribute("MauerAbschnitte") == abschnitteVorher, tostring(abschnitteVorher))
+pruefe("Mauer nach Neustart wieder da", spieler:GetAttribute("MauerAbschnitte") == abschnitteVorher and (spieler:GetAttribute("MauerZiegel") or 0) == mauerZiegelVorher and mauerZiegelVorher > 0, tostring(spieler:GetAttribute("MauerZiegel")) .. " Ziegel (vorher " .. tostring(mauerZiegelVorher) .. ")")
+
 
 ----------------------------------------------------------------------
 -- 5b. Mitarbeiter und Fabrik (Automatisierung)
@@ -239,7 +248,7 @@ server(function()
 	gold.Value += 1000000
 end)
 local automatikAktion = remote(game, GameConfig.Remotes.AutomatikAktion)
-hinstellen(spieler, GameConfig.Zonen.Arbeiterlager.Position + Vector3.new(0, 3, 0))
+hinstellen(spieler, GameConfig.arbeiterlagerMitte(spieler:GetAttribute("Parzelle")) + Vector3.new(0, 3, 0))
 M.laufen(1)
 client(function()
 	automatikAktion:FireServer("Einstellen", "Steinhauer")
@@ -548,6 +557,56 @@ game, GameConfig = Welt.serverStarten(8)
 spieler = Welt.spielerKommt("Tester", 4242, 15)
 pruefe("Rebirth nach Neustart gespeichert", (spieler:GetAttribute("Rebirths") or 0) == rebirthsVorher + 1, tostring(spieler:GetAttribute("Rebirths")))
 M.laufen(30)
+
+----------------------------------------------------------------------
+-- 7. Zwei Spieler: jeder hat seine eigene Parzelle, Mauer und Grube
+----------------------------------------------------------------------
+abbauen = remote(game, GameConfig.Remotes.SteinAbbauen) -- neuer Server, neue Remotes
+local ersteZiegel = spieler:GetAttribute("MauerZiegel")
+local zweiter = Welt.spielerKommt("Freund", 5151, 10)
+pruefe("Zweiter Spieler bekommt Parzelle 2", zweiter:GetAttribute("Parzelle") == 2, tostring(zweiter:GetAttribute("Parzelle")))
+pruefe("Zweiter Spieler hat eine eigene leere Mauer", (zweiter:GetAttribute("MauerZiegel") or -1) == 0 and mauerZiel(zweiter) ~= nil and mauerZiel(zweiter) ~= mauerZiel(spieler), tostring(zweiter:GetAttribute("MauerZiegel")))
+pruefe("Erste Mauer bleibt, wenn der zweite kommt", spieler:GetAttribute("MauerZiegel") == ersteZiegel, tostring(spieler:GetAttribute("MauerZiegel")))
+-- Der zweite gräbt nicht in der Grube des ersten
+local fremdMitte = GameConfig.bruchMitte(GameConfig.Steinbrueche[1], 1)
+local zweiterVorher = steineZaehlen(zweiter)
+hinstellen(zweiter, fremdMitte + Vector3.new(0, 2, 3))
+client(function()
+	abbauen:FireServer(fremdMitte + Vector3.new(4, -2, 0))
+end)
+M.laufen(3)
+pruefe("Fremde Grube gibt keine Steine", steineZaehlen(zweiter) == zweiterVorher)
+local eigeneMitte = GameConfig.bruchMitte(GameConfig.Steinbrueche[1], 2)
+hinstellen(zweiter, eigeneMitte + Vector3.new(0, 2, 3))
+client(function()
+	-- genau auf einen Voxel zielen (das Mock-Terrain kennt nur ganz voll oder leer)
+	abbauen:FireServer(eigeneMitte + Vector3.new(-6, -2, 0))
+end)
+M.laufen(3)
+pruefe("Eigene Grube des zweiten gibt Steine", steineZaehlen(zweiter) > zweiterVorher, tostring(steineZaehlen(zweiter) - zweiterVorher))
+-- Der zweite baut ein paar Ziegel und geht, kommt wieder: Seine Mauer ist wieder da
+server(function()
+	zweiter.Inventar.Ziegel.Rohstein.Value += 25
+end)
+hinstellen(zweiter, mauerZiel(zweiter).Position + Vector3.new(0, 0, 4))
+M.laufen(1)
+server(function()
+	mauerZiel(zweiter).AlleSetzen.Triggered:Fire(zweiter)
+end)
+-- unterwegs weglaufen: "Alle setzen" läuft trotzdem weiter
+M.laufen(0.3)
+hinstellen(zweiter, mauerZiel(zweiter).Position + Vector3.new(80, 0, 40))
+M.laufen(15)
+pruefe("Alle setzen läuft beim Weglaufen weiter", (zweiter:GetAttribute("MauerZiegel") or 0) == 25, tostring(zweiter:GetAttribute("MauerZiegel")))
+pruefe("Erste Mauer unverändert", spieler:GetAttribute("MauerZiegel") == ersteZiegel)
+M.spielerWeg(zweiter)
+M.laufen(8)
+pruefe("Mauer des zweiten ist nach dem Gehen abgerissen", game.Workspace.MauerStrecke.Mauern:FindFirstChild("Mauer_2") == nil)
+zweiter = Welt.spielerKommt("Freund", 5151, 10)
+pruefe("Mauer des zweiten nach Wiederkommen wieder da", (zweiter:GetAttribute("MauerZiegel") or 0) == 25, tostring(zweiter:GetAttribute("MauerZiegel")))
+M.spielerWeg(zweiter)
+M.laufen(8)
+M.lokalerSpieler = spieler -- die Attrappe kennt nur einen Client: wieder der erste Spieler
 
 ----------------------------------------------------------------------
 local fehlgeschlagen = 0

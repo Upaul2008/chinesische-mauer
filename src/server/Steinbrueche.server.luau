@@ -57,6 +57,11 @@ local function zaunVorbereiten(teil)
 		return
 	end
 	knopf.Triggered:Connect(function(spieler)
+		-- Jeder schaltet nur die Steinbrüche auf seiner eigenen Parzelle frei
+		if teil:GetAttribute("Parzelle") and teil:GetAttribute("Parzelle") ~= GameConfig.parzelleVon(spieler) then
+			meldung(spieler, "Das ist nicht deine Parzelle. Deine Steinbrüche stehen hinter der Fahne mit deinem Namen.")
+			return
+		end
 		local ok, text = Fortschritt.steinbruchKaufen(spieler, teil:GetAttribute("SteinbruchId"))
 		if text then
 			meldung(spieler, text)
@@ -128,7 +133,7 @@ leiterEvent.OnServerEvent:Connect(function(spieler)
 		blick = Vector3.new(0, 0, -1)
 	end
 	local stelle = wurzel.Position + blick.Unit * 1.8
-	local min, max = GameConfig.grubenEcken(grube.Bruch)
+	local min, max = GameConfig.grubenEcken(grube.Bruch, grube.Parzelle)
 	local x = math.clamp(stelle.X, min.X + 1, max.X - 1)
 	local z = math.clamp(stelle.Z, min.Z + 1, max.Z - 1)
 	local oben = 2 -- ragt oben 2 Studs über den Rand

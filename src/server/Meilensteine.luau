@@ -34,6 +34,7 @@ local MeilensteinConfig = require(ReplicatedStorage.Shared.MeilensteinConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
 local Fortschritt = require(script.Parent.Fortschritt)
 local MauerSlots = require(script.Parent.MauerSlots)
+local Parzellen = require(script.Parent.Parzellen)
 
 -- Statistik gibt es erst, wenn Aufträge und Erfolge eingebaut sind
 local Statistik = nil
@@ -150,7 +151,11 @@ local function dach(unten, laenge, tiefe, farbe, entlangX, eltern)
 end
 
 -- Ein Eintrag pro gebautem Meilenstein: Modell, Laternen, Fahnen, Schild
-local gebaut = {} -- [Abschnitt] = eintrag
+-- Jede Mauerspur (Parzelle) hat ihre eigenen Meilensteine. Gebaut wird nur an Spuren,
+-- auf denen gerade ein Spieler baut. Alle Bau-Funktionen bauen so, als läge die Spur bei Z = 0;
+-- danach wird alles um die Lage der Spur verschoben (siehe verschieben).
+local gebaut = {} -- [parzelle] = { [Abschnitt] = eintrag }
+local spurVersatz = 0 -- Z der Spur, an der gerade gebaut wird (für platzMachen)
 
 local function laterne(position, eintrag, eltern)
 	local teil = T("Laterne", Vector3.new(1.2, 1.6, 1.2), position, LATERNE_AUS, Enum.Material.SmoothPlastic, eltern)
@@ -242,7 +247,7 @@ local function platzMachen(mitte, groesse)
 	parameter.FilterType = Enum.RaycastFilterType.Exclude
 	parameter.FilterDescendantsInstances = { hauptOrdner }
 	local weg = {}
-	for _, teil in workspace:GetPartBoundsInBox(CFrame.new(mitte), groesse, parameter) do
+	for _, teil in workspace:GetPartBoundsInBox(CFrame.new(mitte + Vector3.new(0, 0, spurVersatz)), groesse, parameter) do
 		-- Hochgehen bis zum Ding direkt im Natur- bzw. Land-Ordner
 		local ding = teil
 		while ding.Parent and ding.Parent ~= workspace and not istLandOrdner(ding.Parent) do
@@ -750,42 +755,90 @@ end
 -- Bauen, wenn die Landschaft so weit reicht
 ----------------------------------------------------------------------
 
-local naechsteNummer = 1 -- bis hierher wurde schon geschaut
+local naechsteNummer = {} -- [parzelle] = bis hierher wurde schon geschaut
 
-local function bauen(m)
+-- Wie viele Abschnitte hat der Spieler auf dieser Spur fertig? (0, wenn sie frei ist)
+local function fertigAufSpur(parzelle)
+	local spieler = Parzellen.besitzer(parzelle)
+	return if spieler then MauerSlots.fertigeAbschnitte(spieler) else 0
+end
+
+-- Alles im Ordner (gebaut wie bei Z = 0) an die richtige Spur schieben
+local function verschieben(eintrag, dz)
+	if dz == 0 then
+		return
+	end
+	local v = Vector3.new(0, 0, dz)
+	for _, teil in eintrag.Ordner:GetDescendants() do
+		if teil:IsA("BasePart") then
+			teil.CFrame += v
+		end
+	end
+	for _, f in eintrag.Fahnen do
+		f.Oben += v
+		f.Unten += v
+	end
+end
+
+local function bauen(m, parzelle)
+	local dz = GameConfig.parzelleZ(parzelle)
 	local eintrag = {
 		Meilenstein = m,
-		Ordner = BauHelfer.neuerOrdner(m.Id .. "_" .. m.Art, hauptOrdner),
+		Parzelle = parzelle,
+		Ordner = BauHelfer.neuerOrdner(m.Id .. "_" .. m.Art .. "_" .. parzelle, hauptOrdner),
 		Lichter = {},
 		Fenster = {},
 		Fahnen = {},
 		Erreicht = nil,
 	}
 	local bauer = Bauer[m.Art] or Bauer.Rastplatz
+	spurVersatz = dz
 	local ok, schildOrt = pcall(bauer, MeilensteinConfig.ortX(m), eintrag, eintrag.Ordner)
+	spurVersatz = 0
 	if not ok then
 		warn("[Meilensteine] Konnte " .. m.Name .. " nicht bauen: " .. tostring(schildOrt))
 		schildOrt = Vector3.new(MeilensteinConfig.ortX(m), 30, 20)
 	end
 	schildBauen(schildOrt, eintrag)
-	gebaut[m.Abschnitt] = eintrag
-	zustandSetzen(eintrag, m.Abschnitt <= MauerSlots.fertigeAbschnitte(), false)
+	verschieben(eintrag, dz)
+	gebaut[parzelle] = gebaut[parzelle] or {}
+	gebaut[parzelle][m.Abschnitt] = eintrag
+	zustandSetzen(eintrag, m.Abschnitt <= fertigAufSpur(parzelle), false)
 end
 
-local function neueBauen()
+local function neueBauenAufSpur(parzelle)
+	if not Parzellen.besitzer(parzelle) then
+		return -- freie Spur: keine Meilensteine
+	end
 	local bisX = MauerSlots.landschaftBisX()
+	gebaut[parzelle] = gebaut[parzelle] or {}
 	while true do
-		local nummer = naechsteNummer
+		local nummer = naechsteNummer[parzelle] or 1
 		-- Erst bauen, wenn auch hinter dem Meilenstein schon Boden liegt
 		if MeilensteinConfig.abschnittEndeX(nummer) + 70 > bisX then
 			break
 		end
 		local m = MeilensteinConfig.bei(nummer)
-		if m and not gebaut[nummer] then
-			bauen(m)
+		if m and not gebaut[parzelle][nummer] then
+			bauen(m, parzelle)
 		end
-		naechsteNummer += 1
+		naechsteNummer[parzelle] = nummer + 1
 	end
+end
+
+local function neueBauen()
+	for parzelle in Parzellen.alle() do
+		neueBauenAufSpur(parzelle)
+	end
+end
+
+-- Die Spur ist frei geworden: ihre Meilensteine abreißen
+local function spurAbreissen(parzelle)
+	for _, eintrag in gebaut[parzelle] or {} do
+		eintrag.Ordner:Destroy()
+	end
+	gebaut[parzelle] = nil
+	naechsteNummer[parzelle] = nil
 end
 
 ----------------------------------------------------------------------
@@ -867,7 +920,8 @@ end
 
 local function abschnittFertig(spieler, nummer)
 	-- Zustand aller gebauten Meilensteine stimmt danach wieder
-	local eintrag = gebaut[nummer]
+	local parzelle = GameConfig.parzelleVon(spieler)
+	local eintrag = gebaut[parzelle] and gebaut[parzelle][nummer]
 	local m = MeilensteinConfig.bei(nummer)
 	local ersteMal = nummer > (rekord[spieler] or 0)
 	rekord[spieler] = math.max(rekord[spieler] or 0, nummer)
@@ -876,11 +930,11 @@ local function abschnittFertig(spieler, nummer)
 	end
 	if not eintrag then
 		-- Sollte nicht passieren (wird lange vorher gebaut), aber sicher ist sicher
-		bauen(m)
-		eintrag = gebaut[nummer]
+		bauen(m, parzelle)
+		eintrag = gebaut[parzelle][nummer]
 	end
 	zustandSetzen(eintrag, true, true)
-	local ort = Vector3.new(MeilensteinConfig.ortX(m), 0, 20)
+	local ort = Vector3.new(MeilensteinConfig.ortX(m), 0, 20 + GameConfig.parzelleZ(parzelle))
 	feuerwerk(ort, if m.Art == "Drachentor" then 40 else 18)
 
 	-- Belohnung
@@ -937,12 +991,16 @@ function Meilensteine.starten()
 		abschnittFertig(spieler, nummer)
 	end)
 	-- Spielstand geladen oder Rebirth: alle Meilensteine zeigen, ob sie erreicht sind
-	MauerSlots.Geladen.Event:Connect(function()
-		neueBauen()
-		local fertig = MauerSlots.fertigeAbschnitte()
-		for nummer, eintrag in gebaut do
+	MauerSlots.Geladen.Event:Connect(function(spieler)
+		local parzelle = GameConfig.parzelleVon(spieler)
+		neueBauenAufSpur(parzelle)
+		local fertig = MauerSlots.fertigeAbschnitte(spieler)
+		for nummer, eintrag in gebaut[parzelle] or {} do
 			zustandSetzen(eintrag, nummer <= fertig, false)
 		end
+	end)
+	MauerSlots.Entfernt.Event:Connect(function(_, parzelle)
+		spurAbreissen(parzelle)
 	end)
 	Players.PlayerRemoving:Connect(function(spieler)
 		-- Erst etwas später vergessen: DataStore speichert beim Verlassen noch

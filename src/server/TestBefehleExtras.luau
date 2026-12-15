@@ -400,14 +400,15 @@ if MeilensteinConfig and type(MeilensteinConfig.Feste) == "table" and type(Mauer
 				return "Geht gerade nicht."
 			end
 			local x = MauerSlots.abschnittEndeX(nummer) + 10
+			local z = GameConfig.parzelleZ(GameConfig.parzelleVon(spieler))
 			pcall(function()
-				spieler:RequestStreamAroundAsync(Vector3.new(x, 0, 0), 3)
+				spieler:RequestStreamAroundAsync(Vector3.new(x, 0, z), 3)
 			end)
 			local humanoid = figur:FindFirstChildOfClass("Humanoid")
 			if humanoid and humanoid.SeatPart then
 				humanoid.Sit = false
 			end
-			figur:PivotTo(CFrame.new(x, 6, 0))
+			figur:PivotTo(CFrame.new(x, 6, z))
 			return "Gebeamt zu Abschnitt " .. nummer .. "."
 		end,
 	})
@@ -517,7 +518,8 @@ if server:FindFirstChild("Grabmaschine") then
 			end
 			local bruch = type(GameConfig.Steinbrueche) == "table" and GameConfig.Steinbrueche[1]
 			if optionId == "Grube" and figur and bruch and bruch.Position then
-				figur:PivotTo(CFrame.new(bruch.Position.X + (bruch.Breite or 48) / 2 + 8, 4, bruch.Position.Z))
+				local mitte = GameConfig.bruchMitte(bruch, GameConfig.parzelleVon(spieler))
+				figur:PivotTo(CFrame.new(mitte.X + (bruch.Breite or 48) / 2 + 8, 4, mitte.Z))
 				task.wait(0.3)
 			end
 			local ok, text = Grabmaschine.rufen(spieler, maschine)

@@ -164,7 +164,7 @@ end
 
 -- Die Hauptstraße geht von hier bis hier (siehe MapSetup.server.luau)
 local Zonen = GameConfig.Zonen
-local STRASSE_VON_X = Zonen.Steinbruch.Position.X + Zonen.Steinbruch.Groesse.X / 2 + 10
+local STRASSE_VON_X = GameConfig.Parzellen.SammelStrasseWestX + 10 -- hier beginnt sie an der Sammelstraße der Steinbrüche
 local STRASSE_BIS_X = Zonen.Mauer.Position.X - 30
 
 -- Ist an dieser Stelle Platz für das Fahrzeug? (nichts Festes im Weg)

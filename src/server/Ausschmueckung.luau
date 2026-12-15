@@ -38,7 +38,7 @@ local zufall = Random.new(2024)
 local STRASSE = GameConfig.StrassenBreite
 local FLUSS_X = GameConfig.FlussX
 local FLUSS_B = GameConfig.FlussBreite
-local KARTEN_TIEFE = 600 -- wie in MapSetup (Nord-Süd)
+local KARTEN_TIEFE = GameConfig.KartenTiefe -- wie in MapSetup (Nord-Süd), Platz für alle Parzellen
 local WEST_RAND = GameConfig.Zonen.Steinbruch.Position.X - 100
 local OST_RAND = GameConfig.Zonen.Mauer.Position.X + 100
 
@@ -47,8 +47,8 @@ local ORTE = {
 	Bauernhof = Vector3.new(-330, 0, 200), -- Felder südlich der Straße zwischen Fluss und Stadt
 	Garten = Vector3.new(310, 0, -170), -- Teich mit Pavillon zwischen Stadt und Mauer
 	Tempel = Vector3.new(-300, 0, -200), -- Tempel auf einem Hügel nördlich der Straße
-	SteinbruchLager = Vector3.new(-900, 0, 68), -- Zelte und Kran südlich vom Steinbruch
-	Baustelle = Vector3.new(410, 0, 36), -- Baustellenlager vor dem Mauer-Anfang
+	SteinbruchLager = Vector3.new(-860, 0, 6), -- Zelte zwischen den mittleren Steinbruch-Reihen
+	Baustelle = Vector3.new(390, 0, 40), -- Baustellenlager vor dem Mauer-Anfang (westlich der Sammelstraße)
 	Steg = Vector3.new(FLUSS_X, 0, -70), -- Bootssteg am Fluss
 }
 
@@ -87,20 +87,11 @@ local function alleSperrBereiche()
 	local stadt = GameConfig.Zonen.Stadt
 	dazu(rechteck(stadt.Position, stadt.Groesse.X + 40, stadt.Groesse.Z + 30)) -- Stadt
 	-- Steinbrüche (neue Steinbrüche aus GameConfig.Steinbrueche, falls es die schon gibt)
-	local brueche = GameConfig.Steinbrueche or { GameConfig.Zonen.Steinbruch }
-	for _, bruch in brueche do
-		local g = bruch.Groesse or Vector3.new(80, 0, 80)
-		dazu(rechteck(bruch.Position, g.X + 30, g.Z + 30))
-		-- Zufahrt von der Hauptstraße
-		dazu({ bruch.Position.X - 10, bruch.Position.X + 10, math.min(0, bruch.Position.Z), math.max(0, bruch.Position.Z) })
-	end
-	-- Arbeiterlager und Fabrik (aus dem Automatisierungs-Teil, falls vorhanden)
-	local lager = GameConfig.Zonen.Arbeiterlager
-	if lager and lager.Position then
-		dazu(rechteck(lager.Position, (lager.Groesse and lager.Groesse.X or 40) + 20, (lager.Groesse and lager.Groesse.Z or 40) + 20))
-	else
-		dazu({ -850, -805, -55, -15 })
-	end
+	-- Alle Steinbruch-Reihen der Parzellen mit Arbeiterlagern und Sammelstraße
+	local P = GameConfig.Parzellen
+	dazu({ WEST_RAND - 50, P.SammelStrasseWestX + 14, GameConfig.parzelleZ(1) - 60, GameConfig.parzelleZ(P.Anzahl) + 70 })
+	-- Alle Mauerspuren mit Sammelstraße
+	dazu({ P.SammelStrasseOstX - 14, OST_RAND + 200, GameConfig.parzelleZ(1) - 40, GameConfig.parzelleZ(P.Anzahl) + 20 })
 	dazu({ 255, 345, 38, 165 }) -- Fabrik (ganz ausgebaut)
 	dazu({ -190, -80, 0, 110 }) -- Kasino mit Parkplatz
 	dazu({ 440, OST_RAND + 60, -45, 25 }) -- Mauer mit Türmen
@@ -516,13 +507,10 @@ end
 
 local function steinbruchLager(eltern)
 	local ordner = neuerOrdner("SteinbruchLager", eltern)
-	local bruch = GameConfig.Zonen.Steinbruch
 	local mitte = ORTE.SteinbruchLager
-	local suedRand = bruch.Position.Z + bruch.Groesse.Z / 2 -- Südkante des Steinbruchs
 
-	-- Kran am Rand der Grube, Ausleger zeigt über die Grube
-	holzkran(blick(Vector3.new(bruch.Position.X + 12, 0, suedRand + 7), bruch.Position + Vector3.new(12, 0, 0)), ordner, 24)
-	holzkran(blick(Vector3.new(bruch.Position.X - 16, 0, suedRand + 8), bruch.Position + Vector3.new(-16, 0, 0)), ordner, 22, false)
+	-- Holzkran neben dem Lager, Ausleger zeigt zur Steinbruch-Reihe im Süden
+	holzkran(blick(mitte + Vector3.new(-48, 0, 18), mitte + Vector3.new(-48, 0, 40)), ordner, 22)
 
 	-- Zelte und Lagerfeuer
 	zelt(blick(mitte + Vector3.new(-30, 0, 10), mitte + Vector3.new(-30, 0, 0)), ordner)
@@ -557,13 +545,11 @@ local function steinbruchLager(eltern)
 	Deko.zaun(mitte + Vector3.new(-40, 0, -8), mitte + Vector3.new(-40, 0, 20), ordner)
 	Deko.fahne(mitte + Vector3.new(30, 0, 18), ordner, F.DachGelb, 12)
 
-	-- Felsen und Geröll rund um den Steinbruch
-	for _ = 1, 14 do
-		local w = zufall:NextNumber(0, math.pi * 2)
-		local r = zufall:NextNumber(50, 70)
-		local p = bruch.Position + Vector3.new(math.cos(w) * r, 0, math.sin(w) * r)
-		if math.abs(p.Z) > 20 and math.abs(p.Z - mitte.Z) > 25 then
-			Deko.felsen(p, zufall:NextNumber(3, 7), ordner)
+	-- Felsen und Geröll neben dem Lager
+	for _ = 1, 8 do
+		local p = mitte + Vector3.new(zufall:NextNumber(-70, 70), 0, zufall:NextNumber(-6, 18))
+		if math.abs(p.X - mitte.X) > 45 then
+			Deko.felsen(p, zufall:NextNumber(3, 6), ordner)
 		end
 	end
 end

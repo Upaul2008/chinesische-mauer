@@ -117,12 +117,15 @@ end
 local grubeOrdner = Instance.new("Folder")
 grubeOrdner.Name = "Grube"
 grubeOrdner.Parent = ordner
-for _, bruch in GameConfig.Steinbrueche or { { Position = GameConfig.Zonen.Steinbruch.Position, Breite = GameConfig.Grube.Breite, Laenge = GameConfig.Grube.Laenge } } do
-	local mitte = bruch.Position
-	local abstand = WetterConfig.Fackeln.GrubeAbstand
-	for _, ecke in { Vector3.new(-1, 0, -1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, 1) } do
-		local p = mitte + Vector3.new(ecke.X * (bruch.Breite / 2 + abstand), 0, ecke.Z * (bruch.Laenge / 2 + abstand))
-		fackel(Vector3.new(p.X, mitte.Y, p.Z), grubeOrdner)
+-- Jede Parzelle hat ihre eigene Reihe Gruben: an jeder Grube zwei Fackeln auf der Straßenseite (Süden)
+for parzelle = 1, GameConfig.Parzellen.Anzahl do
+	for _, bruch in GameConfig.Steinbrueche do
+		local mitte = GameConfig.bruchMitte(bruch, parzelle)
+		local abstand = WetterConfig.Fackeln.GrubeAbstand
+		for _, ecke in { Vector3.new(-1, 0, 1), Vector3.new(1, 0, 1) } do
+			local p = mitte + Vector3.new(ecke.X * (bruch.Breite / 2 + abstand), 0, ecke.Z * (bruch.Laenge / 2 + abstand))
+			fackel(Vector3.new(p.X, mitte.Y, p.Z), grubeOrdner)
+		end
 	end
 end
 
@@ -147,15 +150,32 @@ local function abschnittDazu(abschnittOrdner)
 	fackelOrdner.Name = "Fackeln"
 	local x = abschnittMitteX(nummer)
 	local abstand = MAUER_DICKE / 2 + WetterConfig.Fackeln.MauerAbstand
-	fackel(Vector3.new(x, 0, S.MitteZ + abstand), fackelOrdner)
-	fackel(Vector3.new(x, 0, S.MitteZ - abstand), fackelOrdner)
+	-- Jede Parzelle hat ihre eigene Mauer: Ordner MauerStrecke.Mauern.Mauer_<Parzelle>.Abschnitte
+	local mauer = abschnittOrdner.Parent and abschnittOrdner.Parent.Parent
+	local parzelle = mauer and mauer:GetAttribute("Parzelle") or 1
+	local mitteZ = GameConfig.parzelleZ(parzelle) + S.MitteZ
+	fackel(Vector3.new(x, 0, mitteZ + abstand), fackelOrdner)
+	fackel(Vector3.new(x, 0, mitteZ - abstand), fackelOrdner)
 	fackelOrdner.Parent = abschnittOrdner
 end
 
-task.spawn(function()
-	local abschnitte = workspace:WaitForChild("MauerStrecke"):WaitForChild("Abschnitte")
+local function mauerDazu(mauer)
+	local abschnitte = mauer:WaitForChild("Abschnitte", 10)
+	if not abschnitte then
+		return
+	end
 	abschnitte.ChildAdded:Connect(abschnittDazu)
 	for _, kind in abschnitte:GetChildren() do
 		abschnittDazu(kind)
+	end
+end
+
+task.spawn(function()
+	local mauern = workspace:WaitForChild("MauerStrecke"):WaitForChild("Mauern")
+	mauern.ChildAdded:Connect(function(mauer)
+		task.spawn(mauerDazu, mauer)
+	end)
+	for _, mauer in mauern:GetChildren() do
+		task.spawn(mauerDazu, mauer)
 	end
 end)

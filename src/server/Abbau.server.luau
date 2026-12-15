@@ -394,10 +394,14 @@ local function graben(spieler, grube, punkt, radius)
 	return bekommen, etwasWeg
 end
 
--- Ist der Steinbruch dieser Grube für den Spieler freigeschaltet?
+-- Ist das die eigene Grube, und ist der Steinbruch für den Spieler freigeschaltet?
 -- mitWerkzeug = true: Ist das Werkzeug in der Hand stark genug für den harten Stein dort?
 -- (Dynamit geht immer, darum prüft der Dynamit-Wurf das Werkzeug nicht.)
 local function darfGraben(spieler, grube, mitWerkzeug)
+	if grube.Parzelle ~= GameConfig.parzelleVon(spieler) then
+		meldung(spieler, "Das ist nicht deine Grube! Deine Steinbrüche liegen auf deiner Parzelle (Fahne mit deinem Namen).")
+		return false
+	end
 	if not GameConfig.steinbruchFrei(spieler, grube.Bruch) then
 		meldung(spieler, grube.Bruch.Name .. " ist noch gesperrt. Schalte ihn am Zaun frei (" .. grube.Bruch.Preis .. " Gold).")
 		return false
