@@ -139,7 +139,7 @@ anpassen()
 local titel = label(fenster, 24, true)
 titel.Position = UDim2.fromOffset(16, 10)
 titel.Size = UDim2.new(1, -70, 0, 32)
-titel.Text = "Fahrzeughändler"
+titel.Text = "Wagenhändler"
 
 local schliessen = knopf(fenster, 18)
 schliessen.AnchorPoint = Vector2.new(1, 0)
@@ -159,7 +159,7 @@ info.Size = UDim2.new(1, -32, 0, 36)
 info.TextColor3 = GRAU
 info.TextWrapped = true
 info.TextYAlignment = Enum.TextYAlignment.Top
-info.Text = "Einmal kaufen, für immer behalten. Mit V rufst du dein Fahrzeug. Hinten mit B beladen, an der Werkstatt mit B abladen."
+info.Text = "Einmal kaufen, für immer behalten. Mit V rufst du deinen Wagen. Hinten mit B beladen, an der Werkstatt mit B abladen. Unten: Wagen verbessern."
 
 local liste = Instance.new("ScrollingFrame")
 liste.Position = UDim2.fromOffset(12, 86)
@@ -278,8 +278,78 @@ for nummer, fahrzeug in GameConfig.Fahrzeuge do
 	karten[fahrzeug.Id] = { Haupt = hauptKnopf, Zweiter = zweiterKnopf, Info = fahrzeug }
 end
 
+----------------------------------------------------------------------
+-- Wagen verbessern (Upgrades gibt es NUR hier beim Wagenhändler)
+----------------------------------------------------------------------
+
+local kopf = label(liste, 20, true)
+kopf.LayoutOrder = 100
+kopf.Size = UDim2.new(1, -8, 0, 34)
+kopf.Text = "Wagen verbessern (gilt für alle deine Wagen)"
+kopf.TextColor3 = GOLD
+
+local upgradeKarten = {}
+for nummer, upgrade in GameConfig.Upgrades do
+	if upgrade.Station ~= "Wagenhaendler" then
+		continue
+	end
+	local karte = Instance.new("Frame")
+	karte.Name = "Upgrade_" .. upgrade.Id
+	karte.LayoutOrder = 100 + nummer
+	karte.Size = UDim2.new(1, -8, 0, 64)
+	karte.BackgroundColor3 = MITTEL
+	karte.Parent = liste
+	ecken(karte, 10)
+
+	local name = label(karte, 18, true)
+	name.Position = UDim2.fromOffset(14, 6)
+	name.Size = UDim2.new(1, -180, 0, 24)
+	name.Text = upgrade.Name
+
+	local text = label(karte, 13, false)
+	text.Position = UDim2.fromOffset(14, 32)
+	text.Size = UDim2.new(1, -180, 0, 26)
+	text.TextColor3 = GRAU
+	text.TextWrapped = true
+	text.TextYAlignment = Enum.TextYAlignment.Top
+
+	local kaufen = knopf(karte, 15)
+	kaufen.AnchorPoint = Vector2.new(1, 0.5)
+	kaufen.Position = UDim2.new(1, -10, 0.5, 0)
+	kaufen.Size = UDim2.fromOffset(150, 40)
+	kaufen.Activated:Connect(function()
+		if kaufen.Active then
+			aktionEvent:FireServer("Upgrade", upgrade.Id)
+		end
+	end)
+	upgradeKarten[upgrade.Id] = { Info = upgrade, Text = text, Knopf = kaufen }
+end
+
+local function upgradesAktualisieren(gold)
+	local stand = {}
+	for _, u in daten.Upgrades or {} do
+		stand[u.Id] = u
+	end
+	for id, karte in upgradeKarten do
+		local upgrade = karte.Info
+		local u = stand[id] or { Stufe = 0, Preis = GameConfig.upgradePreis(upgrade, 0) }
+		karte.Text.Text = (upgrade.Text or "") .. "   ·   Stufe " .. u.Stufe .. "/" .. upgrade.MaxStufe
+		if u.Stufe >= upgrade.MaxStufe then
+			karte.Knopf.Text = "Ganz ausgebaut"
+			knopfAktiv(karte.Knopf, false, GOLD)
+		elseif u.Gesperrt then
+			karte.Knopf.Text = "Ab Level " .. upgrade.AbLevel
+			knopfAktiv(karte.Knopf, false, GOLD)
+		else
+			karte.Knopf.Text = zahlText(u.Preis) .. " Gold"
+			knopfAktiv(karte.Knopf, gold >= u.Preis, GOLD)
+		end
+	end
+end
+
 local function fensterAktualisieren()
 	local gold = goldWert()
+	upgradesAktualisieren(gold)
 	for id, karte in karten do
 		local fahrzeug = karte.Info
 		if daten.Besitz[id] then
@@ -308,7 +378,7 @@ rufenKnopf.AnchorPoint = Vector2.new(1, 1)
 rufenKnopf.Position = UDim2.new(1, -16, 1, -16)
 rufenKnopf.Size = UDim2.fromOffset(190, 40)
 rufenKnopf.BackgroundColor3 = Color3.fromRGB(70, 110, 180)
-rufenKnopf.Text = "Fahrzeug rufen (" .. Fahren.RufenTaste.Name .. ")"
+rufenKnopf.Text = "Wagen rufen (" .. Fahren.RufenTaste.Name .. ")"
 rufenKnopf.Visible = false
 
 local touchRufen -- runder Knopf auf dem Handy (unten angelegt)
@@ -337,7 +407,7 @@ local function rufenKnopfAktualisieren()
 	end
 	local id = daten.Ausgewaehlt
 	local fahrzeug = id and GameConfig.fahrzeug(id)
-	local name = if fahrzeug then fahrzeug.Name else "Fahrzeug"
+	local name = if fahrzeug then fahrzeug.Name else "Wagen"
 	rufenKnopf.Text = if eigenesNah() then name .. " wegpacken (" .. Fahren.RufenTaste.Name .. ")"
 		else name .. " rufen (" .. Fahren.RufenTaste.Name .. ")"
 end
@@ -356,7 +426,7 @@ rufenKnopf.Activated:Connect(rufen)
 
 -- Taste V am PC, runder Knopf "Auto" auf Handy und Tablet
 touchRufen = TouchSteuerung.knopf("FahrzeugRufen", {
-	Text = "Auto",
+	Text = "Wagen",
 	Taste = Fahren.RufenTaste,
 	Farbe = Color3.fromRGB(70, 110, 180),
 	Reihenfolge = 30,
@@ -440,7 +510,7 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 	-- Wer vom Händler weggeht, dem geht das Fenster von selbst zu
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-	if tuer and wurzel and (tuer.Position - wurzel.Position).Magnitude > 20 then
+	if tuer and wurzel and (tuer.Position - wurzel.Position).Magnitude > 34 then
 		fenster.Visible = false
 	end
 end)
@@ -510,6 +580,8 @@ local function fahrtStarten(sitz)
 		local gas = sitz.ThrottleFloat -- 1 = W, -1 = S
 		local lenken = sitz.SteerFloat -- 1 = D, -1 = A
 		local hoechst = math.floor(fahrzeug.Tempo * (spieler:GetAttribute("FahrTempoFaktor") or 1) + 0.5)
+		-- Upgrade "Eisenbeschlagene Räder": schneller anfahren und bremsen, etwas enger lenken
+		local anzug = spieler:GetAttribute("FahrAnzugFaktor") or 1
 
 		-- Echtes Tempo nach vorne (falls man gegen eine Wand fährt, soll das Soll-Tempo nicht weiter steigen)
 		local echt = fahrgestell.AssemblyLinearVelocity:Dot(fahrgestell.CFrame.LookVector)
@@ -529,6 +601,7 @@ local function fahrtStarten(sitz)
 		else
 			rate = Fahren.Beschleunigung * (0.6 + hoechst / 100) -- schnelle Autos ziehen auch stärker an
 		end
+		rate *= anzug
 		if tempo < ziel then
 			tempo = math.min(ziel, tempo + rate * dt)
 		else
@@ -553,7 +626,7 @@ local function fahrtStarten(sitz)
 		-- Lenken: im Stand dreht man sich nicht, rückwärts ist die Lenkung umgekehrt (wie bei echten Autos)
 		local lenkFaktor = math.clamp(math.abs(tempo) / 10, 0, 1)
 		local richtung = if tempo < 0 then -1 else 1
-		lenkung.AngularVelocity = Vector3.new(0, -lenken * Fahren.Lenken * lenkFaktor * richtung, 0)
+		lenkung.AngularVelocity = Vector3.new(0, -lenken * Fahren.Lenken * (1 + (anzug - 1) * 0.4) * lenkFaktor * richtung, 0)
 
 		local ladung = daten.Ladung and daten.Ladung[fahrzeug.Id] or 0
 		local platz = math.floor(fahrzeug.Ladeplatz * (spieler:GetAttribute("LadeplatzFaktor") or 1))
