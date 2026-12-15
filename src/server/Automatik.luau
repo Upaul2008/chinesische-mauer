@@ -156,10 +156,12 @@ function Automatik.werte(spieler)
 			kapazitaet[maschine.Id] = GameConfig.maschinenKapazitaet(maschine, stufen)
 		end
 	end
+	local hauerLage = math.clamp(1 + math.floor(plus("HauerLage")), 1, #bruch.Lagen)
 	return {
-		SteineProMinute = m.SteineProMinute * faktor("HauerTempo"),
+		-- Harter Stein (GameConfig.Steinarten, Haerte) dauert auch für Steinhauer länger
+		SteineProMinute = m.SteineProMinute * faktor("HauerTempo") / GameConfig.lagenHaerte(bruch, hauerLage),
 		Bruch = bruch.Id,
-		HauerLage = math.clamp(1 + math.floor(plus("HauerLage")), 1, #bruch.Lagen),
+		HauerLage = hauerLage,
 		TraegerLadung = m.TraegerLadung + plus("TraegerLadung"),
 		TraegerTempo = m.TraegerTempo * faktor("TraegerTempo"),
 		LagerGroesse = m.LagerGroesse + plus("LagerGroesse"),

@@ -355,13 +355,14 @@ local function graben(spieler, grube, punkt, radius)
 		end
 	end
 
-	-- Volumen in Steine umrechnen und ins Inventar legen (nie mehr, als hineinpasst)
+	-- Volumen in Steine umrechnen und ins Inventar legen (nie mehr, als hineinpasst).
+	-- Harter Stein (GameConfig.Steinarten, Haerte) braucht mehr Volumen für einen Stein.
 	angefangen[spieler] = angefangen[spieler] or {}
 	local rest = angefangen[spieler]
 	local bekommen = 0
 	for _, art in GameConfig.Steinarten do
 		if volumen[art.Id] then
-			rest[art.Id] = math.min((rest[art.Id] or 0) + volumen[art.Id] / Abbau.VolumenProStein, platz + 1)
+			rest[art.Id] = math.min((rest[art.Id] or 0) + volumen[art.Id] / (Abbau.VolumenProStein * (art.Haerte or 1)), platz + 1)
 			local ganze = math.min(math.floor(rest[art.Id]), platz)
 			rest[art.Id] -= ganze
 			platz -= ganze
@@ -390,18 +391,27 @@ local function graben(spieler, grube, punkt, radius)
 end
 
 -- Ist der Steinbruch dieser Grube für den Spieler freigeschaltet?
-local function darfGraben(spieler, grube)
-	if GameConfig.steinbruchFrei(spieler, grube.Bruch) then
-		return true
+-- mitWerkzeug = true: Ist das Werkzeug in der Hand stark genug für den harten Stein dort?
+-- (Dynamit geht immer, darum prüft der Dynamit-Wurf das Werkzeug nicht.)
+local function darfGraben(spieler, grube, mitWerkzeug)
+	if not GameConfig.steinbruchFrei(spieler, grube.Bruch) then
+		meldung(spieler, grube.Bruch.Name .. " ist noch gesperrt. Schalte ihn am Zaun frei (" .. grube.Bruch.Preis .. " Gold).")
+		return false
 	end
-	meldung(spieler, grube.Bruch.Name .. " ist noch gesperrt. Schalte ihn am Zaun frei (" .. grube.Bruch.Preis .. " Gold).")
-	return false
+	if mitWerkzeug then
+		local reicht, noetig = GameConfig.werkzeugReicht(grube.Bruch, spieler:GetAttribute("Werkzeug") or "Faust")
+		if not reicht then
+			meldung(spieler, "Der Stein hier ist zu hart! Im " .. grube.Bruch.Name .. " brauchst du mindestens: " .. noetig.Name .. " (oder Dynamit).")
+			return false
+		end
+	end
+	return true
 end
 
 steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	-- 1. Liegt die Stelle wirklich in einer Grube? (Der Client könnte irgendwas schicken.)
 	local grube = typeof(punkt) == "Vector3" and GrubeBau.finden(punkt)
-	if not grube or not darfGraben(spieler, grube) then
+	if not grube or not darfGraben(spieler, grube, true) then
 		return
 	end
 
