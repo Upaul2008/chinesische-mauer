@@ -359,4 +359,74 @@ if MeilensteinConfig and type(MeilensteinConfig.Feste) == "table" and type(Mauer
 	})
 end
 
+----------------------------------------------------------------------
+-- Skilltree-Überarbeitung: Rebirth-Bedingungen, Kräfte, Runen (Zweig "Skilltree und Rebirth")
+----------------------------------------------------------------------
+
+if type(Fortschritt.kraftNutzen) == "function" then
+	local Statistik = require(server.Statistik)
+
+	neu({
+		Id = "RebirthBedingungen",
+		Kategorie = "Rebirth",
+		Name = "Ziegel für den Rebirth geschenkt",
+		Text = "Zählt so viele Ziegel, wie der nächste Rebirth braucht, als selbst gesetzt (die Mauer und das Gold musst du trotzdem haben).",
+		Ausfuehren = function(spieler)
+			local d = Fortschritt.holen(spieler)
+			local ziel = GameConfig.rebirthZiegel(d.Rebirths)
+			d.Prestige.GesetztBeiRebirth = Statistik.wert(spieler, "Gesetzt") - ziel
+			Fortschritt.aktualisieren(spieler)
+			return "Selbst gesetzte Ziegel: " .. Fortschritt.ziegelDurchgang(spieler) .. " von " .. ziel
+		end,
+	})
+
+	neu({
+		Id = "RebirthsGesamtSetzen",
+		Kategorie = "Rebirth",
+		Name = "Rebirths gesamt setzen (Freischaltungen)",
+		Text = "Ändert nur, wie viele Rebirths insgesamt zählen. Damit siehst du, was der Skilltree ab welchem Rebirth freischaltet.",
+		Zahl = 1,
+		Ausfuehren = function(spieler, anzahl)
+			local p = prestigeDaten(spieler)
+			if not p then
+				return "Geht in dieser Version nicht."
+			end
+			p.RebirthsGesamt = zahl(anzahl)
+			Fortschritt.aktualisieren(spieler)
+			return "Rebirths gesamt: " .. p.RebirthsGesamt
+		end,
+	})
+
+	neu({
+		Id = "KraefteBereit",
+		Kategorie = "Freischalten",
+		Name = "Alle Kräfte sofort wieder bereit",
+		Alles = 70,
+		Ausfuehren = function(spieler)
+			Fortschritt.kraefteBereit(spieler)
+			return "Alle Kräfte sind bereit."
+		end,
+	})
+
+	neu({
+		Id = "RunenVoll",
+		Kategorie = "Freischalten",
+		Name = "Werkzeug in der Hand: alle Runen voll",
+		Text = "Bringt alle freigeschalteten Runen auf höchster Stufe auf das Werkzeug in der Hand (ohne Platz-Grenze).",
+		Ausfuehren = function(spieler)
+			local w = Fortschritt.holen(spieler).Werkzeuge
+			w.Runen = w.Runen or {}
+			local runen = {}
+			for _, rune in GameConfig.Runen.Liste do
+				if Fortschritt.hatRune(spieler, rune.Id) then
+					runen[rune.Id] = spieler:GetAttribute("RunenMax") or GameConfig.Runen.MaxStufe
+				end
+			end
+			w.Runen[w.Ausgeruestet] = runen
+			Fortschritt.aktualisieren(spieler)
+			return if next(runen) then "Runen aufgebracht." else "Lerne zuerst Runen im Skilltree (oder: Ganzen Skilltree lernen)."
+		end,
+	})
+end
+
 return true
