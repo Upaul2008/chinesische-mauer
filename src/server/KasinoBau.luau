@@ -497,11 +497,9 @@ function KasinoBau.bauen(modell, basis, info, maxBreite, maxTiefe)
 	aufschrift(
 		tafel,
 		"KASINO-REGELN\n\nNur mit Gold aus dem Spiel, nie mit Robux.\n"
-			.. "Einsatz: "
-			.. k.Einsaetze[1]
-			.. " bis "
-			.. Ladeneinrichtung.goldText(k.MaxEinsatz)
-			.. " Gold\n\n"
+			.. "Einsatz: ab "
+			.. k.MinEinsatz
+			.. " Gold, nach oben frei\n\n"
 			.. "Münzwurf: richtig geraten = x"
 			.. string.format("%.1f", k.Muenze.Gewinn):gsub("%.", ",")
 			.. "\nGlücksrad: bis x"
@@ -511,7 +509,7 @@ function KasinoBau.bauen(modell, basis, info, maxBreite, maxTiefe)
 			.. "\nRoulette: eine Zahl = x"
 			.. k.Roulette.Gewinne.Zahl
 			.. "\nBlackjack zahlt 3 zu 2"
-			.. "\n\nAuf Dauer gewinnt immer ein bisschen das Kasino!",
+			.. "\n\nFast fair: Im Schnitt kommen 97 bis 99 von 100 Gold zurück.",
 		Color3.fromRGB(255, 230, 170),
 		Enum.Font.GothamMedium,
 		Enum.NormalId.Left

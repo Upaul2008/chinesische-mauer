@@ -1411,30 +1411,33 @@ GameConfig.Tags = {
 ----------------------------------------------------------------------
 -- Gespielt wird nur mit Gold aus dem Spiel, niemals mit Robux.
 -- Damit das Kasino das Spiel nicht kaputt macht, gewinnt auf Dauer immer ein bisschen das Kasino
--- (etwa 5 von 100 Gold bleiben im Schnitt dort). Mit Glück gewinnt man trotzdem richtig viel.
---   Einsaetze  = diese Knöpfe gibt es im Fenster (mehr als MaxEinsatz geht nie)
---   Pause      = so viele Sekunden muss man zwischen zwei Spielen warten
+-- (bei jedem Spiel bleiben im Schnitt nur 1 bis 3 von 100 Gold dort, also fast fair).
+-- Mit Glück gewinnt man trotzdem richtig viel. Nachgerechnet wird das in tests/kasino.luau.
+--   MinEinsatz  = so wenig muss man mindestens setzen. Nach oben gibt es keine Grenze:
+--                 Man tippt seinen Einsatz selbst ein und darf so viel setzen, wie man Gold hat.
+--   Schnellwahl = diese Knöpfe stehen neben dem Eingabefeld (dazu "Hälfte", "x2" und "Alles")
 GameConfig.Kasino = {
-	Einsaetze = { 10, 50, 100, 250, 500, 1000 },
-	MaxEinsatz = 1000,
+	MinEinsatz = 10,
+	Schnellwahl = { 10, 100, 1000 },
 	Reichweite = 14, -- so nah (in Studs) muss man am Automaten, Rad oder Tisch stehen
 
 	-- Münzwurf: Kopf oder Zahl raten. Richtig = Einsatz mal Gewinn zurück.
-	Muenze = { Name = "Münzwurf", Gewinn = 1.9, Dauer = 1.6 },
+	-- Im Schnitt bekommt man 0,975 mal den Einsatz zurück.
+	Muenze = { Name = "Münzwurf", Gewinn = 1.95, Dauer = 1.6 },
 
 	-- Glücksrad: 12 gleich große Felder, die Zahl ist "mal Einsatz". 0 = alles weg, 1 = Einsatz zurück.
-	-- Im Schnitt bekommt man 0,96 mal den Einsatz zurück.
-	Rad = { Name = "Glücksrad", Felder = { 5, 0, 0.5, 0, 1, 0, 2, 0, 0.5, 0, 1.5, 1 }, Dauer = 4.5 },
+	-- Im Schnitt bekommt man 0,975 mal den Einsatz zurück (Summe der Felder 11,7 geteilt durch 12).
+	Rad = { Name = "Glücksrad", Felder = { 5, 0, 0.5, 1, 0, 2, 0.2, 1.5, 0, 1, 0, 0.5 }, Dauer = 4.5 },
 
 	-- Spielautomat: 3 Walzen. Gewicht = wie oft das Bild kommt (höher = häufiger).
 	--   Drei gleiche  = Dreier mal Einsatz
 	--   Zwei Drachen  = ZweiDrachen mal Einsatz
 	--   Zwei gleiche  = Einsatz zurück (ZweiGleiche)
-	-- Im Schnitt bekommt man 0,95 mal den Einsatz zurück.
+	-- Im Schnitt bekommt man 0,976 mal den Einsatz zurück.
 	Automat = {
 		Name = "Spielautomat",
 		Dauer = 2.6,
-		ZweiDrachen = 4,
+		ZweiDrachen = 8,
 		ZweiGleiche = 1,
 		Bilder = {
 			{ Id = "Stein", Name = "Stein", Gewicht = 6, Dreier = 4, Farbe = Color3.fromRGB(150, 145, 135) },
@@ -1468,6 +1471,7 @@ GameConfig.Kasino = {
 	-- Bube, Dame, König zählen 10, das Ass 1 oder 11. Die Bank zieht bis mindestens 17.
 	--   Gewinnen = 2 mal Einsatz zurück, Blackjack (Ass + 10 mit den ersten zwei Karten) = 2,5 mal,
 	--   Unentschieden = Einsatz zurück. Verdoppeln: Einsatz verdoppeln, genau eine Karte ziehen.
+	--   Wer perfekt spielt, bekommt im Schnitt 0,989 mal den Einsatz zurück, sonst etwas weniger.
 	Blackjack = {
 		Name = "Blackjack",
 		Dauer = 1, -- Pause nach einer Runde
@@ -1477,6 +1481,16 @@ GameConfig.Kasino = {
 		KartenZeit = 0.55, -- so lange dauert es, bis die Bank die nächste Karte aufdeckt (Animation)
 	},
 }
+
+-- Ist dieser Einsatz erlaubt? Ganze Zahl, mindestens MinEinsatz. Ob man so viel Gold hat,
+-- prüft der Server extra (nach oben gibt es keine feste Grenze).
+function GameConfig.kasinoEinsatzGueltig(einsatz)
+	return type(einsatz) == "number"
+		and einsatz == einsatz -- keine "NaN"-Zahl
+		and einsatz < math.huge
+		and einsatz == math.floor(einsatz)
+		and einsatz >= GameConfig.Kasino.MinEinsatz
+end
 
 -- Ist diese Roulette-Zahl rot?
 function GameConfig.rouletteRot(zahl)

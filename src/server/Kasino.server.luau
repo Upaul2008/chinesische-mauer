@@ -13,6 +13,11 @@
 --      oder die Münze passend drehen kann. Den Gewinn gibt es, wenn die Animation fertig ist.
 --
 -- Gespielt wird nur mit Gold aus dem Spiel. Die Regeln und Gewinne stehen in GameConfig.Kasino.
+--
+-- Statistik (für Bestenlisten und Erfolge, gespeichert im Spielstand):
+--   KasinoEinsatz  so viel Gold hat der Spieler insgesamt gesetzt
+--   KasinoGewinn   so viel Gold hat er insgesamt ausgezahlt bekommen (Einsatz inklusive)
+--   Kasino-Bilanz = KasinoGewinn - KasinoEinsatz (positiv = im Plus)
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -22,6 +27,9 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local K = GameConfig.Kasino
 local zufall = Random.new()
+
+-- Zählt Einsätze und Auszahlungen mit (KasinoEinsatz, KasinoGewinn)
+local Statistik = require(script.Parent.Statistik)
 
 ----------------------------------------------------------------------
 -- RemoteEvents
@@ -163,9 +171,21 @@ end
 local beschaeftigtBis = {} -- [spieler] = os.clock(), bis dahin läuft noch ein Spiel
 local offeneGewinne = {} -- [spieler] = Gold, das nach der Animation noch kommt
 
+local gewinnZaehlen -- kommt weiter unten
+
 local function goldVon(spieler)
 	local leaderstats = spieler:FindFirstChild("leaderstats")
 	return leaderstats and leaderstats:FindFirstChild("Gold")
+end
+
+-- Einsatz abziehen und mitzählen
+local function einsatzAbziehen(spieler, gold, einsatz)
+	gold.Value -= einsatz
+	Statistik.zaehlen(spieler, "KasinoEinsatz", einsatz)
+end
+
+gewinnZaehlen = function(spieler, gewinn)
+	Statistik.zaehlen(spieler, "KasinoGewinn", gewinn)
 end
 
 local function spaeterAuszahlen(spieler, gewinn, dauer)
@@ -185,6 +205,7 @@ local function spaeterAuszahlen(spieler, gewinn, dauer)
 		local g = goldVon(spieler)
 		if g then
 			g.Value += gewinn
+			gewinnZaehlen(spieler, gewinn)
 		end
 	end)
 end
@@ -304,7 +325,9 @@ local function blackjack(spieler, einsatz, aktion)
 		if runde and not runde.Fertig then
 			return -- es läuft schon eine Runde
 		end
-		if not table.find(K.Einsaetze, einsatz) or einsatz > K.MaxEinsatz then
+		if not GameConfig.kasinoEinsatzGueltig(einsatz) then
+			meldung(spieler, "Der Einsatz muss mindestens " .. K.MinEinsatz .. " Gold sein.")
+			ergebnisEvent:FireClient(spieler, { Spiel = "Blackjack", Abgelehnt = true })
 			return
 		end
 		if gold.Value < einsatz then
@@ -312,7 +335,7 @@ local function blackjack(spieler, einsatz, aktion)
 			ergebnisEvent:FireClient(spieler, { Spiel = "Blackjack", Abgelehnt = true })
 			return
 		end
-		gold.Value -= einsatz
+		einsatzAbziehen(spieler, gold, einsatz)
 		runde = { Einsatz = einsatz, Spieler = { karte(), karte() }, Bank = { karte(), karte() }, Fertig = false }
 		runden[spieler] = runde
 		if istBlackjack(runde.Spieler) or istBlackjack(runde.Bank) then
@@ -344,7 +367,7 @@ local function blackjack(spieler, einsatz, aktion)
 			bjSenden(spieler, runde)
 			return
 		end
-		gold.Value -= runde.Einsatz
+		einsatzAbziehen(spieler, gold, runde.Einsatz)
 		runde.Einsatz *= 2
 		table.insert(runde.Spieler, karte())
 		bjBeenden(spieler, runde, true)
@@ -382,7 +405,9 @@ spielenEvent.OnServerEvent:Connect(function(spieler, spiel, einsatz, wahl)
 	if not Spiele[spiel] then
 		return
 	end
-	if not table.find(K.Einsaetze, einsatz) or einsatz > K.MaxEinsatz then
+	if not GameConfig.kasinoEinsatzGueltig(einsatz) then
+		meldung(spieler, "Der Einsatz muss mindestens " .. K.MinEinsatz .. " Gold sein.")
+		ergebnisEvent:FireClient(spieler, { Spiel = spiel, Abgelehnt = true })
 		return
 	end
 	if not amPlatz(spieler, spiel) then
@@ -401,7 +426,7 @@ spielenEvent.OnServerEvent:Connect(function(spieler, spiel, einsatz, wahl)
 		return
 	end
 
-	gold.Value -= einsatz
+	einsatzAbziehen(spieler, gold, einsatz)
 	local gewinn = math.floor(einsatz * faktor + 0.5)
 	local dauer = K[spiel].Dauer
 	beschaeftigtBis[spieler] = jetzt + dauer
@@ -424,6 +449,7 @@ Players.PlayerRemoving:Connect(function(spieler)
 	local gold = offen and goldVon(spieler)
 	if gold then
 		gold.Value += offen
+		Statistik.zaehlen(spieler, "KasinoGewinn", offen)
 	end
 end)
 
