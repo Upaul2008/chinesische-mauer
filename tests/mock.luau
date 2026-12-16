@@ -2761,7 +2761,11 @@ impl.DataStoreService = {
 		return ds
 	end,
 	GetOrderedDataStore = function(self, name)
-		return self:GetDataStore("ordered_" .. name)
+		local ds = erzeugen("OrderedDataStore")
+		S[ds].Name = name
+		S[ds].extra = { name = "ordered_" .. name }
+		M.datenspeicher["ordered_" .. name] = M.datenspeicher["ordered_" .. name] or {}
+		return ds
 	end,
 	GetRequestBudgetForRequestType = function()
 		return 100
@@ -2804,6 +2808,41 @@ impl.GlobalDataStore = {
 		self:SetAsync(key, alt + (n or 1))
 		return alt + (n or 1)
 	end,
+}
+
+-- Sortierte Liste: GetSortedAsync gibt eine Seite mit { key, value } zurück (nur ganze Zahlen)
+impl.OrderedDataStore = {
+	GetSortedAsync = function(self, aufsteigend, seitenGroesse)
+		warten(0.05)
+		local alle = {}
+		for key, s in M.datenspeicher[S[self].extra.name] do
+			local wert = serde.decode("json", s)
+			if type(wert) ~= "number" or wert ~= math.floor(wert) then
+				error("OrderedDataStore: nur ganze Zahlen erlaubt (" .. tostring(key) .. ")", 2)
+			end
+			table.insert(alle, { key = key, value = wert })
+		end
+		table.sort(alle, function(a, b)
+			if aufsteigend then
+				return a.value < b.value
+			end
+			return a.value > b.value
+		end)
+		local seite = {}
+		for i = 1, math.min(seitenGroesse or 50, #alle) do
+			seite[i] = alle[i]
+		end
+		local pages = erzeugen("DataStorePages")
+		S[pages].extra = { seite = seite }
+		S[pages].props.IsFinished = true
+		return pages
+	end,
+}
+impl.DataStorePages = {
+	GetCurrentPage = function(self)
+		return S[self].extra.seite
+	end,
+	AdvanceToNextPageAsync = function() end,
 }
 
 impl.MarketplaceService = {

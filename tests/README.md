@@ -16,6 +16,7 @@ lune run tests/spielablauf      # Abbau -> Werkstatt -> Mauer -> Gold, Mitarbeit
 lune run tests/grabmaschine     # Grabmaschine als Fahrzeug: holen (X), einsteigen, graben,
                                 # aussteigen, wegpacken (19 Prüfungen)
 lune run tests/fahrzeuge        # Wagen: Händler, Upgrades, Kollision, Festmachen, Beladen, Postkutsche
+lune run tests/bestenliste      # Bestenlisten: Tafeln stehen frei, Zahlen landen im Speicher und auf den Tafeln
 lune run tests/wirtschaft 12    # Wirtschaft: ein gedachter Spieler spielt 12 Stunden (dauert ~1 Minute)
 ```
 

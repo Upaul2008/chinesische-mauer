@@ -528,4 +528,33 @@ if server:FindFirstChild("Grabmaschine") then
 	})
 end
 
+----------------------------------------------------------------------
+-- Bestenlisten (Ehrentafeln auf dem Stadtplatz und im Kasino)
+----------------------------------------------------------------------
+
+if type(GameConfig.Bestenliste) == "table" and server:FindFirstChild("Bestenliste") then
+	local Bestenliste = require(server.Bestenliste)
+	neu({
+		Id = "BestenlisteJetzt",
+		Kategorie = "Spielstand",
+		Name = "Bestenlisten jetzt aktualisieren",
+		Text = "Schreibt deine Zahlen sofort in die Bestenlisten und holt sie neu (sonst jede Minute).",
+		Ausfuehren = function()
+			local an = Bestenliste.jetztAktualisieren()
+			return if an then "Bestenlisten aktualisiert." else "Kein Speicher: die Tafeln zeigen nur diesen Server."
+		end,
+	})
+	neu({
+		Id = "BestenlisteKasino",
+		Kategorie = "Spielstand",
+		Name = "Kasino-Rekord setzen",
+		Text = "Tut so, als hättest du im Kasino so viel Gold auf einmal gewonnen. Achtung: kommt auch in die echte Bestenliste.",
+		Zahl = 50000,
+		Ausfuehren = function(spieler, zahl)
+			Bestenliste.kasinoGewinn(spieler, zahl)
+			return "Kasino-Rekord: " .. TestBefehle.zahlText(Bestenliste.wert(spieler, "Kasino")) .. " Gold"
+		end,
+	})
+end
+
 return true

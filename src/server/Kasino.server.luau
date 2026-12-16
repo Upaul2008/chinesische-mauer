@@ -19,6 +19,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Bestenliste = require(script.Parent.Bestenliste)
 
 local K = GameConfig.Kasino
 local zufall = Random.new()
@@ -281,6 +282,7 @@ local function bjBeenden(spieler, runde, bankZieht)
 	beschaeftigtBis[spieler] = os.clock() + dauer
 	bjSenden(spieler, runde, { Faktor = faktor, Gewinn = gewinn, Text = text })
 	spaeterAuszahlen(spieler, gewinn, dauer)
+	Bestenliste.kasinoGewinn(spieler, gewinn - runde.Einsatz)
 end
 
 local function blackjack(spieler, einsatz, aktion)
@@ -412,6 +414,7 @@ spielenEvent.OnServerEvent:Connect(function(spieler, spiel, einsatz, wahl)
 	ergebnis.Gewinn = gewinn
 	ergebnisEvent:FireClient(spieler, ergebnis)
 	spaeterAuszahlen(spieler, gewinn, dauer)
+	Bestenliste.kasinoGewinn(spieler, gewinn - einsatz)
 end)
 
 -- Wer mitten im Spiel geht, bekommt seinen Gewinn sofort (damit er mitgespeichert wird)

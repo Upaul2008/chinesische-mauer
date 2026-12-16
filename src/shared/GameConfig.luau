@@ -1127,6 +1127,28 @@ GameConfig.DataStore = {
 	InStudioSpeichern = true, -- false = in Studio nichts laden und speichern (jeder Test startet leer)
 }
 
+-- Bestenlisten über alle Server (siehe src/server/Bestenliste.luau).
+-- Ehrentafeln stehen auf dem Stadtplatz vor der Werkstatt und im Kasino.
+-- Die Listen fangen neu an, wenn GameConfig.DataStore.Version hochgezählt wird.
+GameConfig.Bestenliste = {
+	Plaetze = 10, -- so viele Namen stehen auf jeder Tafel
+	LesenSekunden = 60, -- so oft holt der Server die besten Spieler aller Server
+	SchreibenSekunden = 120, -- so oft schreibt er die Zahlen seiner Spieler hinein (und beim Verlassen)
+	TafelSekunden = 5, -- so oft werden die Tafeln mit den Spielern dieses Servers aufgefrischt
+	Listen = {
+		{ Id = "Gold", Titel = "Reichste Baumeister", Untertitel = "Verdientes Gold insgesamt", Einheit = "Gold", Zeichen = "金" },
+		{ Id = "Mauer", Titel = "Längste Mauer", Untertitel = "Gebaute Mauer insgesamt (alle Rebirths)", Einheit = "m", Zeichen = "城" },
+		{ Id = "Kasino", Titel = "Glückspilze", Untertitel = "Größter Gewinn in einem Kasino-Spiel", Einheit = "Gold", Zeichen = "福" },
+	},
+	-- Stadtplatz: Versatz von der Mitte der Werkstatt (GameConfig.Zonen.Verarbeitung), Schrift nach Süden
+	Stadtplatz = {
+		{ Liste = "Gold", Versatz = Vector3.new(-27, 0.2, 29) },
+		{ Liste = "Mauer", Versatz = Vector3.new(27, 0.2, 29) },
+	},
+	-- Kasino: an der Rückwand, X = von der Tür aus gesehen (minus = links)
+	Kasino = { X = -17, WandAbstand = 0.85, HausHoehe = 14 },
+}
+
 -- Nur zum Testen in Roblox Studio (im veröffentlichten Spiel gilt das nie):
 GameConfig.Test = {
 	UnendlichTragen = false, -- true = unendlich großer Rucksack, false = normale Tragkraft (zum Ein- und Ausschalten gibt es auch den Testmodus, Taste P)
