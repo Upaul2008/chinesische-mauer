@@ -124,7 +124,7 @@ pruefe("Kasino-Remote gefunden", spielen ~= nil)
 if kasinoTisch and spielen then
 	anna.Character.HumanoidRootPart.CFrame = M.CFrame.new(kasinoTisch.Position + Vector3.new(0, 2, -3))
 	anna.leaderstats.Gold.Value = 1e7
-	local einsatz = GameConfig.Kasino.Einsaetze[#GameConfig.Kasino.Einsaetze]
+	local einsatz = 1000 -- Einsatz ist frei wählbar (ab GameConfig.Kasino.MinEinsatz)
 	local vorher = Bestenliste.wert(anna, "Kasino")
 	local gewonnen = false
 	for _ = 1, 40 do
