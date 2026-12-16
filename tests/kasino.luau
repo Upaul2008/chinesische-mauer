@@ -252,6 +252,10 @@ local function hinZu(spiel)
 	for _, platz in CS:GetTagged(G.Tags.Kasino) do
 		if platz:GetAttribute("Spiel") == spiel then
 			spieler.Character.HumanoidRootPart.CFrame = CFrame.new(platz.Position + Vector3.new(0, 0, 2))
+			-- Fenster beim Spieler öffnen (wie "Spielen" mit E), damit auch die Oberfläche mitläuft
+			M.ausfuehren("server", function()
+				remotes:FindFirstChild(G.Remotes.KasinoOeffnen):FireClient(spieler, spiel)
+			end)
 			return true
 		end
 	end
@@ -415,6 +419,23 @@ local ok, vorher = versuch(501)
 pruefe("Mehr als man hat wird abgelehnt", not ok and gold.Value == vorher)
 ok = versuch(500)
 pruefe("Alles setzen geht", ok)
+
+-- Eingabefeld im Fenster: getippter Betrag wird zum Einsatz
+local feld
+for _, d in spieler.PlayerGui.KasinoFenster:GetDescendants() do
+	if d:IsA("TextBox") then
+		feld = d
+	end
+end
+gold.Value = 100000
+if feld then
+	M.ausfuehren("client", function()
+		feld.Text = "12.345"
+		feld.FocusLost:Fire(true)
+	end)
+	M.laufen(0.5)
+end
+pruefe("Eingabefeld: getippte 12.345 werden als 12.345 Gold Einsatz gezeigt", feld and feld.Text == "12.345", feld and feld.Text)
 
 local fehlerZahl = 0
 for _, e in ergebnisse do
