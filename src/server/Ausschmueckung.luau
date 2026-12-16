@@ -23,6 +23,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
 local Deko = require(script.Parent.Deko)
 local HausBau = require(script.Parent.HausBau)
+local Landstrassen = require(script.Parent.Landstrassen)
 
 local Ausschmueckung = {}
 
@@ -41,12 +42,15 @@ local FLUSS_B = GameConfig.FlussBreite
 local KARTEN_TIEFE = GameConfig.KartenTiefe -- wie in MapSetup (Nord-Süd), Platz für alle Parzellen
 local WEST_RAND = GameConfig.Zonen.Steinbruch.Position.X - 100
 local OST_RAND = GameConfig.Zonen.Mauer.Position.X + 100
+-- Außenkanten der äußersten Stadtstraßen im Norden und Süden (dort beginnen Tempel- und Feldweg)
+local STADT_NORD_RAND = GameConfig.StadtStrassenZ[1] - STRASSE / 2
+local STADT_SUED_RAND = GameConfig.StadtStrassenZ[#GameConfig.StadtStrassenZ] + STRASSE / 2
 
 -- Mittelpunkte der Deko-Bereiche (hier kann man sie verschieben)
 local ORTE = {
-	Bauernhof = Vector3.new(-330, 0, 200), -- Felder südlich der Straße zwischen Fluss und Stadt
+	Bauernhof = Vector3.new(0, 0, 300), -- Felder südlich der Stadt (zwischen Fluss und Stadt laufen die Landstraßen)
 	Garten = Vector3.new(310, 0, -170), -- Teich mit Pavillon zwischen Stadt und Mauer
-	Tempel = Vector3.new(-300, 0, -200), -- Tempel auf einem Hügel nördlich der Straße
+	Tempel = Vector3.new(0, 0, -300), -- Tempel auf einem Hügel nördlich der Stadt
 	SteinbruchLager = Vector3.new(-860, 0, 6), -- Zelte zwischen den mittleren Steinbruch-Reihen
 	Baustelle = Vector3.new(390, 0, 40), -- Baustellenlager vor dem Mauer-Anfang (westlich der Sammelstraße)
 	Steg = Vector3.new(FLUSS_X, 0, -70), -- Bootssteg am Fluss
@@ -67,10 +71,14 @@ local eigeneBereiche = {
 	rechteck(ORTE.Tempel, 90, 90),
 	rechteck(ORTE.SteinbruchLager, 90, 44),
 	rechteck(ORTE.Baustelle, 70, 50),
-	{ ORTE.Bauernhof.X - 4, ORTE.Bauernhof.X + 4, 8, ORTE.Bauernhof.Z }, -- Feldweg
+	{ ORTE.Bauernhof.X - 4, ORTE.Bauernhof.X + 4, STADT_SUED_RAND, ORTE.Bauernhof.Z }, -- Feldweg
 	{ ORTE.Garten.X - 4, ORTE.Garten.X + 4, ORTE.Garten.Z, -8 }, -- Gartenweg
-	{ ORTE.Tempel.X - 4, ORTE.Tempel.X + 4, ORTE.Tempel.Z, -8 }, -- Tempelweg
+	{ ORTE.Tempel.X - 4, ORTE.Tempel.X + 4, ORTE.Tempel.Z, STADT_NORD_RAND }, -- Tempelweg
 }
+-- Brücken und Landstraßen der Parzellen (Landstrassen.luau)
+for _, bereich in Landstrassen.sperrBereiche() do
+	table.insert(eigeneBereiche, bereich)
+end
 
 function Ausschmueckung.sperrBereiche()
 	return eigeneBereiche
@@ -327,13 +335,22 @@ end
 -- 3. Fluss
 ----------------------------------------------------------------------
 
+local function nahAnBruecke(z)
+	for _, bz in Landstrassen.brueckenZ() do
+		if math.abs(z - bz) < 24 then
+			return true
+		end
+	end
+	return false
+end
+
 local function fluss(eltern)
 	local ordner = neuerOrdner("Flussufer", eltern)
 	local westUfer, ostUfer = FLUSS_X - FLUSS_B / 2, FLUSS_X + FLUSS_B / 2
 
 	-- Weiden und Schilf an beiden Ufern (nicht an der Brücke und nicht am Steg)
 	for z = -KARTEN_TIEFE / 2 + 15, KARTEN_TIEFE / 2 - 15, 22 do
-		if math.abs(z) > 24 and math.abs(z - ORTE.Steg.Z) > 18 then
+		if not nahAnBruecke(z) and math.abs(z - ORTE.Steg.Z) > 18 then
 			for _, ufer in { { westUfer, -1 }, { ostUfer, 1 } } do
 				local zz = z + zufall:NextNumber(-6, 6)
 				if zufall:NextNumber() < 0.45 then
@@ -350,7 +367,7 @@ local function fluss(eltern)
 	-- Seerosen auf dem Wasser (dünne, grüne Scheiben mit ein paar Blüten)
 	for _ = 1, 40 do
 		local z = zufall:NextNumber(-KARTEN_TIEFE / 2 + 10, KARTEN_TIEFE / 2 - 10)
-		if math.abs(z) > 20 then
+		if not nahAnBruecke(z) then
 			local p = Vector3.new(FLUSS_X + zufall:NextNumber(-FLUSS_B / 2 + 3, FLUSS_B / 2 - 3), -1.05, z)
 			local blatt = deko("Seerose", Vector3.new(0.1, zufall:NextNumber(1.8, 3), zufall:NextNumber(1.8, 3)), CFrame.new(p) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(80, 140, 60), Enum.Material.SmoothPlastic, ordner)
 			blatt.Shape = Enum.PartType.Cylinder
@@ -720,7 +737,7 @@ end
 local function bauernhof(eltern)
 	local ordner = neuerOrdner("Bauernhof", eltern)
 	local mitte = ORTE.Bauernhof
-	weg(Vector3.new(mitte.X, 0, STRASSE / 2), Vector3.new(mitte.X, 0, mitte.Z - 20), 6, ordner)
+	weg(Vector3.new(mitte.X, 0, STADT_SUED_RAND), Vector3.new(mitte.X, 0, mitte.Z - 20), 6, ordner)
 
 	-- Bauernhaus mit Blick zur Straße
 	HausBau.haus(ordner, blick(Vector3.new(mitte.X + 26, 0, mitte.Z - 60), Vector3.new(mitte.X + 26, 0, 0)), 24, 22, "Bauernhaus")
@@ -876,7 +893,7 @@ end
 local function tempel(eltern)
 	local ordner = neuerOrdner("Tempel", eltern)
 	local mitte = ORTE.Tempel
-	weg(Vector3.new(mitte.X, 0, -STRASSE / 2), Vector3.new(mitte.X, 0, mitte.Z + 40), 6, ordner, Color3.fromRGB(175, 165, 150))
+	weg(Vector3.new(mitte.X, 0, STADT_NORD_RAND), Vector3.new(mitte.X, 0, mitte.Z + 40), 6, ordner, Color3.fromRGB(175, 165, 150))
 
 	-- Breite Steinterrasse in drei Stufen, vor jeder Stufe eine kleine Treppe (zur Straße, +Z)
 	local STUFE = 1.6
@@ -912,7 +929,8 @@ local function tempel(eltern)
 	end
 
 	-- Tor am Anfang des Weges
-	stadttor(CFrame.lookAt(Vector3.new(mitte.X, 0, -45), Vector3.new(mitte.X, 0, -46)), "Tempel", ordner)
+	-- (hinter den Häusern am Nordrand der Stadt, die stehen bis etwa Z = -150)
+	stadttor(CFrame.lookAt(Vector3.new(mitte.X, 0, -172), Vector3.new(mitte.X, 0, -173)), "Tempel", ordner)
 end
 
 ----------------------------------------------------------------------

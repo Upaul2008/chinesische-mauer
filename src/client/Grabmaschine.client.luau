@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Einstellungen = require(ReplicatedStorage.Shared.GrabmaschineConfig)
 local TouchSteuerung = require(script.Parent.TouchSteuerung)
+local Untergrund = require(ReplicatedStorage.Shared.Untergrund)
 
 local spieler = Players.LocalPlayer
 
@@ -105,6 +106,7 @@ local function fahrtStarten(sitz)
 		return hoechste
 	end
 
+	local bodenFaktor, bodenSeit = 1, 0
 	fahrt = RunService.Heartbeat:Connect(function(dt)
 		if not sitz.Parent or not fahrgestell.Parent then
 			fahrtBeenden()
@@ -115,7 +117,14 @@ local function fahrtStarten(sitz)
 
 		local gas = sitz.ThrottleFloat -- 1 = W, -1 = S
 		local lenken = sitz.SteerFloat -- 1 = D, -1 = A
-		local hoechst = (modell:GetAttribute("Tempo") or Einstellungen.Tempo) * (spieler:GetAttribute("FahrTempoFaktor") or 1)
+		-- Auf Straßen schneller wie die Wagen. Im Gelände kein Abzug: die Ketten kommen überall durch.
+		bodenSeit += dt
+		if bodenSeit >= 0.1 then
+			bodenSeit = 0
+			local art, faktor = Untergrund.pruefen(fahrgestell, { modell, spieler.Character })
+			bodenFaktor = if art == "Strasse" then faktor else 1
+		end
+		local hoechst = (modell:GetAttribute("Tempo") or Einstellungen.Tempo) * (spieler:GetAttribute("FahrTempoFaktor") or 1) * bodenFaktor
 
 		local echt = fahrgestell.AssemblyLinearVelocity:Dot(fahrgestell.CFrame.LookVector)
 		tempo = math.clamp(tempo, echt - 12, echt + 12)

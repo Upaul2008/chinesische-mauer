@@ -71,6 +71,18 @@ GameConfig.Parzellen = {
 	},
 }
 
+-- Landstraßen: Jede Parzelle hat eine eigene Brücke über den Fluss. Die Straße der Steinbruch-Reihe
+-- geht geradeaus über die Brücke und dann schräg zur Stadt (Parzellen im Norden zur Nordstraße der
+-- Stadt, Parzellen im Süden zur Südstraße). So ist der Weg auch von den äußeren Parzellen nicht viel
+-- länger. Eine Parzelle, deren Reihe direkt neben der Hauptstraße liegt, benutzt die große Brücke.
+-- Gebaut von src/server/Landstrassen.luau.
+GameConfig.Landstrassen = {
+	Breite = 12, -- wie die Straßen der Steinbruch-Reihen
+	BrueckenBreite = 14,
+	KnotenX = -240, -- hier treffen sich die Landstraßen vor der Stadt (dann geht es geradeaus in die Stadt)
+	MinAbstandHauptstrasse = 40, -- liegt die Reihe näher an der Hauptstraße, gibt es keine eigene Brücke
+}
+
 -- Mitte (Nord-Süd) der Parzelle nummer: -400, -240, -80, 80, 240, 400
 function GameConfig.parzelleZ(nummer)
 	local P = GameConfig.Parzellen
@@ -1404,6 +1416,7 @@ GameConfig.Tags = {
 	KasinoLicht = "KasinoLicht", -- blinkende Lämpchen am Kasino (Attribut "Gruppe": 0 oder 1)
 	KasinoRoulette = "KasinoRoulette", -- Roulette-Tisch (darin "Kessel" dreht sich, "Kugel" rollt)
 	WagenAnimation = "WagenAnimation", -- Wagen oder Kutsche: Räder drehen sich, Zugtiere laufen
+	Strasse = "Strasse", -- Straßen, Brücken und Plätze: dort fahren Wagen schneller (BauHelfer.alsStrasse)
 }
 
 ----------------------------------------------------------------------
@@ -1571,6 +1584,12 @@ GameConfig.Fahren = {
 	RufenTaste = Enum.KeyCode.V, -- Taste zum Herbeirufen
 	RufenPause = 3, -- Sekunden zwischen zwei Mal Rufen
 	StufeMax = 3.5, -- so hohe Kanten (Studs) fährt ein Fahrzeug einfach hoch (Bordstein, Rampe, Absatz)
+	-- Straße oder Gelände: Auf gepflasterten Straßen und Brücken fährt man schneller als das Tempo
+	-- des Wagens, auf Wiese, Erde, Sand und Schnee langsamer. Überall sonst (Felsboden im Steinbruch,
+	-- Hallenböden ...) gilt das normale Tempo. Die Grabmaschine hat Ketten: im Gelände kein Abzug.
+	StrassenFaktor = 1.25,
+	GelaendeFaktor = 0.65,
+	GelaendeMaterialien = { "Grass", "LeafyGrass", "Ground", "Mud", "Sand", "Snow", "Salt", "Glacier" },
 	-- Namen der RemoteEvents für die Fahrzeuge (liegen wie die anderen in ReplicatedStorage.Remotes)
 	RemoteAktion = "FahrzeugAktion", -- Client -> Server: "Kaufen", "Rufen", "Wegschicken", "Daten"
 	RemoteDaten = "FahrzeugDaten", -- Server -> Client: was du besitzt, was gerade unterwegs ist
@@ -1597,9 +1616,11 @@ GameConfig.Beladen = {
 -- noch keinen Wagen hat. Zwei Pferde ziehen sie, ein Kutscher sitzt vorne auf dem Bock.
 -- Er fährt von der Grube durch die Stadt zur Mauer und wieder zurück, dann wartet er an der Grube.
 GameConfig.Bus = {
-	Takt = 180, -- alle so viele Sekunden fährt der Bus an der Grube los (180 = alle 3 Minuten)
+	-- Alle 2 Minuten fährt er an der Grube los. Er ist etwa 1 1/2 Minuten unterwegs und wartet dann
+	-- noch eine halbe Minute an der Grube. Öfter wäre nervig: dann führe er ununterbrochen.
+	Takt = 120, -- alle so viele Sekunden fährt der Bus an der Grube los (120 = alle 2 Minuten)
 	Tempo = 45, -- Studs pro Sekunde
-	HalteZeit = 12, -- so lange (Sekunden) wartet er an jeder Haltestelle unterwegs
+	HalteZeit = 8, -- so lange (Sekunden) wartet er an jeder Haltestelle unterwegs
 	WendeZeit = 3, -- so lange dauert das Wenden an den Enden
 	Farbe = Color3.fromRGB(165, 30, 30), -- roter Lack der Kutsche
 	Anzeige = "Postkutsche  Grube - Stadt - Mauer",

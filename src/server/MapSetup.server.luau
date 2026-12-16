@@ -20,6 +20,7 @@ local Stadt = require(script.Parent.Stadt)
 local Grube = require(script.Parent.Grube)
 local Werkstatt = require(script.Parent.Werkstatt)
 local Ausschmueckung = require(script.Parent.Ausschmueckung)
+local Landstrassen = require(script.Parent.Landstrassen)
 
 -- Werkzeuge zum Bauen (siehe BauHelfer.luau)
 local zufall = BauHelfer.zufall
@@ -182,14 +183,14 @@ local brueckenLaenge = flussBreite + 20 -- liegt auf beiden Seiten 10 Studs auf
 local brueckenBreite = strassenBreite + 2
 local holz = Color3.fromRGB(125, 85, 50)
 
-neuesTeil(
+BauHelfer.alsStrasse(neuesTeil(
 	"Fahrbahn",
 	Vector3.new(brueckenLaenge, 1, brueckenBreite),
 	Vector3.new(flussX, -0.2, 0), -- Oberkante bei 0.3, fast genau auf Straßenhöhe
 	holz,
 	Enum.Material.WoodPlanks,
 	brueckeOrdner
-)
+))
 for _, seite in { -1, 1 } do
 	-- Geländer links und rechts
 	neuesTeil(
@@ -237,6 +238,10 @@ do
 	vonZ, bisZ = ersteZ - strassenBreite / 2, letzteZ + strassenBreite / 2
 	BauHelfer.strasse(Vector3.new(Parzellen.SammelStrasseOstX, 0, (vonZ + bisZ) / 2), bisZ - vonZ, strassenBreite, false, strasseOrdner)
 end
+
+-- Jede Parzelle hat eine eigene Brücke über den Fluss und eine Landstraße zur Stadt
+-- (außer der Parzelle direkt an der Hauptstraße, siehe Landstrassen.luau)
+Landstrassen.bauen(karte)
 
 ----------------------------------------------------------------------
 -- Spawn: Hier erscheint der Spieler, direkt neben dem Steinbruch
@@ -403,15 +408,15 @@ end
 local verarbeitung = Zonen.Verarbeitung
 local verarbeitungOrdner = neuerOrdner("Verarbeitung", karte)
 
--- Gepflasterter Stadtplatz rund um die Werkstatt
-neuesTeil(
+-- Gepflasterter Stadtplatz rund um die Werkstatt (zählt beim Fahren als Straße)
+BauHelfer.alsStrasse(neuesTeil(
 	"Stadtplatz",
 	Vector3.new(verarbeitung.Groesse.X + 20, 0.25, verarbeitung.Groesse.Z + 20),
 	verarbeitung.Position + Vector3.new(0, 0.125, 0),
 	Color3.fromRGB(175, 165, 150),
 	Enum.Material.Cobblestone,
 	verarbeitungOrdner
-)
+))
 
 -- Holzboden
 neuesTeil(
@@ -472,6 +477,11 @@ local sperrBereiche = {
 -- Die Straßen der Steinbruch-Reihen
 for _, zufahrt in zufahrten do
 	table.insert(sperrBereiche, { zufahrt[1] - 2, zufahrt[2] + 2, zufahrt[3] - 2, zufahrt[4] + 2 })
+end
+
+-- Brücken und Landstraßen der Parzellen
+for _, bereich in Landstrassen.sperrBereiche() do
+	table.insert(sperrBereiche, bereich)
 end
 
 -- Plätze, die die Ausschmückung belegt (Bauernhof, Garten, Tempel, Lager ...)

@@ -1,7 +1,19 @@
 -- BauHelfer: kleine Werkzeuge, mit denen die Karten-Skripte Teile bauen.
 -- Wird von MapSetup und Stadt benutzt.
 
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+
 local BauHelfer = {}
+
+-- Alles, was diesen Tag hat, zählt beim Fahren als Straße (dort fährt man schneller, siehe GameConfig.Fahren)
+BauHelfer.STRASSEN_TAG = GameConfig.Tags.Strasse
+function BauHelfer.alsStrasse(teil)
+	CollectionService:AddTag(teil, BauHelfer.STRASSEN_TAG)
+	return teil
+end
 
 -- Feste Zufallszahlen: Die Karte sieht bei jedem Start gleich aus.
 -- Wenn du hier eine andere Zahl einträgst, wird alles anders verteilt.
@@ -149,7 +161,7 @@ end
 -- mitte = Mittelpunkt, laenge = wie lang, entlangX = true für Ost-West, false für Nord-Süd.
 function BauHelfer.strasse(mitte, laenge, breite, entlangX, eltern)
 	local groesse = if entlangX then Vector3.new(laenge, 0.2, breite) else Vector3.new(breite, 0.2, laenge)
-	BauHelfer.neuesTeil("Pflaster", groesse, Vector3.new(mitte.X, 0.1, mitte.Z), Color3.fromRGB(150, 140, 125), Enum.Material.Cobblestone, eltern)
+	BauHelfer.alsStrasse(BauHelfer.neuesTeil("Pflaster", groesse, Vector3.new(mitte.X, 0.1, mitte.Z), Color3.fromRGB(150, 140, 125), Enum.Material.Cobblestone, eltern))
 
 	-- Randsteine (man kann darüberlaufen und -fahren)
 	for _, seite in { -1, 1 } do
@@ -160,7 +172,42 @@ function BauHelfer.strasse(mitte, laenge, breite, entlangX, eltern)
 		local randGroesse = if entlangX then Vector3.new(laenge, 0.2, 1) else Vector3.new(1, 0.2, laenge)
 		local rand = BauHelfer.neuesTeil("Randstein", randGroesse, position, Color3.fromRGB(115, 108, 98), Enum.Material.Slate, eltern)
 		rand.CanCollide = false
+		BauHelfer.alsStrasse(rand)
 	end
+end
+
+-- Schräge Straße von "von" nach "bis" (nur X und Z zählen), z. B. für die Landstraßen.
+-- hoehe = Oberkante des Pflasters (etwas unter 0.2, damit es dort, wo es auf einer anderen Straße
+-- liegt, nicht flimmert). ohneRandVon/ohneRandBis = so viele Studs am Anfang/Ende ohne Randsteine
+-- (an Kreuzungen sollen keine Randsteine quer über die andere Straße laufen).
+function BauHelfer.schraegeStrasse(von, bis, breite, hoehe, eltern, ohneRandVon, ohneRandBis)
+	von = Vector3.new(von.X, 0, von.Z)
+	bis = Vector3.new(bis.X, 0, bis.Z)
+	local laenge = (bis - von).Magnitude
+	local richtung = CFrame.lookAt(von, bis) -- vorne (-Z) zeigt von "von" nach "bis"
+	local pflaster = BauHelfer.neuesTeil("Pflaster", Vector3.new(breite, 0.2, laenge), Vector3.zero, Color3.fromRGB(150, 140, 125), Enum.Material.Cobblestone, eltern)
+	pflaster.CFrame = richtung * CFrame.new(0, hoehe - 0.1, -laenge / 2)
+	BauHelfer.alsStrasse(pflaster)
+	local randVon, randBis = ohneRandVon or 0, ohneRandBis or 0
+	local randLaenge = laenge - randVon - randBis
+	if randLaenge > 1 then
+		for _, seite in { -1, 1 } do
+			local rand = BauHelfer.neuesTeil("Randstein", Vector3.new(1, 0.2, randLaenge), Vector3.zero, Color3.fromRGB(115, 108, 98), Enum.Material.Slate, eltern)
+			rand.CFrame = richtung * CFrame.new(seite * (breite / 2 - 0.5), hoehe - 0.08, -(randVon + randLaenge / 2))
+			rand.CanCollide = false
+			BauHelfer.alsStrasse(rand)
+		end
+	end
+	return pflaster
+end
+
+-- Runder gepflasterter Platz (an Knicken und Kreuzungen der Landstraßen, damit keine Lücken bleiben)
+function BauHelfer.rundePflasterflaeche(mitte, durchmesser, hoehe, eltern)
+	local platz = BauHelfer.neuesTeil("Pflaster", Vector3.new(0.2, durchmesser, durchmesser), Vector3.zero, Color3.fromRGB(150, 140, 125), Enum.Material.Cobblestone, eltern)
+	platz.Shape = Enum.PartType.Cylinder
+	platz.CFrame = CFrame.new(mitte.X, hoehe - 0.1, mitte.Z) * CFrame.Angles(0, 0, math.rad(90))
+	BauHelfer.alsStrasse(platz)
+	return platz
 end
 
 return BauHelfer
