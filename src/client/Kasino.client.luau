@@ -4,7 +4,8 @@
 --   und Blackjack (Karten fliegen auf den Tisch, die Bank deckt auf).
 --   1. Drückst du im Kasino an einem Automaten, Tisch oder am Glücksrad-Pult E ("Spielen"),
 --      geht das Fenster für dieses Spiel auf.
---   2. Unten wählst du deinen Einsatz (beim Münzwurf auch Kopf oder Zahl) und drückst "Spielen".
+--   2. Unten tippst du deinen Einsatz ein (oder nimmst einen Schnellknopf), beim Münzwurf
+--      wählst du auch Kopf oder Zahl, und drückst "Spielen".
 --   3. Der Server würfelt das Ergebnis aus. Hier drehen sich dann die Walzen, die Münze
 --      oder das große Glücksrad an der Wand, und am Ende steht, was du gewonnen hast.
 --   4. Außerdem blinken die Lämpchen am Kasino.
@@ -43,6 +44,13 @@ local function goldWert()
 	local leaderstats = spieler:FindFirstChild("leaderstats")
 	local gold = leaderstats and leaderstats:FindFirstChild("Gold")
 	return if gold then gold.Value else 0
+end
+
+-- 15000 -> "15.000"
+local function goldText(betrag)
+	local text = tostring(math.floor(betrag))
+	local mitPunkten = text:reverse():gsub("(%d%d%d)", "%1."):reverse()
+	return (mitPunkten:gsub("^%.", ""))
 end
 
 local function zahl(wert)
@@ -217,7 +225,7 @@ end
 ----------------------------------------------------------------------
 
 local aktuellesSpiel = nil -- "Automat", "Rad", "Muenze", "Roulette" oder "Blackjack"
-local einsatz = K.Einsaetze[1]
+local einsatz = K.MinEinsatz
 local wahl = nil -- Münzwurf: "Kopf" oder "Zahl"
 local wette = nil -- Roulette: z. B. "Rot", "D2" oder "Z17"
 local bjAktiv = false -- läuft gerade eine Blackjack-Runde (man muss ziehen oder halten)?
@@ -226,19 +234,67 @@ local laeuft = false
 local laufNummer = 0
 local aktualisieren -- kommt weiter unten
 
-local einsatzKnoepfe = {}
-for i, betrag in K.Einsaetze do
-	local k = knopf(einsatzZeile, 14, MITTEL)
-	k.LayoutOrder = i
-	k.Size = UDim2.new(1 / #K.Einsaetze, -6, 1, 0)
-	k.Text = tostring(betrag)
-	einsatzKnoepfe[betrag] = k
+-- Einsatz: Eingabefeld (beliebige Zahl ab MinEinsatz bis zum eigenen Gold) und Schnellknöpfe
+local einsatzFeld = Instance.new("TextBox")
+einsatzFeld.Font = Enum.Font.GothamBold
+einsatzFeld.TextSize = 16
+einsatzFeld.TextColor3 = Color3.fromRGB(60, 30, 10)
+einsatzFeld.BackgroundColor3 = GOLD
+einsatzFeld.ClearTextOnFocus = false
+einsatzFeld.PlaceholderText = "Einsatz"
+einsatzFeld.PlaceholderColor3 = Color3.fromRGB(120, 80, 40)
+einsatzFeld.Text = tostring(einsatz)
+einsatzFeld.LayoutOrder = 0
+einsatzFeld.Size = UDim2.new(0.3, -6, 1, 0)
+einsatzFeld.Parent = einsatzZeile
+ecken(einsatzFeld, UDim.new(0, 8))
+
+local function einsatzSetzen(wert)
+	if laeuft or bjAktiv then
+		return
+	end
+	wert = math.floor(tonumber(wert) or 0)
+	einsatz = math.max(K.MinEinsatz, wert)
+	aktualisieren()
+end
+
+-- Was man tippt: nur Ziffern zählen ("1.000" oder "1 000" geht also auch)
+einsatzFeld.FocusLost:Connect(function()
+	local ziffern = string.gsub(einsatzFeld.Text, "%D", "")
+	if ziffern == "" then
+		einsatzSetzen(einsatz)
+	else
+		einsatzSetzen(tonumber(ziffern))
+	end
+end)
+
+local schnellKnoepfe = {}
+local function schnellKnopf(text, neuerEinsatz)
+	local k = knopf(einsatzZeile, 13, MITTEL)
+	k.LayoutOrder = #schnellKnoepfe + 1
+	k.Text = text
+	table.insert(schnellKnoepfe, k)
 	k.Activated:Connect(function()
-		if not laeuft and not bjAktiv and goldWert() >= betrag then
-			einsatz = betrag
-			aktualisieren()
-		end
+		einsatzSetzen(neuerEinsatz())
 	end)
+	return k
+end
+for _, betrag in K.Schnellwahl do
+	schnellKnopf(goldText(betrag), function()
+		return betrag
+	end)
+end
+schnellKnopf("½", function()
+	return einsatz / 2
+end)
+schnellKnopf("x2", function()
+	return einsatz * 2
+end)
+schnellKnopf("Alles", function()
+	return goldWert()
+end)
+for _, k in schnellKnoepfe do
+	k.Size = UDim2.new(0.7 / #schnellKnoepfe, -6, 1, 0)
 end
 
 local wahlKnoepfe = {}
@@ -611,20 +667,16 @@ function aktualisieren()
 		return
 	end
 	local gold = goldWert()
-	einsatzTitel.Text = "Einsatz wählen (dein Gold: " .. gold .. ")"
-	-- zu teurer Einsatz gewählt? Dann den größten, den man sich leisten kann
-	if gold < einsatz and not laeuft and not bjAktiv then
-		for _, betrag in K.Einsaetze do
-			if betrag <= gold then
-				einsatz = betrag
-			end
-		end
+	einsatzTitel.Text = "Einsatz eintippen, mindestens " .. K.MinEinsatz .. " (dein Gold: " .. goldText(gold) .. ")"
+	local frei = not laeuft and not bjAktiv
+	einsatzFeld.TextEditable = frei
+	if not einsatzFeld:IsFocused() then
+		einsatzFeld.Text = goldText(einsatz)
 	end
-	for betrag, k in einsatzKnoepfe do
-		local leistbar = gold >= betrag
-		k.AutoButtonColor = leistbar and not laeuft and not bjAktiv
-		k.BackgroundColor3 = if betrag == einsatz then GOLD elseif leistbar then MITTEL else AUS
-		k.TextColor3 = if betrag == einsatz then Color3.fromRGB(60, 30, 10) else Color3.new(1, 1, 1)
+	einsatzFeld.BackgroundColor3 = if gold >= einsatz then GOLD else Color3.fromRGB(230, 130, 110)
+	for _, k in schnellKnoepfe do
+		k.AutoButtonColor = frei
+		k.BackgroundColor3 = if frei then MITTEL else AUS
 	end
 	for seite, k in wahlKnoepfe do
 		k.BackgroundColor3 = if wahl == seite then GOLD else MITTEL
@@ -662,7 +714,7 @@ function aktualisieren()
 			elseif aktuellesSpiel == "Roulette" then "Auf " .. wettName(wette) .. " setzen"
 			elseif aktuellesSpiel == "Blackjack" then "Austeilen"
 			else "Werfen"
-		spielenKnopf.Text = wort .. " (" .. einsatz .. " Gold)"
+		spielenKnopf.Text = wort .. " (" .. goldText(einsatz) .. " Gold)"
 	end
 end
 
@@ -710,7 +762,7 @@ oeffnenEvent.OnClientEvent:Connect(function(spiel)
 	end
 	aktuellesSpiel = spiel
 	titel.Text = K[spiel].Name
-	info.Text = INFOS[spiel] .. "  Nur Spielgold, höchstens " .. K.MaxEinsatz .. " pro Spiel."
+	info.Text = INFOS[spiel] .. "  Nur Spielgold, setz so viel du willst."
 	muenzFlaeche.Visible = spiel == "Muenze"
 	automatFlaeche.Visible = spiel == "Automat"
 	radFlaeche.Visible = spiel == "Rad"
@@ -959,9 +1011,7 @@ local function bjAbspielen(d)
 	else
 		bjAktiv = true
 		bjKarten = #d.Spieler
-		if table.find(K.Einsaetze, d.Einsatz) then
-			einsatz = d.Einsatz
-		end
+		einsatz = d.Einsatz
 		ergebnisText.TextColor3 = GRAU
 		ergebnisText.Text = "Einsatz " .. d.Einsatz .. " Gold. Ziehen oder halten?"
 	end

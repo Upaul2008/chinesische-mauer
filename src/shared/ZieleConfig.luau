@@ -18,6 +18,7 @@
 --   Fahrzeuge       gekaufte Fahrzeuge                Rebirths          Neuanfänge
 --   Minuten         gespielte Minuten
 --   Tage            abgeholte tägliche Belohnungen
+--   KasinoEinsatz   im Kasino gesetztes Gold     KasinoGewinn  im Kasino ausgezahltes Gold (Einsatz inklusive)
 --
 -- Belohnungen: { Gold = 50, Skillpunkte = 1, Dynamit = 3 } (alles darf fehlen)
 

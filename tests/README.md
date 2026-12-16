@@ -18,6 +18,9 @@ lune run tests/grabmaschine     # Grabmaschine als Fahrzeug: holen (X), einsteig
 lune run tests/fahrzeuge        # Wagen: Händler, Upgrades, Kollision, Festmachen, Beladen, Postkutsche
 lune run tests/bestenliste      # Bestenlisten: Tafeln stehen frei, Zahlen landen im Speicher und auf den Tafeln
 lune run tests/wirtschaft 12    # Wirtschaft: ein gedachter Spieler spielt 12 Stunden (dauert ~1 Minute)
+
+lune run tests/kasino           # Kasino: Rückzahlquote jedes Spiels (0,97-0,99), jede Auszahlung
+                                # vom Server nachgerechnet, freier Einsatz (~3 Minuten; Zahl = Runden)
 ```
 
 `tests/wirtschaft` liest alle Preise und Belohnungen aus `src/shared/GameConfig.luau` und zeigt,
