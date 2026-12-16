@@ -30,7 +30,7 @@ local A = {
 	GrubeExtra = 12, -- Sekunden pro Runde: in die Grube klettern, Stellen suchen, Leiter
 	StationenWege = 15, -- Sekunden pro Runde in der Werkstatt von Station zu Station
 	MauerReise = 5, -- Sekunden: mit M zum Bauende reisen
-	BusWarten = 90, -- im Schnitt so lange auf den Bus warten
+	BusWarten = G.Bus.Takt / 2, -- im Schnitt so lange auf den Bus warten (halber Takt)
 	LagenAnteil = 0.7, -- bis zu diesem Anteil der Lagen gräbt man im Schnitt, bevor die Grube neu gefüllt wird
 	WERKSTATT_X = 45,
 }
@@ -187,7 +187,8 @@ local function reise(s, vonX, nachX, seitlich)
 	local laufen = G.Laufen + plus(s, "Laufen")
 	local t = d / laufen
 	if s.Fahrzeug then
-		t = math.min(t, d / G.fahrzeug(s.Fahrzeug).Tempo + 4)
+		-- fast der ganze Weg ist Straße (dort schneller, GameConfig.Fahren.StrassenFaktor)
+		t = math.min(t, d / (G.fahrzeug(s.Fahrzeug).Tempo * (G.Fahren.StrassenFaktor or 1)) + 4)
 	else
 		-- Bus fährt nur auf der Hauptstraße zwischen Grube und Mauer
 		local bus = A.BusWarten + math.abs(vonX - nachX) / G.Bus.Tempo + G.Bus.HalteZeit + math.abs(seitlich or 0) / laufen

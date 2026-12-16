@@ -204,6 +204,70 @@ for _, t in kutsche:GetChildren() do
 end
 pruefe("Postkutsche hat Sitzplätze", sitze >= 6, sitze .. " Sitze")
 
+-- Fahrplan: öfter als früher (alle 3 Minuten), aber nicht ununterbrochen
+pruefe("Postkutsche fährt höchstens alle 2 Minuten los", GameConfig.Bus.Takt <= 120, GameConfig.Bus.Takt .. " s")
+
+----------------------------------------------------------------------
+-- Brücken und Landstraßen: jede Parzelle kommt über eine eigene Brücke in die Stadt
+----------------------------------------------------------------------
+local Landstrassen = M.modul(Server.Landstrassen, "server")
+local Untergrund = M.modul(game.ReplicatedStorage.Shared.Untergrund, "client")
+local P = GameConfig.Parzellen
+local ordner = game.Workspace.Karte:FindFirstChild("Landstrassen")
+pruefe("Landstraßen sind gebaut", ordner ~= nil)
+local ohneBruecke = {}
+for parzelle = 1, P.Anzahl do
+	local strecke = Landstrassen.vonParzelle(parzelle)
+	if strecke then
+		pruefe("Parzelle " .. parzelle .. " hat eine eigene Brücke", ordner:FindFirstChild("Bruecke_" .. parzelle, true) ~= nil)
+	else
+		table.insert(ohneBruecke, parzelle)
+		local z = GameConfig.parzelleZ(parzelle) + P.ReiheStrasseVersatz
+		pruefe("Parzelle " .. parzelle .. " liegt direkt an der großen Brücke", math.abs(z) < GameConfig.Landstrassen.MinAbstandHauptstrasse, string.format("Z = %d", z))
+	end
+end
+pruefe("Höchstens eine Parzelle ohne eigene Brücke", #ohneBruecke <= 1, #ohneBruecke)
+
+-- Ist die ganze Strecke durchgehend Straße? (alle 3 Studs nach unten schauen)
+local function untergrundBei(x, z)
+	local art = Untergrund.pruefen({ Position = Vector3.new(x, 1.5, z) }, {})
+	return art
+end
+local stadtWestX = GameConfig.StadtStrassenX[1] - GameConfig.StrassenBreite / 2
+local laengste, kuerzeste = 0, math.huge
+for _, s in Landstrassen.strecken() do
+	local punkte = {
+		Vector3.new(P.SammelStrasseWestX, 0, s.Z),
+		Vector3.new(s.Knick.X, 0, s.Z),
+		s.Knoten,
+		Vector3.new(stadtWestX + 6, 0, s.Knoten.Z),
+	}
+	local luecken, laenge = 0, 0
+	for i = 1, #punkte - 1 do
+		local a, b = punkte[i], punkte[i + 1]
+		local d = (b - a).Magnitude
+		laenge += d
+		for t = 0, d, 3 do
+			local p = a:Lerp(b, t / d)
+			if untergrundBei(p.X, p.Z) ~= "Strasse" then
+				luecken += 1
+			end
+		end
+	end
+	laengste = math.max(laengste, laenge)
+	kuerzeste = math.min(kuerzeste, laenge)
+	pruefe("Parzelle " .. s.Parzelle .. ": Weg zur Stadt ist durchgehend Straße", luecken == 0, string.format("%d Lücken, %.0f Studs", luecken, laenge))
+end
+-- Früher: Sammelstraße bis zur Hauptstraße, dann geradeaus. Jetzt höchstens 60 % davon.
+local frueher = math.abs(GameConfig.parzelleZ(P.Anzahl) + P.ReiheStrasseVersatz) + (stadtWestX - P.SammelStrasseWestX)
+pruefe("Äußerste Parzelle hat deutlich kürzeren Weg als früher", laengste < frueher * 0.8, string.format("%.0f statt %.0f Studs", laengste, frueher))
+
+-- Straße schneller, Wiese langsamer
+pruefe("Hauptstraße zählt als Straße", untergrundBei(-300, 0) == "Strasse")
+pruefe("Große Brücke zählt als Straße", untergrundBei(GameConfig.FlussX, 0) == "Strasse")
+pruefe("Wiese zählt als Gelände", untergrundBei(-300, 60) == "Gelaende", untergrundBei(-300, 60))
+pruefe("Auf der Straße schneller als im Gelände", GameConfig.Fahren.StrassenFaktor > 1 and GameConfig.Fahren.GelaendeFaktor < 1)
+
 print()
 print(if fehler == 0 then "Alle Prüfungen OK" else fehler .. " Prüfungen fehlgeschlagen")
 process.exit(if fehler == 0 then 0 else 1)

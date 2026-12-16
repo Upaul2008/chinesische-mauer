@@ -19,6 +19,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local TouchSteuerung = require(script.Parent.TouchSteuerung)
+local Untergrund = require(ReplicatedStorage.Shared.Untergrund)
 local Fahren = GameConfig.Fahren
 
 local spieler = Players.LocalPlayer
@@ -545,6 +546,8 @@ local function fahrtStarten(sitz)
 	end
 	tacho.Visible = true
 	local tempo = 0 -- Soll-Tempo in Studs pro Sekunde (minus = rückwärts)
+	-- Straße oder Gelände? (wird alle 0.1 Sekunden neu geprüft, siehe Untergrund.luau)
+	local boden, bodenFaktor, bodenSeit = "Fest", 1, 0
 
 	-- Stufenhilfe: Kommt vorne (oder beim Rückwärtsfahren hinten) eine Kante, die höher ist als der
 	-- Boden unter den Rädern, wird das Fahrzeug darüber gehoben. So bleibt man an Bordsteinen,
@@ -579,7 +582,12 @@ local function fahrtStarten(sitz)
 
 		local gas = sitz.ThrottleFloat -- 1 = W, -1 = S
 		local lenken = sitz.SteerFloat -- 1 = D, -1 = A
-		local hoechst = math.floor(fahrzeug.Tempo * (spieler:GetAttribute("FahrTempoFaktor") or 1) + 0.5)
+		bodenSeit += dt
+		if bodenSeit >= 0.1 then
+			bodenSeit = 0
+			boden, bodenFaktor = Untergrund.pruefen(fahrgestell, { modell, spieler.Character })
+		end
+		local hoechst = math.floor(fahrzeug.Tempo * (spieler:GetAttribute("FahrTempoFaktor") or 1) * bodenFaktor + 0.5)
 		-- Upgrade "Eisenbeschlagene Räder": schneller anfahren und bremsen, etwas enger lenken
 		local anzug = spieler:GetAttribute("FahrAnzugFaktor") or 1
 
@@ -632,7 +640,9 @@ local function fahrtStarten(sitz)
 		local platz = math.floor(fahrzeug.Ladeplatz * (spieler:GetAttribute("LadeplatzFaktor") or 1))
 		local ladeText = if fahrzeug.Ladeplatz > 0 then "   Ladung " .. ladung .. "/" .. platz else ""
 		local aussteigen = if TouchSteuerung.istTouch() then "(Springen = Aussteigen)" else "(Leertaste = Aussteigen)"
-		tacho.Text = "Tempo " .. math.floor(math.abs(echt) + 0.5) .. " / " .. hoechst .. ladeText .. "   " .. aussteigen
+		local bodenText = Untergrund.text(boden, bodenFaktor)
+		bodenText = if bodenText ~= "" then " (" .. bodenText .. ")" else ""
+		tacho.Text = "Tempo " .. math.floor(math.abs(echt) + 0.5) .. " / " .. hoechst .. bodenText .. ladeText .. "   " .. aussteigen
 	end)
 end
 

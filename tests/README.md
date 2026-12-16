@@ -15,7 +15,9 @@ lune run tests/spielablauf      # Abbau -> Werkstatt -> Mauer -> Gold, Mitarbeit
                                 # Speichern/Laden, Fabrik (Kapazität, Ausbau, Module), Rebirth (49 Prüfungen)
 lune run tests/grabmaschine     # Grabmaschine als Fahrzeug: holen (X), einsteigen, graben,
                                 # aussteigen, wegpacken (19 Prüfungen)
-lune run tests/fahrzeuge        # Wagen: Händler, Upgrades, Kollision, Festmachen, Beladen, Postkutsche
+lune run tests/fahrzeuge        # Wagen: Händler, Upgrades, Kollision, Festmachen, Beladen, Postkutsche,
+                                # Brücken + Landstraßen jeder Parzelle, Straße schneller als Gelände
+lune run tests/kartendump /tmp/karte/teile.json  # alle Teile der Karte als JSON (für eine Draufsicht)
 lune run tests/bestenliste      # Bestenlisten: Tafeln stehen frei, Zahlen landen im Speicher und auf den Tafeln
 lune run tests/wirtschaft 12    # Wirtschaft: ein gedachter Spieler spielt 12 Stunden (dauert ~1 Minute)
 
