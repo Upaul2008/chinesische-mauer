@@ -466,13 +466,11 @@ local sperrBereiche = {
 	{ stadt.Position.X - stadt.Groesse.X / 2 - 10, stadt.Position.X + stadt.Groesse.X / 2 + 10, -stadt.Groesse.Z / 2 - 10, stadt.Groesse.Z / 2 + 10 }, -- Stadt
 	{ mauerStrecke.StartX - mauerStrecke.TurmBreite - 10, ostRand + 10, ersteZ + mauerStrecke.MitteZ - 15, letzteZ + 14 }, -- alle Mauerspuren
 	{ GameConfig.Rebirth.AltarPosition.X - 12, GameConfig.Rebirth.AltarPosition.X + 12, GameConfig.Rebirth.AltarPosition.Z - 12, GameConfig.Rebirth.AltarPosition.Z + 12 }, -- Rebirth-Altar
-	{ -- Fabrik mit Weg zur Straße (Fabrik.server.luau)
-		GameConfig.Fabrik.Position.X - (GameConfig.Fabrik.Breite * GameConfig.Fabrik.Zelle) / 2 - GameConfig.Fabrik.Rand - 10,
-		GameConfig.Fabrik.Position.X + (GameConfig.Fabrik.Breite * GameConfig.Fabrik.Zelle) / 2 + GameConfig.Fabrik.Rand + 10,
-		0,
-		GameConfig.Fabrik.Position.Z + (GameConfig.Fabrik.Tiefe * GameConfig.Fabrik.Zelle) / 2 + GameConfig.Fabrik.Rand + 10,
-	},
 }
+-- Die Fabrikhallen der Parzellen mit ihrer Zufahrt bis zur Sammelstraße (Fabrik.server.luau)
+for _, bereich in GameConfig.fabrikSperrBereiche() do
+	table.insert(sperrBereiche, bereich)
+end
 
 -- Die Straßen der Steinbruch-Reihen
 for _, zufahrt in zufahrten do

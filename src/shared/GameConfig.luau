@@ -1236,7 +1236,11 @@ end
 --                   und teilen sich die Kapazitäts-Upgrades. Bessere Stufen gibt es erst ab Level (AbLevel).
 --     Bau         = welches Modell gebaut wird (in Fabrik.server.luau), Stufe = 1, 2, 3 (Schmuck am Modell)
 GameConfig.Fabrik = {
-	Position = Vector3.new(300, 0, 100), -- Mitte der Halle (ganz ausgebaut; die Nordwand mit dem Tor bleibt bei Z = 46)
+	-- Jede Parzelle hat ihre eigene Fabrikhalle (GameConfig.fabrikMitte): alle stehen in einer Reihe
+	-- zwischen Stadt und Mauer bei X = HallenX, jede auf der Höhe ihrer Parzelle (Z = parzelleZ + VersatzZ).
+	-- Vor dem Tor (Nordwand) führt eine Zufahrt nach Osten zur Sammelstraße an der Mauer.
+	HallenX = 270,
+	VersatzZ = 8, -- etwas nach Süden: die Zufahrt von Halle 4 liegt so nicht auf den Fahnen an der Hauptstraße
 	Preis = 150000,
 	BrauchtFaehigkeit = "Fabrikant",
 	Zelle = 6,
@@ -1307,16 +1311,65 @@ GameConfig.Fabrik = {
 
 -- Mitte eines Rasterfelds in der Fabrik (x = 1 bis Breite von West nach Ost, z = 1 bis Tiefe von Nord nach Süd).
 -- x = 0 ist die Steinannahme, x = Breite + 1 die Ziegelkiste (beide in der Reihe GameConfig.Fabrik.Reihe).
-function GameConfig.fabrikZellenMitte(x, z)
+-- parzelle: wessen Halle (jede Parzelle hat ihre eigene, siehe GameConfig.fabrikMitte), ohne Angabe 1.
+function GameConfig.fabrikZellenMitte(x, z, parzelle)
 	local f = GameConfig.Fabrik
-	return Vector3.new(f.Position.X + (x - 0.5 - f.Breite / 2) * f.Zelle, f.Position.Y, f.Position.Z + (z - 0.5 - f.Tiefe / 2) * f.Zelle)
+	local m = GameConfig.fabrikMitte(parzelle)
+	return Vector3.new(m.X + (x - 0.5 - f.Breite / 2) * f.Zelle, m.Y, m.Z + (z - 0.5 - f.Tiefe / 2) * f.Zelle)
+end
+
+-- Mitte der Fabrikhalle einer Parzelle (Boden, Y = 0)
+function GameConfig.fabrikMitte(parzelle)
+	local f = GameConfig.Fabrik
+	return Vector3.new(f.HallenX, 0, GameConfig.parzelleZ(parzelle or 1) + f.VersatzZ)
+end
+
+-- Außenmaße einer Halle: Breite (Ost-West) und Tiefe (Nord-Süd) in Studs
+function GameConfig.fabrikHallenGroesse()
+	local f = GameConfig.Fabrik
+	return f.Breite * f.Zelle + 2 * f.Rand, f.Tiefe * f.Zelle + 2 * f.Rand
+end
+
+-- Die Zufahrt vor dem Tor: Z der Straße (Ost-West, vom Tor bis zur Sammelstraße an der Mauer)
+function GameConfig.fabrikZufahrtZ(parzelle)
+	local _, tiefe = GameConfig.fabrikHallenGroesse()
+	return GameConfig.fabrikMitte(parzelle).Z - tiefe / 2 - 9
+end
+
+-- Wo keine Bäume, Häuser oder Deko hin dürfen: jede Halle mit Rand und ihre Zufahrt
+-- Liste von { vonX, bisX, vonZ, bisZ }
+function GameConfig.fabrikSperrBereiche()
+	local breite, tiefe = GameConfig.fabrikHallenGroesse()
+	local liste = {}
+	for k = 1, GameConfig.Parzellen.Anzahl do
+		local m = GameConfig.fabrikMitte(k)
+		local z = GameConfig.fabrikZufahrtZ(k)
+		table.insert(liste, { m.X - breite / 2 - 10, m.X + breite / 2 + 10, z - 16, m.Z + tiefe / 2 + 10 })
+		table.insert(liste, { m.X, GameConfig.Parzellen.SammelStrasseOstX, z - 10, z + 10 })
+	end
+	return liste
+end
+
+-- Zu welcher Halle gehört diese Stelle? Gibt die Parzelle zurück (oder nil, wenn man in keiner ist)
+-- rand = so viel Studs darf man außerhalb der Wände stehen
+function GameConfig.fabrikHalleBei(position, rand)
+	local breite, tiefe = GameConfig.fabrikHallenGroesse()
+	rand = rand or 0
+	for k = 1, GameConfig.Parzellen.Anzahl do
+		local m = GameConfig.fabrikMitte(k)
+		if math.abs(position.X - m.X) <= breite / 2 + rand and math.abs(position.Z - m.Z) <= tiefe / 2 + rand then
+			return k
+		end
+	end
+	return nil
 end
 
 -- Welches Rasterfeld liegt an dieser Stelle? Gibt x, z zurück (kann außerhalb des Rasters sein).
-function GameConfig.fabrikZelleBei(position)
+function GameConfig.fabrikZelleBei(position, parzelle)
 	local f = GameConfig.Fabrik
-	local x = math.floor((position.X - f.Position.X) / f.Zelle + f.Breite / 2) + 1
-	local z = math.floor((position.Z - f.Position.Z) / f.Zelle + f.Tiefe / 2) + 1
+	local m = GameConfig.fabrikMitte(parzelle)
+	local x = math.floor((position.X - m.X) / f.Zelle + f.Breite / 2) + 1
+	local z = math.floor((position.Z - m.Z) / f.Zelle + f.Tiefe / 2) + 1
 	return x, z
 end
 

@@ -257,7 +257,7 @@ end)
 M.laufen(2)
 local ma = Automatik.holen(spieler).Mitarbeiter
 pruefe("Mitarbeiter eingestellt", (ma.Steinhauer or 0) == 1 and (ma.Traeger or 0) == 1, tostring(ma.Steinhauer) .. " Steinhauer, " .. tostring(ma.Traeger) .. " Träger")
-hinstellen(spieler, GameConfig.Fabrik.Position + Vector3.new(0, 3, 0))
+hinstellen(spieler, GameConfig.fabrikMitte(spieler:GetAttribute("Parzelle")) + Vector3.new(0, 3, 0))
 M.laufen(1)
 client(function()
 	automatikAktion:FireServer("FabrikKaufen")
@@ -321,7 +321,7 @@ end)
 M.laufen(2)
 local bauGui = spieler.PlayerGui:FindFirstChild("FabrikBauen")
 local karten = 0
-for _, k in bauGui and bauGui.Leiste:GetChildren() or {} do
+for _, k in bauGui and bauGui:FindFirstChild("Leiste", true) and bauGui:FindFirstChild("Leiste", true):GetChildren() or {} do
 	if k:IsA("Frame") and k.Visible and k:FindFirstChild("Kaufen") then
 		karten += 1
 	end
@@ -419,7 +419,7 @@ pruefe("Zweiter Spieler: eigener Fabrik-Ordner, leer", ordner2 ~= nil and #ordne
 M.spielerWeg(zweiter)
 M.laufen(8)
 pruefe("Zweiter Spieler weg: Ordner aufgeräumt", game.Workspace.Fabrik.Spieler:FindFirstChild("777") == nil)
-hinstellen(spieler, GameConfig.Fabrik.Position + Vector3.new(0, 3, 0))
+hinstellen(spieler, GameConfig.fabrikMitte(spieler:GetAttribute("Parzelle")) + Vector3.new(0, 3, 0))
 M.laufen(90)
 local lager = 0
 for _, n in Automatik.holen(spieler).Steinlager do

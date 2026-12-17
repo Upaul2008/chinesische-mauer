@@ -55,12 +55,25 @@ local zelleUnter -- unten: Rasterfeld unter einem Bildschirmpunkt
 local hallenB = F.Breite * F.Zelle + 2 * F.Rand
 local hallenT = F.Tiefe * F.Zelle + 2 * F.Rand
 
+local function meineParzelle()
+	return spieler:GetAttribute("Parzelle") or 1
+end
+
+-- Das Raster meiner Halle (workspace.Fabrik.Hallen.Halle_<Parzelle>.Raster)
+local function meinRaster()
+	local fabrik = workspace:FindFirstChild("Fabrik")
+	local hallen = fabrik and fabrik:FindFirstChild("Hallen")
+	local halle = hallen and hallen:FindFirstChild("Halle_" .. meineParzelle())
+	return halle and halle:FindFirstChild("Raster")
+end
+
 local function inDerHalle()
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
 	if not wurzel then
 		return false
 	end
-	local p = wurzel.Position - F.Position
+	-- nur in der eigenen Halle (jede Parzelle hat ihre eigene, GameConfig.fabrikMitte)
+	local p = wurzel.Position - GameConfig.fabrikMitte(meineParzelle())
 	return math.abs(p.X) < hallenB / 2 + 4 and math.abs(p.Z) < hallenT / 2 + 4
 end
 
@@ -174,23 +187,39 @@ oberflaeche.ResetOnSpawn = false
 oberflaeche.Enabled = false
 oberflaeche.Parent = spieler:WaitForChild("PlayerGui")
 
+-- Rahmen unten: links und rechts Pfeil-Knöpfe, dazwischen die Leiste zum Durchscrollen.
+-- (Sind es mehr Kärtchen, als auf den Bildschirm passen, z. B. die Generatoren ganz hinten,
+-- kommt man mit den Pfeilen, dem Mausrad über der Leiste oder durch Wischen hin.)
+local LEISTE_HOEHE = 136
+local leistenRahmen = Instance.new("Frame")
+leistenRahmen.Name = "LeistenRahmen"
+leistenRahmen.AnchorPoint = Vector2.new(0.5, 1)
+leistenRahmen.Position = UDim2.new(0.5, 0, 1, -10)
+leistenRahmen.Size = UDim2.new(1, -20, 0, LEISTE_HOEHE)
+leistenRahmen.BackgroundColor3 = Color3.fromRGB(40, 35, 30)
+leistenRahmen.BackgroundTransparency = 0.1
+leistenRahmen.BorderSizePixel = 0
+leistenRahmen.Parent = oberflaeche
+Instance.new("UICorner", leistenRahmen).CornerRadius = UDim.new(0, 10)
+local breiteGrenze = Instance.new("UISizeConstraint")
+breiteGrenze.MaxSize = Vector2.new(1200, LEISTE_HOEHE)
+breiteGrenze.Parent = leistenRahmen
+
+local PFEIL_BREITE = 40
 local leiste = Instance.new("ScrollingFrame")
 leiste.Name = "Leiste"
-leiste.AnchorPoint = Vector2.new(0.5, 1)
-leiste.Position = UDim2.new(0.5, 0, 1, -14)
-leiste.Size = UDim2.new(1, -40, 0, 128)
-leiste.BackgroundColor3 = Color3.fromRGB(40, 35, 30)
-leiste.BackgroundTransparency = 0.1
+leiste.Position = UDim2.fromOffset(PFEIL_BREITE + 4, 0)
+leiste.Size = UDim2.new(1, -2 * (PFEIL_BREITE + 4), 1, 0)
+leiste.BackgroundTransparency = 1
 leiste.BorderSizePixel = 0
-leiste.ScrollBarThickness = 6
+leiste.ScrollBarThickness = 10
+leiste.ScrollBarImageColor3 = Color3.fromRGB(255, 215, 90)
 leiste.ScrollingDirection = Enum.ScrollingDirection.X
+leiste.ElasticBehavior = Enum.ElasticBehavior.Never
+-- Die Breite rechnen wir selbst aus (siehe unten): AutomaticCanvasSize zählt das Padding nicht
+-- immer mit, dann ist das letzte Kärtchen abgeschnitten und man kommt nicht ganz nach rechts.
 leiste.CanvasSize = UDim2.new()
-leiste.AutomaticCanvasSize = Enum.AutomaticSize.X
-leiste.Parent = oberflaeche
-Instance.new("UICorner", leiste).CornerRadius = UDim.new(0, 10)
-local breiteGrenze = Instance.new("UISizeConstraint")
-breiteGrenze.MaxSize = Vector2.new(1100, 128)
-breiteGrenze.Parent = leiste
+leiste.Parent = leistenRahmen
 local abstand = Instance.new("UIPadding")
 abstand.PaddingLeft = UDim.new(0, 8)
 abstand.PaddingRight = UDim.new(0, 8)
@@ -202,9 +231,59 @@ reihe.Padding = UDim.new(0, 6)
 reihe.SortOrder = Enum.SortOrder.LayoutOrder
 reihe.Parent = leiste
 
+local function leistenBreite()
+	leiste.CanvasSize = UDim2.fromOffset(reihe.AbsoluteContentSize.X + 16, 0)
+end
+reihe:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(leistenBreite)
+leistenBreite()
+
+-- Um so viele Pixel weiter (positiv = nach rechts), nicht über das Ende hinaus
+local function leisteScrollen(pixel)
+	local maxX = math.max(0, leiste.AbsoluteCanvasSize.X - leiste.AbsoluteWindowSize.X)
+	leiste.CanvasPosition = Vector2.new(math.clamp(leiste.CanvasPosition.X + pixel, 0, maxX), 0)
+end
+
+local function pfeilKnopf(text, seite)
+	local k = Instance.new("TextButton")
+	k.Name = if seite < 0 then "PfeilLinks" else "PfeilRechts"
+	k.AnchorPoint = Vector2.new(if seite < 0 then 0 else 1, 0.5)
+	k.Position = UDim2.new(if seite < 0 then 0 else 1, seite * -4, 0.5, 0)
+	k.Size = UDim2.new(0, PFEIL_BREITE, 1, -16)
+	k.BackgroundColor3 = Color3.fromRGB(90, 75, 55)
+	k.Font = Enum.Font.GothamBold
+	k.TextSize = 24
+	k.TextColor3 = Color3.fromRGB(255, 215, 90)
+	k.Text = text
+	k.Parent = leistenRahmen
+	Instance.new("UICorner", k).CornerRadius = UDim.new(0, 8)
+	k.Activated:Connect(function()
+		leisteScrollen(seite * math.max(120, leiste.AbsoluteWindowSize.X * 0.6))
+	end)
+	return k
+end
+local pfeilLinks = pfeilKnopf("◀", -1)
+local pfeilRechts = pfeilKnopf("▶", 1)
+
+-- Pfeile nur, wenn es wirklich etwas zu scrollen gibt
+local function pfeileZeigen()
+	local maxX = leiste.AbsoluteCanvasSize.X - leiste.AbsoluteWindowSize.X
+	pfeilLinks.Visible = maxX > 1 and leiste.CanvasPosition.X > 1
+	pfeilRechts.Visible = maxX > 1 and leiste.CanvasPosition.X < maxX - 1
+end
+leiste:GetPropertyChangedSignal("CanvasPosition"):Connect(pfeileZeigen)
+leiste:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(pfeileZeigen)
+leiste:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(pfeileZeigen)
+
+-- Mausrad über der Leiste: nach links und rechts scrollen (Roblox scrollt sonst nur hoch/runter)
+leiste.InputChanged:Connect(function(eingabe)
+	if eingabe.UserInputType == Enum.UserInputType.MouseWheel then
+		leisteScrollen(-eingabe.Position.Z * 120)
+	end
+end)
+
 local hilfe = Instance.new("TextLabel")
 hilfe.AnchorPoint = Vector2.new(0.5, 1)
-hilfe.Position = UDim2.new(0.5, 0, 1, -148)
+hilfe.Position = UDim2.new(0.5, 0, 1, -LEISTE_HOEHE - 16)
 hilfe.Size = UDim2.fromOffset(760, 26)
 hilfe.BackgroundTransparency = 1
 hilfe.Font = Enum.Font.GothamBold
@@ -223,7 +302,7 @@ hilfe.Parent = oberflaeche
 local frage = Instance.new("Frame")
 frage.Name = "Bestaetigen"
 frage.AnchorPoint = Vector2.new(0.5, 1)
-frage.Position = UDim2.new(0.5, 0, 1, -180)
+frage.Position = UDim2.new(0.5, 0, 1, -LEISTE_HOEHE - 48)
 frage.Size = UDim2.fromOffset(420, 96)
 frage.BackgroundColor3 = Color3.fromRGB(40, 35, 30)
 frage.BackgroundTransparency = 0.05
@@ -314,9 +393,20 @@ local function karteBauen(eintrag, modul, nummer)
 	auswahl.Size = UDim2.new(1, 0, 0, 72)
 	auswahl.BackgroundTransparency = 1
 	auswahl.Font = Enum.Font.GothamBold
-	auswahl.TextSize = 13
+	-- Text wird kleiner, wenn er nicht passt (lange Namen, "gesperrt"-Gründe), statt in den
+	-- Kaufen-Knopf zu laufen
+	auswahl.TextScaled = true
 	auswahl.TextColor3 = Color3.new(1, 1, 1)
 	auswahl.TextWrapped = true
+	local schrift = Instance.new("UITextSizeConstraint")
+	schrift.MaxTextSize = 13
+	schrift.MinTextSize = 8
+	schrift.Parent = auswahl
+	local innen = Instance.new("UIPadding")
+	innen.PaddingLeft = UDim.new(0, 4)
+	innen.PaddingRight = UDim.new(0, 4)
+	innen.PaddingTop = UDim.new(0, 4)
+	innen.Parent = auswahl
 	auswahl.TextStrokeTransparency = 0.4
 	auswahl.Parent = karte
 	auswahl.Activated:Connect(function()
@@ -530,7 +620,7 @@ zelleUnter = function(x, y)
 	local strahl = workspace.CurrentCamera:ScreenPointToRay(x, y)
 	local treffer = workspace:Raycast(strahl.Origin, strahl.Direction * 200, parameter)
 	if treffer then
-		local zx, zz = GameConfig.fabrikZelleBei(treffer.Position)
+		local zx, zz = GameConfig.fabrikZelleBei(treffer.Position, meineParzelle())
 		if zx >= 1 and zx <= F.Breite and zz >= 1 and zz <= F.Tiefe then
 			return zx, zz
 		end
@@ -560,8 +650,7 @@ RunService.RenderStepped:Connect(function(dt)
 		return
 	end
 
-	local fabrik = workspace:FindFirstChild("Fabrik")
-	local raster = fabrik and fabrik:FindFirstChild("Raster")
+	local raster = meinRaster()
 	local maschinen = meineMaschinen()
 	parameter.FilterDescendantsInstances = if raster and maschinen then { raster, maschinen } elseif raster then { raster } else {}
 	zelleX, zelleZ = zelleUnter(maus.X, maus.Y)
@@ -578,7 +667,7 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	local besetzt = maschineAuf(x, z)
-	local mitte = GameConfig.fabrikZellenMitte(x, z)
+	local mitte = GameConfig.fabrikZellenMitte(x, z, meineParzelle())
 	local cf = CFrame.new(mitte.X, 1.4, mitte.Z) * CFrame.Angles(0, -richtung * math.pi / 2, 0)
 	if besetzt then
 		-- Auf eine Maschine zeigen: umranden (Klick = drehen, mit Modul = einbauen, Q = abbauen)

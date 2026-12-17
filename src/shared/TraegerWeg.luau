@@ -1,4 +1,4 @@
--- TraegerWeg: der Weg der Träger vom Steinlager am Steinbruch bis vor die Tür der Fabrik.
+-- TraegerWeg: der Weg der Träger vom Steinlager am Steinbruch bis vor die Tür der eigenen Fabrik.
 -- Jede Parzelle hat ihr eigenes Arbeiterlager, also auch ihren eigenen Weg.
 --
 -- Server (Mitarbeiter.server.luau) und Client (MitarbeiterAnimation.client.luau) rechnen
@@ -17,22 +17,30 @@ local TraegerWeg = {}
 TraegerWeg.LagerVersatz = Vector3.new(8, 0, 4)
 TraegerWeg.SpurZ = 5 -- auf der rechten Fahrspur der Hauptstraße (die Träger sind nicht anfassbar)
 
+-- Hier biegen die Träger von der Hauptstraße ab (zwischen Stadt und Fabrikhallen, Nord-Süd)
+TraegerWeg.HallenWegX = 222
+
 -- Der Weg einer Parzelle: vom eigenen Steinlager zur Straße der Steinbruch-Reihe, an der
--- Sammelstraße entlang zur Hauptstraße und darauf bis zur Fabrik.
+-- Sammelstraße entlang zur Hauptstraße, darauf durch die Stadt, dann nach Norden oder Süden zur
+-- Zufahrt der eigenen Fabrikhalle und bis vor ihr Tor.
 local function ecken(parzelle)
 	local P = GameConfig.Parzellen
 	local lager = GameConfig.arbeiterlagerMitte(parzelle) + TraegerWeg.LagerVersatz
 	local reiheZ = GameConfig.parzelleZ(parzelle) + P.ReiheStrasseVersatz + 3
 	local sammelX = P.SammelStrasseWestX + 4
-	local f = GameConfig.Fabrik
-	local tuerZ = f.Position.Z - (f.Tiefe * f.Zelle) / 2 - f.Rand - 6 -- vor der Nordwand der Fabrik
+	local halle = GameConfig.fabrikMitte(parzelle)
+	local zufahrtZ = GameConfig.fabrikZufahrtZ(parzelle)
+	local _, tiefe = GameConfig.fabrikHallenGroesse()
+	local tuerZ = halle.Z - tiefe / 2 - 3 -- vor der Nordwand der eigenen Fabrik
 	return {
 		Vector3.new(lager.X, 0, lager.Z + 6),
 		Vector3.new(lager.X, 0, reiheZ),
 		Vector3.new(sammelX, 0, reiheZ),
 		Vector3.new(sammelX, 0, TraegerWeg.SpurZ),
-		Vector3.new(f.Position.X, 0, TraegerWeg.SpurZ),
-		Vector3.new(f.Position.X, 0, tuerZ),
+		Vector3.new(TraegerWeg.HallenWegX, 0, TraegerWeg.SpurZ),
+		Vector3.new(TraegerWeg.HallenWegX, 0, zufahrtZ),
+		Vector3.new(halle.X, 0, zufahrtZ),
+		Vector3.new(halle.X, 0, tuerZ),
 	}
 end
 

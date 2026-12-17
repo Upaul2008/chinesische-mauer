@@ -520,9 +520,23 @@ local function holePfad(L)
 	return L.Pfad
 end
 
+-- Wie lange dauert ein Weg (hin oder zurück)? Jede Parzelle hat ihren eigenen Weg zur eigenen
+-- Fabrikhalle, die äußeren sind länger. Damit niemand im Nachteil ist, dauert jeder Weg so lange
+-- wie der kürzeste: Auf längeren Wegen laufen die Träger einfach etwas schneller.
+local kuerzesterWeg = nil
+local function wegZeit(L, werte)
+	if not kuerzesterWeg then
+		for _, anderes in lager do
+			kuerzesterWeg = math.min(kuerzesterWeg or math.huge, holePfad(anderes).Laenge)
+		end
+	end
+	return math.min(holePfad(L).Laenge, kuerzesterWeg) / werte.TraegerTempo
+end
+
 -- Für die Rechnung "Während du weg warst": eine ganze Fahrt hin und zurück, plus Laden
-Automatik.fahrtDauer = function(werte)
-	return 2 * holePfad(lager[1]).Laenge / werte.TraegerTempo + 6
+Automatik.fahrtDauer = function(werte, spieler)
+	local L = lagerVon(spieler) or lager[1]
+	return 2 * wegZeit(L, werte) + 6
 end
 
 local function traegerEntfernen(L)
@@ -604,7 +618,6 @@ local function traegerSchritt(L)
 	local d = Automatik.holen(besitzer)
 	local werte = Automatik.werte(besitzer)
 	local jetzt = workspace:GetServerTimeNow()
-	local p = holePfad(L)
 
 	for _, t in L.Traeger do
 		local vergangen = jetzt - t.Start
@@ -617,7 +630,7 @@ local function traegerSchritt(L)
 					koerbeFuellen(t)
 					lagerAnzeigen(L)
 					Automatik.geaendert(besitzer)
-					phaseSetzen(t, "Hin", jetzt, p.Laenge / werte.TraegerTempo)
+					phaseSetzen(t, "Hin", jetzt, wegZeit(L, werte))
 				else
 					t.Start = jetzt + 2 -- in 2 Sekunden noch mal schauen (steht weiter da)
 				end
@@ -634,7 +647,7 @@ local function traegerSchritt(L)
 				if Automatik.summe(t.Ladung) > 0 then
 					t.Start = jetzt + 3 -- Fabriklager voll: warten
 				else
-					phaseSetzen(t, "Zurueck", jetzt, p.Laenge / werte.TraegerTempo)
+					phaseSetzen(t, "Zurueck", jetzt, wegZeit(L, werte))
 				end
 			end
 		elseif vergangen >= t.Dauer then
@@ -842,6 +855,7 @@ task.defer(function()
 	karteFertig = true
 	for _, L in lager do
 		L.Pfad = TraegerWeg.berechnen(L.Parzelle)
+		kuerzesterWeg = nil -- mit der fertigen Karte neu ausrechnen
 		aufbauen(L)
 	end
 end)

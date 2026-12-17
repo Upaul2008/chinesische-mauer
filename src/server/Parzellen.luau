@@ -4,7 +4,8 @@
 --   Westen: eigene Reihe Steinbrüche (Alter Steinbruch, Roter Canyon, Mondberg, Feuerberg)
 --           mit eigenem Arbeiterlager
 --   Osten:  eigene Mauerspur mit eigener Straße, eigenen Wachtürmen und Meilensteinen
--- Die Stadt in der Mitte mit Werkstatt, Läden und Fabrikhalle teilen sich alle.
+-- Die Stadt in der Mitte mit Werkstatt und Läden teilen sich alle. Jede Parzelle hat zwischen Stadt
+-- und Mauer ihre eigene Fabrikhalle (GameConfig.fabrikMitte, Fabrik.server.luau).
 --
 -- Wer neu auf den Server kommt, bekommt die freie Parzelle mit der kleinsten Nummer.
 -- Am Spieler steht sie als Attribut "Parzelle" (1 bis Anzahl), das lesen auch die Clients.

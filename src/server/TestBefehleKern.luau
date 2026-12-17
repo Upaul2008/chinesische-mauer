@@ -655,9 +655,12 @@ local function teleportZiele()
 		end
 	end
 
-	-- Fabrik (aus dem Automatik-Zweig): in der Halle, nicht auf dem Dach
-	if type(GameConfig.Fabrik) == "table" and typeof(GameConfig.Fabrik.Position) == "Vector3" then
-		dazu("Fabrik", "Fabrik", aufBoden(GameConfig.Fabrik.Position, 8))
+	-- Fabrik: in der eigenen Halle (jede Parzelle hat ihre eigene), nicht auf dem Dach
+	if type(GameConfig.fabrikMitte) == "function" then
+		dazu("Fabrik", "Fabrik", function(spieler)
+			local p = GameConfig.fabrikMitte(GameConfig.parzelleVon(spieler))
+			return Vector3.new(p.X, bodenUnter(p.X, p.Z, 8), p.Z)
+		end)
 	end
 
 	if GameConfig.Rebirth and typeof(GameConfig.Rebirth.AltarPosition) == "Vector3" then

@@ -12,9 +12,8 @@
 --   Fabrik        = { Gekauft = true, Besitz = { Band = 12, Ofen = 1 }, Platziert = { { "Band", x, z, richtung }, ... } }
 --                   Besitz zählt ALLE gekauften Maschinen (aufgestellte und nicht aufgestellte).
 --
--- Das Spiel ist (im Moment) für einen Spieler gedacht. Es gibt nur ein Arbeiterlager und eine
--- Fabrik. Sie arbeiten für den "Besitzer": den ersten Spieler auf dem Server. Geht er, wird
--- der nächste Spieler Besitzer.
+-- Jeder Spieler hat sein eigenes Arbeiterlager (auf seiner Parzelle, Mitarbeiter.server.luau) und
+-- seine eigene Fabrikhalle (Fabrik.server.luau). Alle arbeiten gleichzeitig, jeder für sich.
 --
 -- Die Werte der Mitarbeiter und Maschinen kommen aus GameConfig.Mitarbeiter / GameConfig.Fabrik,
 -- verbessert durch Fähigkeiten (Skilltree, Zweig "Betrieb") und Upgrades (Arbeiterlager, Fabrik).
@@ -85,25 +84,6 @@ end
 -- Feuert, wenn sich etwas Wichtiges geändert hat (z. B. Spielstand geladen, Rebirth).
 -- Argument: spieler. Die Skripte bauen dann ihre Figuren und Maschinen neu auf.
 Automatik.NeuAufbauen = Instance.new("BindableEvent")
-
-----------------------------------------------------------------------
--- Der Besitzer (der Spieler, für den Arbeiterlager und Fabrik arbeiten)
-----------------------------------------------------------------------
-
-local besitzer = nil
-Automatik.BesitzerGeaendert = Instance.new("BindableEvent")
-
-function Automatik.besitzer()
-	return besitzer
-end
-
-local function besitzerSetzen(spieler)
-	if besitzer == spieler then
-		return
-	end
-	besitzer = spieler
-	Automatik.BesitzerGeaendert:Fire(spieler)
-end
 
 ----------------------------------------------------------------------
 -- Werte: Was können die Mitarbeiter und Maschinen dieses Spielers?
@@ -325,8 +305,6 @@ local function datenBauen(spieler)
 		FabrikErlaubt = erlaubt,
 		FabrikErlaubtText = erlaubtText,
 		Module = module,
-		IstBesitzer = besitzer == spieler,
-		Besitzer = besitzer and besitzer.DisplayName,
 		Gelernt = gelernt,
 		Mitarbeiter = table.clone(d.Mitarbeiter),
 		Steinlager = table.clone(d.Steinlager),
@@ -436,7 +414,7 @@ end
 -- wie sie in der Zeit schaffen, und die Fabrik macht daraus so viele Ziegel, wie ihre
 -- langsamste Maschine schafft (nur wenn die Straße bis zur Ziegelkiste fertig ist).
 -- Die Funktion für die Fahrtdauer der Träger setzt Mitarbeiter.server.luau.
-Automatik.fahrtDauer = function()
+Automatik.fahrtDauer = function(_werte, _spieler)
 	return 120
 end
 
@@ -470,7 +448,7 @@ local function offlineArbeit(spieler, d, sekunden)
 	-- Träger: so viele Fahrten, wie in die Zeit passen
 	local getragen = 0
 	if traeger > 0 then
-		local fahrten = sekunden / math.max(10, Automatik.fahrtDauer(werte)) * traeger
+		local fahrten = sekunden / math.max(10, Automatik.fahrtDauer(werte, spieler)) * traeger
 		local platz = math.max(0, werte.FabrikLager - Automatik.summe(d.Fabriklager))
 		local menge = math.min(platz, math.floor(fahrten * werte.TraegerLadung))
 		local genommen, gesamt = Automatik.nehmen(d.Steinlager, menge)
@@ -642,9 +620,6 @@ end
 
 local function spielerKommt(spieler)
 	Automatik.holen(spieler)
-	if not besitzer then
-		besitzerSetzen(spieler)
-	end
 	Automatik.geaendert(spieler)
 end
 
@@ -655,16 +630,6 @@ end
 
 Players.PlayerRemoving:Connect(function(spieler)
 	geaendert[spieler] = nil
-	if besitzer == spieler then
-		local naechster = nil
-		for _, anderer in Players:GetPlayers() do
-			if anderer ~= spieler then
-				naechster = anderer
-				break
-			end
-		end
-		besitzerSetzen(naechster)
-	end
 	-- Erst nach dem Speichern vergessen (DataStore liest beim Verlassen noch einmal)
 	task.delay(5, function()
 		daten[spieler] = nil
