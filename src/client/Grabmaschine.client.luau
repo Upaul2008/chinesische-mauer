@@ -91,6 +91,9 @@ local function fahrtStarten(sitz)
 	local halbeLaenge = 3.6
 	local strahl = RaycastParams.new()
 	strahl.FilterType = Enum.RaycastFilterType.Exclude
+	-- Büsche, Blumen und andere Deko, durch die man hindurchfährt, zählen nicht als Kante
+	strahl.RespectCanCollide = true
+	strahl.CollisionGroup = GameConfig.Kollision.Fahrzeuge
 	local function kanteVorne(richtung)
 		strahl.FilterDescendantsInstances = { modell, spieler.Character }
 		local hoechste = nil

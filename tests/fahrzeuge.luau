@@ -4,6 +4,8 @@
 --   Kaufen, Wagen-Upgrade nur beim Händler, Rufen
 --   Kollisionsgruppen: Wagen und Spieler stoßen nicht zusammen
 --   Geparkter Wagen ist festgemacht (rutscht beim Beladen nicht weg), Beladen geht schnell
+--   Einsteigen: Wagen steht danach gerade, gleiche Richtung, Figur wiegt nichts
+--   Büsche und Blumenkübel halten keine Wagen auf
 --   Postkutsche ist gebaut
 -- Aufruf im Projektordner:  lune run tests/fahrzeuge
 local process = require("@lune/process")
@@ -189,6 +191,71 @@ local geladen = FahrzeugBesitz.ladungAnzahl(spieler, "Handkarren")
 pruefe("Beladen schnell fertig", geladen == 15, geladen .. " Steine geladen in " .. (GameConfig.Beladen.DauerMax + 1) .. " s")
 pruefe("Wagen hat sich beim Beladen nicht bewegt", (wagen.PrimaryPart.Position - vorher.Position).Magnitude < 0.01)
 local _ = start
+
+----------------------------------------------------------------------
+-- Einsteigen: Wagen steht danach gerade (nicht schief, nicht im Boden), gleiche Richtung
+----------------------------------------------------------------------
+local fahrgestell = wagen.PrimaryPart
+local gerade = fahrgestell.CFrame
+server(function()
+	-- schief und etwas in den Boden gesunken, wie im Fehlerbericht
+	wagen:PivotTo(gerade * CFrame.new(0, -0.6, 0) * CFrame.Angles(math.rad(12), 0, math.rad(9)))
+end)
+local blickVorher = fahrgestell.CFrame.LookVector * Vector3.new(1, 0, 1)
+local humanoid = spieler.Character:FindFirstChildOfClass("Humanoid")
+local sitzTeil = wagen:FindFirstChild("Sitz")
+hinstellen(spieler, sitzTeil.Position + Vector3.new(2, 0, 0))
+M.laufen(0.3)
+server(function()
+	sitzTeil.Einsteigen.Triggered:Fire(spieler)
+end)
+M.laufen(0.05)
+pruefe("Beim Hinsetzen bleibt der Wagen noch fest", fahrgestell.Anchored == true)
+pruefe("Spielfigur wiegt im Sitz nichts", spieler.Character.HumanoidRootPart.Massless == true)
+M.laufen(GameConfig.Fahren.EinsteigenPause + 0.3)
+local schief = math.deg(math.acos(math.clamp(fahrgestell.CFrame.UpVector.Y, -1, 1)))
+pruefe("Nach dem Einsteigen steht der Wagen gerade", schief < 1, string.format("%.1f°", schief))
+local blickNachher = fahrgestell.CFrame.LookVector * Vector3.new(1, 0, 1)
+pruefe("Blickrichtung bleibt beim Einsteigen gleich", blickVorher.Unit:Dot(blickNachher.Unit) > 0.999)
+pruefe("Wagen steckt nicht im Boden", fahrgestell.Position.Y - 1 >= gerade.Position.Y - 1.1 - 0.05, string.format("Unterkante %.2f", fahrgestell.Position.Y - 1))
+pruefe("Wagen ist zum Fahren gelöst", fahrgestell.Anchored == false)
+server(function()
+	humanoid.Sit = false
+end)
+M.laufen(0.5)
+pruefe("Nach dem Aussteigen wiegt die Figur wieder normal", spieler.Character.HumanoidRootPart.Massless == false)
+
+----------------------------------------------------------------------
+-- Deko: Büsche und Blumenkübel halten keine Wagen auf
+----------------------------------------------------------------------
+local buescheFest, buesche = 0, 0
+for _, t in game.Workspace:GetDescendants() do
+	if t:IsA("Model") and t.Name == "Busch" then
+		for _, k in t:GetDescendants() do
+			if k:IsA("BasePart") then
+				buesche += 1
+				if k.CanCollide then
+					buescheFest += 1
+				end
+			end
+		end
+	end
+end
+pruefe("Büsche auf der Wiese sind nicht fest", buesche > 0 and buescheFest == 0, buescheFest .. " von " .. buesche .. " fest")
+local kuebel, kuebelFalsch = 0, 0
+for _, t in game.Workspace:GetDescendants() do
+	if t:IsA("Model") and (t.Name == "Kuebel" or t.Name == "Topf") then
+		for _, k in t:GetDescendants() do
+			if k:IsA("BasePart") then
+				kuebel += 1
+				if k.CollisionGroup ~= GameConfig.Kollision.Deko then
+					kuebelFalsch += 1
+				end
+			end
+		end
+	end
+end
+pruefe("Blumenkübel und Töpfe: Wagen fahren hindurch", kuebel > 0 and kuebelFalsch == 0, kuebelFalsch .. " von " .. kuebel .. " falsch")
 
 ----------------------------------------------------------------------
 -- Postkutsche

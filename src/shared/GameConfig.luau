@@ -1609,6 +1609,9 @@ GameConfig.Fahrzeuge = {
 GameConfig.Kollision = {
 	Fahrzeuge = "Fahrzeuge", -- Name der Gruppe für alle Fahrzeugteile
 	Spieler = "Spieler", -- Name der Gruppe für alle Spielfiguren
+	-- Kleine Deko (Büsche, Blumenkübel, Töpfe): Fahrzeuge fahren hindurch statt hängen zu bleiben.
+	-- Spielfiguren stoßen weiter dagegen.
+	Deko = "Deko",
 }
 
 -- Wie sich die Fahrzeuge fahren (für alle gleich)
@@ -1620,6 +1623,11 @@ GameConfig.Fahren = {
 	RufenTaste = Enum.KeyCode.V, -- Taste zum Herbeirufen
 	RufenPause = 3, -- Sekunden zwischen zwei Mal Rufen
 	StufeMax = 3.5, -- so hohe Kanten (Studs) fährt ein Fahrzeug einfach hoch (Bordstein, Rampe, Absatz)
+	-- Gerade bleiben: Kippt ein Wagen (Kante, Stoß), richtet er sich so stark wieder auf
+	-- (Drehung pro Sekunde je Grad Schräglage, als Bruchteil). 0 = aus.
+	Aufrichten = 4,
+	SchiefAb = 5, -- ab so vielen Grad Schräglage wird ein geparkter Wagen gerade hingestellt
+	EinsteigenPause = 0.2, -- Sekunden nach dem Hinsetzen, bis der Wagen gelöst wird (erst sitzen, dann fahren)
 	-- Straße oder Gelände: Auf gepflasterten Straßen und Brücken fährt man schneller als das Tempo
 	-- des Wagens, auf Wiese, Erde, Sand und Schnee langsamer. Überall sonst (Felsboden im Steinbruch,
 	-- Hallenböden ...) gilt das normale Tempo. Die Grabmaschine hat Ketten: im Gelände kein Abzug.

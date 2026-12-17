@@ -183,6 +183,23 @@ local function istFrei(modell, bodenCFrame, ausnahmen)
 	return #workspace:GetPartBoundsInBox(kasten, groesse - Vector3.new(0, 1, 0), parameter) == 0
 end
 
+-- Steht man auf einer Straße, soll der Wagen die Straße entlang schauen (in die Richtung, die
+-- am ehesten zum Blick des Spielers passt), nicht schräg quer darüber.
+local function entlangDerStrasse(teil, blick)
+	if not (teil:IsA("Part") and teil.Shape == Enum.PartType.Block and CollectionService:HasTag(teil, GameConfig.Tags.Strasse)) then
+		return blick
+	end
+	local cf = teil.CFrame
+	-- Die lange Seite des Pflasters ist die Fahrtrichtung
+	local achse = if teil.Size.X >= teil.Size.Z then cf.RightVector else cf.LookVector
+	achse = achse * Vector3.new(1, 0, 1)
+	if achse.Magnitude < 0.1 or math.abs(teil.Size.X - teil.Size.Z) < 4 then
+		return blick -- Platz oder Kreuzung: keine klare Richtung
+	end
+	achse = achse.Unit
+	return if achse:Dot(blick) >= 0 then achse else -achse
+end
+
 -- Sucht eine gute Stelle für das Fahrzeug: vor dem Spieler, sonst auf der Hauptstraße
 local function stelleFinden(spieler, modell)
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
@@ -208,7 +225,7 @@ local function stelleFinden(spieler, modell)
 		local treffer = workspace:Raycast(start, Vector3.new(0, -20, 0), strahl)
 		-- Nur auf ebenem Boden in normaler Höhe (nicht in der Grube, nicht auf einem Dach, nicht im Wasser)
 		if treffer and treffer.Position.Y > -1 and treffer.Position.Y < 1.5 and treffer.Material ~= Enum.Material.Water and treffer.Normal.Y > 0.9 then
-			local boden = CFrame.lookAt(treffer.Position, treffer.Position + blick)
+			local boden = CFrame.lookAt(treffer.Position, treffer.Position + entlangDerStrasse(treffer.Instance, blick))
 			if istFrei(modell, boden, ausnahmen) then
 				return boden
 			end
@@ -235,6 +252,63 @@ end
 -- Dann rutscht oder rollt es nicht weg, auch nicht beim Beladen. Beim Einsteigen wird es gelöst.
 ----------------------------------------------------------------------
 
+-- Wie schief steht das Fahrzeug? (Winkel zwischen "oben" am Wagen und "oben" in der Welt, in Grad)
+local function schraeglage(fahrgestell)
+	local hoch = math.clamp(fahrgestell.CFrame.UpVector.Y, -1, 1)
+	return math.deg(math.acos(hoch))
+end
+
+-- Stellt das Fahrzeug gerade auf den Boden: gleiche Blickrichtung, aber nicht mehr schief und
+-- nicht im Boden versunken. Der Boden wird an fünf Stellen unter dem Wagen gesucht (Mitte und
+-- vier Ecken); der Wagen kommt auf die höchste Stelle, damit keine Kugel im Pflaster steckt.
+-- Wer drin sitzt, wird mitbewegt (er ist am Sitz festgeschweißt).
+local bodenStrahl = RaycastParams.new()
+bodenStrahl.FilterType = Enum.RaycastFilterType.Exclude
+bodenStrahl.RespectCanCollide = true
+bodenStrahl.CollisionGroup = GameConfig.Kollision.Fahrzeuge -- Deko, durch die man fährt, zählt nicht
+
+local function aufrichten(modell)
+	local fahrgestell = modell.PrimaryPart
+	if not fahrgestell then
+		return
+	end
+	local ausnahmen = { fahrzeugOrdner }
+	for _, s in Players:GetPlayers() do
+		if s.Character then
+			table.insert(ausnahmen, s.Character)
+		end
+	end
+	bodenStrahl.FilterDescendantsInstances = ausnahmen
+
+	-- Blickrichtung flach machen (ohne Kippen nach vorne/hinten/zur Seite)
+	local cf = fahrgestell.CFrame
+	local blick = cf.LookVector * Vector3.new(1, 0, 1)
+	if blick.Magnitude < 0.1 then
+		blick = cf.UpVector * Vector3.new(1, 0, 1) -- stand fast senkrecht: irgendeine flache Richtung
+	end
+	if blick.Magnitude < 0.1 then
+		blick = Vector3.new(1, 0, 0)
+	end
+	blick = blick.Unit
+	local gerade = CFrame.lookAt(cf.Position, cf.Position + blick)
+
+	local _, groesse = modell:GetBoundingBox()
+	local hx, hz = groesse.X * 0.35, groesse.Z * 0.4
+	local hoechste = nil
+	for _, punkt in { Vector3.zero, Vector3.new(hx, 0, hz), Vector3.new(-hx, 0, hz), Vector3.new(hx, 0, -hz), Vector3.new(-hx, 0, -hz) } do
+		local start = gerade * (punkt + Vector3.new(0, GameConfig.Fahren.StufeMax + 1, 0))
+		local treffer = workspace:Raycast(start, Vector3.new(0, -(GameConfig.Fahren.StufeMax + 8), 0), bodenStrahl)
+		if treffer and treffer.Material ~= Enum.Material.Water and (not hoechste or treffer.Position.Y > hoechste) then
+			hoechste = treffer.Position.Y
+		end
+	end
+	-- Das Fahrgestell liegt 1 Stud über der Unterkante der Rutschkugeln (siehe FahrzeugModelle)
+	local y = if hoechste then hoechste + 1.05 else cf.Position.Y
+	fahrgestell.AssemblyLinearVelocity = Vector3.zero
+	fahrgestell.AssemblyAngularVelocity = Vector3.zero
+	modell:PivotTo(CFrame.new(cf.Position.X, y, cf.Position.Z) * gerade.Rotation)
+end
+
 local function festmachen(modell)
 	local fahrgestell = modell.PrimaryPart
 	local sitz = modell:FindFirstChild("Sitz")
@@ -245,6 +319,35 @@ local function festmachen(modell)
 		fahrgestell.AssemblyLinearVelocity = Vector3.zero
 		fahrgestell.AssemblyAngularVelocity = Vector3.zero
 		fahrgestell.Anchored = true
+		-- Schief geparkt (z. B. halb auf einer Kante)? Dann gerade hinstellen.
+		if schraeglage(fahrgestell) > GameConfig.Fahren.SchiefAb then
+			aufrichten(modell)
+		end
+	end
+end
+
+-- Solange man sitzt, wiegt die Spielfigur nichts. Sonst zieht ihr Gewicht den Wagen beim
+-- Einsteigen schief oder dreht ihn, und mit Fahrer fährt er sich anders als ohne.
+local gewichtVorher = {} -- [teil] = Massless-Wert vor dem Einsteigen
+
+local function figurOhneGewicht(figur)
+	for _, teil in figur:GetDescendants() do
+		if teil:IsA("BasePart") and gewichtVorher[teil] == nil then
+			gewichtVorher[teil] = teil.Massless
+			teil.Massless = true
+		end
+	end
+end
+
+local function figurMitGewicht(figur)
+	if not figur then
+		return
+	end
+	for _, teil in figur:GetDescendants() do
+		if teil:IsA("BasePart") and gewichtVorher[teil] ~= nil then
+			teil.Massless = gewichtVorher[teil]
+			gewichtVorher[teil] = nil
+		end
 	end
 end
 
@@ -286,6 +389,7 @@ local function einsteigenVorbereiten(spieler, modell)
 			-- berührt den Sitz und sitzt sofort wieder drin. Kurz sperren hilft zusätzlich.
 			local figur = letzterFahrer.Parent
 			letzterFahrer = nil
+			figurMitGewicht(figur)
 			sitz.Disabled = true
 			task.delay(1.5, function()
 				if sitz.Parent then
@@ -313,10 +417,23 @@ local function einsteigenVorbereiten(spieler, modell)
 				end)
 				return
 			end
-			-- Der Computer des Fahrers rechnet jetzt die Physik: Lenken ohne Verzögerung
-			loesen(modell)
-			pcall(function()
-				fahrgestell:SetNetworkOwner(spieler)
+			-- Einsteigen: Erst sitzt man fest (der Wagen ist noch verankert), dann wird der Wagen
+			-- gerade auf den Boden gestellt und erst danach gelöst. So kippt er nicht, sinkt nicht in
+			-- die Straße und dreht sich nicht weg, wenn das Gewicht der Figur dazukommt.
+			figurOhneGewicht(humanoid.Parent)
+			task.delay(GameConfig.Fahren.EinsteigenPause, function()
+				if sitz.Occupant ~= humanoid or not modell.Parent then
+					return
+				end
+				if not fahrgestell.Anchored then
+					fahrgestell.Anchored = true
+				end
+				aufrichten(modell)
+				loesen(modell)
+				-- Der Computer des Fahrers rechnet jetzt die Physik: Lenken ohne Verzögerung
+				pcall(function()
+					fahrgestell:SetNetworkOwner(spieler)
+				end)
 			end)
 		else
 			-- Ausgestiegen: Der Server übernimmt wieder. Sobald es steht, wird es festgemacht.

@@ -14,6 +14,7 @@
 local CollectionService = game:GetService("CollectionService")
 
 local BauHelfer = require(script.Parent.BauHelfer)
+local Kollision = require(script.Parent.Kollision)
 
 local Deko = {}
 
@@ -495,6 +496,7 @@ function Deko.kuebel(boden, eltern, blumen)
 			kugel("Bluete", 0.7, boden + Vector3.new(math.cos(w) * 0.9, 3.2, math.sin(w) * 0.9), farben[(i % 3) + 1], Enum.Material.SmoothPlastic, m).CanCollide = false
 		end
 	end
+	Kollision.deko(m) -- Wagen fahren hindurch, statt hängen zu bleiben
 	return m
 end
 
@@ -503,6 +505,7 @@ function Deko.topf(boden, eltern)
 	local m = modell("Topf", eltern)
 	saeule("Topf", 1.3, 1.1, boden, Color3.fromRGB(150, 80, 50), Enum.Material.Slate, m)
 	kugel("Pflanze", 1.5, boden + Vector3.new(0, 1.6, 0), F.Blatt, Enum.Material.LeafyGrass, m).CanCollide = false
+	Kollision.deko(m)
 	return m
 end
 
