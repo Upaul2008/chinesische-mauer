@@ -946,7 +946,7 @@ local function natur(eltern)
 	-- Sanfte Hügel: drei flache Grasscheiben übereinander (jede Stufe ist niedrig genug zum Hochlaufen)
 	for _ = 1, 16 do
 		local radius = zufall:NextNumber(30, 55)
-		local ort = freierPlatz(liste, radius * 0.6)
+		local ort = freierPlatz(liste, radius + 4) -- ganzer Hügel bleibt neben Straßen und Plätzen
 		if ort then
 			local farbe = Color3.fromRGB(106, 140, 72):Lerp(Color3.fromRGB(125, 155, 78), zufall:NextNumber(0, 0.7))
 			for stufe = 1, 3 do
