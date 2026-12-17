@@ -4,6 +4,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -109,6 +110,97 @@ neu({
 		end
 		gold.Value = math.max(0, zahl)
 		return "Gold: " .. zahlText(gold.Value)
+	end,
+})
+
+-- Gold an andere Spieler auf dem Server geben (oder mit einer Minus-Zahl wegnehmen).
+-- Die Liste der Spieler holt der Server jedes Mal frisch, wenn man das Fenster öffnet.
+-- Option-Id ist die UserId; der Server sucht den Spieler selbst und prüft, ob er noch da ist.
+local function andereSpielerOptionen(spieler)
+	local liste = {}
+	for _, anderer in Players:GetPlayers() do
+		if anderer ~= spieler then
+			local name = anderer.DisplayName
+			if name ~= anderer.Name then
+				name ..= " (@" .. anderer.Name .. ")"
+			end
+			table.insert(liste, { Id = tostring(anderer.UserId), Name = name })
+		end
+	end
+	table.sort(liste, function(a, b)
+		return a.Name:lower() < b.Name:lower()
+	end)
+	if #liste > 1 then
+		table.insert(liste, 1, { Id = "Alle", Name = "Alle anderen" })
+	end
+	return liste
+end
+
+local function meldungAn(empfaenger, text)
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	local event = remotes and remotes:FindFirstChild(GameConfig.Remotes.AbbauMeldung)
+	if event and event:IsA("RemoteEvent") then
+		event:FireClient(empfaenger, text)
+	end
+end
+
+neu({
+	Id = "GoldAnSpieler",
+	Kategorie = "Geld",
+	Name = "Gold an anderen Spieler geben",
+	Text = "Zahl eintragen, dann auf den Namen drücken. Mit Minus davor nimmst du Gold weg. "
+		.. "Neue Spieler erscheinen, wenn du das Fenster (P) neu öffnest.",
+	Zahl = 100000,
+	Optionen = andereSpielerOptionen,
+	Ausfuehren = function(spieler, zahl, optionId)
+		if optionId == nil then
+			return "Gerade ist niemand anderes auf dem Server."
+		end
+		local empfaengerListe = {}
+		if optionId == "Alle" then
+			for _, anderer in Players:GetPlayers() do
+				if anderer ~= spieler then
+					table.insert(empfaengerListe, anderer)
+				end
+			end
+		else
+			local userId = tonumber(optionId)
+			local anderer = userId and Players:GetPlayerByUserId(userId)
+			if not anderer then
+				return "Dieser Spieler ist nicht mehr auf dem Server (Fenster neu öffnen)."
+			end
+			table.insert(empfaengerListe, anderer)
+		end
+
+		local namen = {}
+		for _, anderer in empfaengerListe do
+			local gold = TestBefehle.gold(anderer)
+			if gold then
+				local vorher = gold.Value
+				gold.Value = math.max(0, vorher + zahl)
+				local geaendert = gold.Value - vorher -- beim Wegnehmen nie mehr, als er hatte
+				table.insert(namen, anderer.DisplayName)
+				if geaendert > 0 then
+					meldungAn(anderer, spieler.DisplayName .. " hat dir " .. zahlText(geaendert) .. " Gold geschenkt!")
+				elseif geaendert < 0 then
+					meldungAn(anderer, spieler.DisplayName .. " hat dir " .. zahlText(-geaendert) .. " Gold weggenommen.")
+				end
+			end
+		end
+		if #namen == 0 then
+			return "Bei diesem Spieler gibt es noch keinen Gold-Zähler (kurz warten)."
+		end
+		local wort = if zahl >= 0 then " Gold an " else " Gold weggenommen von "
+		local betrag = zahlText(math.abs(zahl))
+		if #namen == 1 then
+			local gold = TestBefehle.gold(empfaengerListe[1])
+			local jetzt = zahlText(gold and gold.Value or 0)
+			if zahl < 0 then
+				return "Gold weggenommen von " .. namen[1] .. " (hat jetzt " .. jetzt .. ")"
+			end
+			return betrag .. wort .. namen[1] .. " (hat jetzt " .. jetzt .. ")"
+		end
+		return betrag .. wort .. #namen .. " Spieler: " .. table.concat(namen, ", ")
 	end,
 })
 
