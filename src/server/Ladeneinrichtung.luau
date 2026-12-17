@@ -633,12 +633,15 @@ end
 -- Sockel mit Schild
 ----------------------------------------------------------------------
 
--- Preisschild, das über dem Ausstellungsstück schwebt
-local function schild(sockel, eintrag, hoehe)
+-- Preisschild, das über (oder vor) dem Ausstellungsstück schwebt.
+-- versatz = Abstand von der Sockelmitte (Welt-Richtungen), groesse = Breite/Höhe in Studs
+local SCHILD_GROSS = Vector2.new(5.2, 2.4)
+local SCHILD_KLEIN = Vector2.new(4.4, 2) -- vor dem Sockel ist weniger Platz
+local function schild(sockel, eintrag, versatz, groesse)
 	local tafel = Instance.new("BillboardGui")
 	tafel.Name = "Preisschild"
-	tafel.Size = UDim2.fromScale(5.2, 2.4)
-	tafel.StudsOffsetWorldSpace = Vector3.new(0, hoehe, 0)
+	tafel.Size = UDim2.fromScale(groesse.X, groesse.Y)
+	tafel.StudsOffsetWorldSpace = versatz
 	tafel.MaxDistance = GameConfig.LadenInnen.SchildSichtweite
 	tafel.LightInfluence = 0
 	tafel.Adornee = sockel
@@ -671,7 +674,8 @@ local function schild(sockel, eintrag, hoehe)
 end
 
 -- Ein Sockel mit Ausstellungsstück. ort = Stelle auf dem Boden (lokal im Laden).
-local function ausstellen(modell, basis, ladenId, eintrag, ort, ordner)
+-- decke = Raumhöhe des Ladens (Studs über dem Boden), damit das Schild nicht in der Decke steckt.
+local function ausstellen(modell, basis, ladenId, eintrag, ort, ordner, decke)
 	local fahrzeug = eintrag.Fahrzeug
 	local stueck = eintrag.bauen()
 	local groesse = SOCKEL
@@ -714,7 +718,31 @@ local function ausstellen(modell, basis, ladenId, eintrag, ort, ordner)
 		licht.Angle = 50
 		licht.Parent = sockel
 	end
-	schild(sockel, eintrag, groesse.Y / 2 + masse.Y + 2.2)
+	-- Wo kommt das Preisschild hin? Alle Höhen hier gemessen wie die Sockel (lokal im Laden).
+	local sockelMitte = groesse.Y / 2 + 0.2
+	local stueckOben = groesse.Y + 0.35 + (if fahrzeug then 0 else 0.45) + masse.Y
+	-- Unter den Deckenbalken (die hängen bis ca. 1,25 Studs unter die Decke) muss es passen
+	local hoechstens = (decke or math.huge) - 1.5
+	local mitte = stueckOben + 0.4 + SCHILD_GROSS.Y / 2
+	if mitte + SCHILD_GROSS.Y / 2 <= hoechstens then
+		-- Genug Platz: wie immer über dem Ausstellungsstück
+		schild(sockel, eintrag, Vector3.new(0, mitte - sockelMitte, 0), SCHILD_GROSS)
+	else
+		-- Zu niedrig (z. B. normale Läden mit 9 Studs Raumhöhe): Schild unten vor den Sockel,
+		-- auf die Seite zum Gang hin. Dann verdeckt es auch nicht das Ausstellungsstück.
+		local richtung
+		if not fahrzeug and math.abs(ort.X) > 1 then
+			richtung = Vector3.new(-math.sign(ort.X) * (groesse.X / 2 + 0.6), 0, 0)
+		else
+			richtung = Vector3.new(0, 0, -(groesse.Z / 2 + 0.6)) -- zur Tür hin
+		end
+		-- Oberkante etwas unter der Sockelkante, mindestens 0,4 über dem Boden
+		local unten = math.max(SCHILD_KLEIN.Y / 2 + 0.4, math.min(groesse.Y - SCHILD_KLEIN.Y / 2 - 0.2, hoechstens - SCHILD_KLEIN.Y / 2))
+		local seitlich = basis:VectorToWorldSpace(richtung)
+		schild(sockel, eintrag, Vector3.new(seitlich.X, unten - sockelMitte, seitlich.Z), SCHILD_KLEIN)
+		-- Die "Ansehen"-Taste etwas höher zeigen, damit sie nicht auf dem Schild liegt
+		sockel:SetAttribute("PromptVersatz", Vector2.new(0, -70))
+	end
 end
 
 -- Wo stehen die Sockel? Erst an den Wänden (vorne nach hinten), dann in der Mitte.
@@ -896,11 +924,11 @@ function Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, hoehe)
 			local reihe = if i <= proReihe then 1 else 2
 			local spalte = if reihe == 1 then i else i - proReihe
 			local x = (spalte - (proReihe + 1) / 2) * abstand
-			ausstellen(modell, basis, info.Id, eintrag, Vector3.new(x, 0, reihenZ[reihe]), ordner)
+			ausstellen(modell, basis, info.Id, eintrag, Vector3.new(x, 0, reihenZ[reihe]), ordner, hoehe)
 		end
 	else
 		for i, ort in plaetze(breite, tiefe, #eintraege) do
-			ausstellen(modell, basis, info.Id, eintraege[i], ort, ordner)
+			ausstellen(modell, basis, info.Id, eintraege[i], ort, ordner, hoehe)
 		end
 	end
 end

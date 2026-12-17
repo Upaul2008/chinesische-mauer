@@ -122,6 +122,19 @@ local function fanfare()
 	local ton = Instance.new("Sound")
 	ton.SoundId = FANFARE
 	ton.Volume = 0.8
+	-- In die Lautstärke-Gruppe "Effekte" (aus Sounds.client), damit der Lautsprecher-Knopf
+	-- die Fanfare auch stumm schaltet. Ohne Gruppe lieber gar nicht abspielen.
+	local SoundService = game:GetService("SoundService")
+	local effekte = SoundService:FindFirstChild("Effekte")
+	if not (effekte and effekte:IsA("SoundGroup")) then
+		ton:Destroy()
+		return
+	end
+	if effekte.Volume <= 0 then
+		ton:Destroy()
+		return
+	end
+	ton.SoundGroup = effekte
 	ton.Parent = gui
 	ton:Play()
 	ton.Ended:Connect(function()
