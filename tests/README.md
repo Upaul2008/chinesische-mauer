@@ -20,6 +20,7 @@ lune run tests/fahrzeuge        # Wagen: Händler, Upgrades, Kollision, Festmach
 lune run tests/kartendump /tmp/karte/teile.json  # alle Teile der Karte als JSON (für eine Draufsicht)
 lune run tests/bestenliste      # Bestenlisten: Tafeln stehen frei, Zahlen landen im Speicher und auf den Tafeln
 lune run tests/testmodus        # Test-Modus: Gold an andere Spieler geben/wegnehmen, normale Spieler werden abgewiesen
+lune run tests/laeden           # Läden: kein Preisschild steckt in der Decke, im Sockel oder im Ausstellungsstück
 lune run tests/wirtschaft 12    # Wirtschaft: ein gedachter Spieler spielt 12 Stunden (dauert ~1 Minute)
 
 lune run tests/kasino           # Kasino: Rückzahlquote jedes Spiels (0,97-0,99), jede Auszahlung

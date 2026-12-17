@@ -125,6 +125,10 @@ local function eingangVorbereiten(eingang)
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = eingang:GetAttribute("PromptWeite") or 10
 	prompt.RequiresLineOfSight = false
+	local versatz = eingang:GetAttribute("PromptVersatz") -- z. B. bei Ausstellungsstücken mit Schild vorne
+	if typeof(versatz) == "Vector2" then
+		prompt.UIOffset = versatz
+	end
 	prompt.Parent = eingang
 	prompt.Triggered:Connect(function(spieler)
 		datenSenden(spieler, true)
