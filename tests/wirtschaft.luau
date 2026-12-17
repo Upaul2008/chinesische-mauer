@@ -273,7 +273,7 @@ local function automatik(s)
 		-- Ohne Fabrik: Steine liegen im Steinlager, der Spieler nimmt sie mit (spart nur Graben).
 		return 0, 0, hauer
 	end
-	local weg = math.abs(G.Zonen.Arbeiterlager.Position.X - G.Fabrik.Position.X) * 2
+	local weg = math.abs(G.Zonen.Arbeiterlager.Position.X - G.fabrikMitte(3).X) * 2
 	local traeger = s.Mitarbeiter.Traeger * (MA.TraegerLadung + plus(s, "TraegerLadung")) / (weg / (MA.TraegerTempo * faktor(s, "TraegerTempo")) + 10)
 	-- Fabrik: eine Linie, langsamste Maschine bestimmt das Tempo
 	local F = G.Fabrik

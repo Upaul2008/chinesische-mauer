@@ -21,14 +21,21 @@ local fabrik = workspace:WaitForChild("Fabrik", 60)
 if not fabrik then
 	return
 end
--- Jeder Spieler hat seine eigenen Maschinen (workspace.Fabrik.Spieler.<UserId>.Maschinen).
--- Bewegt werden nur die eigenen, die anderen sieht man ja nicht.
-local Players = game:GetService("Players")
+-- Jeder Spieler hat seine eigenen Maschinen in seiner eigenen Halle
+-- (workspace.Fabrik.Spieler.<UserId>.Maschinen). Bewegt wird alles, was nah genug ist,
+-- auch die Fabrik eines Freundes, wenn man ihn besucht.
 local alleSpieler = fabrik:WaitForChild("Spieler")
-local meinName = tostring(Players.LocalPlayer.UserId)
-local function meineMaschinen()
-	local meins = alleSpieler:FindFirstChild(meinName)
-	return meins and meins:FindFirstChild("Maschinen")
+local function alleMaschinen()
+	local liste = {}
+	for _, ordner in alleSpieler:GetChildren() do
+		local maschinen = ordner:FindFirstChild("Maschinen")
+		if maschinen then
+			for _, m in maschinen:GetChildren() do
+				table.insert(liste, m)
+			end
+		end
+	end
+	return liste
 end
 
 local GRUND = setmetatable({}, { __mode = "k" }) -- [Teil] = CFrame, wie der Server es hingestellt hat
@@ -40,8 +47,7 @@ RunService.RenderStepped:Connect(function()
 	local kamera = workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position
 	local n = 0
 
-	local maschinen = meineMaschinen()
-	for _, modell in if maschinen then maschinen:GetChildren() else {} do
+	for _, modell in alleMaschinen() do
 		local nah = true
 		local erstes = modell:FindFirstChildWhichIsA("BasePart")
 		if kamera and erstes and (erstes.Position - kamera).Magnitude > 200 then

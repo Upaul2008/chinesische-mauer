@@ -1,6 +1,8 @@
 -- Fabrik: eine Halle, in der du selbst eine Fertigungsstraße baust.
 --
--- Die Halle steht zwischen Stadt und Mauer, südlich der Hauptstraße (GameConfig.Fabrik.Position).
+-- Jede Parzelle hat ihre eigene Halle (GameConfig.fabrikMitte). Alle Hallen stehen in einer Reihe
+-- zwischen Stadt und Mauer, jede auf der Höhe ihrer Parzelle, mit einer Zufahrt vom Tor nach Osten
+-- zur Sammelstraße an der Mauer. Wer auf Parzelle 2 spielt, baut in Halle 2.
 -- Drinnen ist ein Raster aus Feldern (GameConfig.Fabrik.Breite x Tiefe). Links (Westen) steht
 -- die Steinannahme, rechts (Osten) die Ziegelkiste, beide in derselben Reihe.
 --
@@ -22,9 +24,9 @@
 -- Verteiler schicken Paletten abwechselnd geradeaus, links und rechts weiter. Dampfgeneratoren
 -- liefern Strom (siehe GameConfig.Fabrik). Ohne genug Strom arbeiten die Maschinen langsamer.
 --
--- Jeder Spieler hat seine eigene Fabrik in derselben Halle: eigene Maschinen, Paletten, Lager,
--- Upgrades und Hallenausbau. Seine Teile liegen in workspace.Fabrik.Spieler.<UserId> (Tag "Privat",
--- Attribut Besitzer), andere Spieler sehen sie nicht.
+-- Jeder Spieler hat seine eigene Fabrik in seiner eigenen Halle: eigene Maschinen, Paletten, Lager,
+-- Upgrades und Hallenausbau. Seine Teile liegen in workspace.Fabrik.Spieler.<UserId> (Attribut
+-- Besitzer, Parzelle). Andere Spieler dürfen hineinschauen, aber nichts bedienen.
 -- Jede aufgestellte Maschine ist ein Model in workspace.Fabrik.Spieler.<UserId>.Maschinen mit den
 -- Attributen Typ, X, Z, Richtung. Der Baumodus liest sie, um freie Felder zu erkennen.
 --
@@ -42,6 +44,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Automatik = require(script.Parent.Automatik)
 local Fortschritt = require(script.Parent.Fortschritt)
 local BauHelfer = require(script.Parent.BauHelfer)
+local Parzellen = require(script.Parent.Parzellen)
 
 local F = GameConfig.Fabrik
 local ZELLE = F.Zelle
@@ -113,200 +116,248 @@ local GELB = Color3.fromRGB(240, 190, 40)
 -- Die Halle
 ----------------------------------------------------------------------
 
-local hallenBreite = F.Breite * ZELLE + 2 * F.Rand -- Ost-West
-local hallenTiefe = F.Tiefe * ZELLE + 2 * F.Rand -- Nord-Süd
-local mitte = F.Position
-local nordZ = mitte.Z - hallenTiefe / 2
-local suedZ = mitte.Z + hallenTiefe / 2
-local westX = mitte.X - hallenBreite / 2
-local ostX = mitte.X + hallenBreite / 2
+local hallenBreite, hallenTiefe = GameConfig.fabrikHallenGroesse()
 local H = F.WandHoehe
 
 local fabrikOrdner = BauHelfer.neuerOrdner("Fabrik", workspace)
-local halle = BauHelfer.neuerOrdner("Halle", fabrikOrdner)
--- Jeder Spieler hat in derselben Halle seine eigenen Maschinen und Paletten:
--- workspace.Fabrik.Spieler.<UserId> (Tag "Privat", Attribut Besitzer = UserId, darin "Maschinen",
--- "Paletten", "Sperren" und die Anzeigen). Andere Spieler sehen sie nicht (src/client/EigeneWelt.client.luau).
+-- Die Hallen: workspace.Fabrik.Hallen.Halle_<Parzelle> (darin "Raster" mit den Feldern)
+local hallenOrdner = BauHelfer.neuerOrdner("Hallen", fabrikOrdner)
+-- Die Maschinen und Paletten jedes Spielers: workspace.Fabrik.Spieler.<UserId>
+-- (Attribute Besitzer = UserId, Parzelle = in welcher Halle, darin "Maschinen", "Paletten",
+-- "Sperren" und die Anzeigen)
 local spielerOrdner = BauHelfer.neuerOrdner("Spieler", fabrikOrdner)
-local rasterOrdner = BauHelfer.neuerOrdner("Raster", fabrikOrdner) -- die Felder (der Baumodus zeigt mit der Maus darauf)
-
--- Boden aus Beton, das Raster als Schachbrett aus helleren und dunkleren Platten
-teil("Boden", Vector3.new(hallenBreite, BODEN, hallenTiefe), CFrame.new(mitte.X, BODEN / 2, mitte.Z), BETON, Enum.Material.Concrete, halle)
-for x = 1, F.Breite do
-	for z = 1, F.Tiefe do
-		-- Die Reihe von der Steinannahme zur Ziegelkiste ist sandfarben: Dort muss die
-		-- Straße liegen. Im Baumodus sieht man sonst schräg von oben kaum, welche Reihe das ist.
-		local hell, dunkel = Color3.fromRGB(120, 120, 118), Color3.fromRGB(105, 105, 104)
-		if z == F.Reihe then
-			hell, dunkel = Color3.fromRGB(170, 140, 95), Color3.fromRGB(155, 127, 86)
-		end
-		local feld = deko(teil(
-			"Feld",
-			Vector3.new(ZELLE - 0.3, 0.05, ZELLE - 0.3),
-			CFrame.new(GameConfig.fabrikZellenMitte(x, z) + Vector3.new(0, BODEN + 0.02, 0)),
-			if (x + z) % 2 == 0 then hell else dunkel,
-			Enum.Material.Concrete,
-			rasterOrdner
-		))
-		feld.CanQuery = true -- damit der Baumodus mit der Maus darauf zeigen kann
-	end
-end
--- Gelbe Sicherheitslinie rund um das Raster
-do
-	local rasterB, rasterT = F.Breite * ZELLE, F.Tiefe * ZELLE
-	for _, seite in { -1, 1 } do
-		deko(teil("Linie", Vector3.new(rasterB + 1, 0.06, 0.5), CFrame.new(mitte.X, BODEN + 0.03, mitte.Z + seite * (rasterT / 2 + 0.25)), GELB, nil, halle))
-		deko(teil("Linie", Vector3.new(0.5, 0.06, rasterT + 1), CFrame.new(mitte.X + seite * (rasterB / 2 + 0.25), BODEN + 0.03, mitte.Z), GELB, nil, halle))
-	end
-end
-
--- Wände aus Ziegeln mit Fensterband, die Tür in der Mitte der Nordwand (zur Straße)
-local TUER = 12
-local function wand(name, groesse, position)
-	teil(name, groesse, CFrame.new(position), WAND, Enum.Material.Brick, halle)
-end
--- Süd, West, Ost: unten Mauer, oben Fenster, darüber Mauer
-for _, w in {
-	{ Vector3.new(hallenBreite, 0, 1), Vector3.new(mitte.X, 0, suedZ + 0.5) },
-	{ Vector3.new(1, 0, hallenTiefe + 2), Vector3.new(westX - 0.5, 0, mitte.Z) },
-	{ Vector3.new(1, 0, hallenTiefe + 2), Vector3.new(ostX + 0.5, 0, mitte.Z) },
-} do
-	local groesse, position = w[1], w[2]
-	wand("Wand", Vector3.new(groesse.X, 8, groesse.Z), position + Vector3.new(0, 4, 0))
-	local glas = teil("Fenster", Vector3.new(math.max(groesse.X, 0.4), 4, math.max(groesse.Z, 0.4)) - Vector3.new(groesse.X > 1 and 0 or 0.5, 0, groesse.Z > 1 and 0 or 0.5), CFrame.new(position + Vector3.new(0, 10, 0)), Color3.fromRGB(170, 210, 230), Enum.Material.Glass, halle)
-	glas.Transparency = 0.5
-	wand("Wand", Vector3.new(groesse.X, H - 12, groesse.Z), position + Vector3.new(0, 12 + (H - 12) / 2, 0))
-end
--- Nordwand mit Tor
-local nordStueck = (hallenBreite - TUER) / 2
-for _, seite in { -1, 1 } do
-	wand("Wand", Vector3.new(nordStueck, H, 1), Vector3.new(mitte.X + seite * (TUER / 2 + nordStueck / 2), H / 2, nordZ - 0.5))
-	-- gelb-schwarze Torpfosten
-	teil("Torpfosten", Vector3.new(1.2, 10, 1.4), CFrame.new(mitte.X + seite * (TUER / 2 + 0.6), 5, nordZ - 0.5), GELB, nil, halle)
-end
-wand("Wand", Vector3.new(TUER, H - 10, 1), Vector3.new(mitte.X, 10 + (H - 10) / 2, nordZ - 0.5))
--- Dach mit Oberlichtern
-teil("Dach", Vector3.new(hallenBreite + 4, 1, hallenTiefe + 4), CFrame.new(mitte.X, H + 0.5, mitte.Z), Color3.fromRGB(90, 70, 60), Enum.Material.Slate, halle)
-for i = -1, 1 do
-	local licht = teil("Oberlicht", Vector3.new(8, 1.2, hallenTiefe - 16), CFrame.new(mitte.X + i * 20, H + 0.6, mitte.Z), Color3.fromRGB(200, 230, 240), Enum.Material.Glass, halle)
-	licht.Transparency = 0.4
-end
--- Lampen unter dem Dach
-for _, x in { -1, 0, 1 } do
-	for z = -2, 2 do
-		local lampe = deko(teil("Lampe", Vector3.new(2.5, 0.4, 2.5), CFrame.new(mitte.X + x * 20, H - 1.5, mitte.Z + z * 20), Color3.fromRGB(255, 240, 200), Enum.Material.Neon, halle))
-		local l = Instance.new("PointLight")
-		l.Range = 30
-		l.Brightness = 1.2
-		l.Color = Color3.fromRGB(255, 235, 200)
-		l.Parent = lampe
-		deko(teil("Kabel", Vector3.new(0.15, 1.3, 0.15), CFrame.new(mitte.X + x * 20, H - 0.65, mitte.Z + z * 20), STAHL, nil, halle))
-	end
-end
--- Schornstein mit Rauch, damit man die Fabrik von weitem sieht
-local schornstein = teil("Schornstein", Vector3.new(4, 30, 4), CFrame.new(ostX - 6, 15, suedZ - 6), WAND, Enum.Material.Brick, halle)
-local rauchQuelle = deko(teil("Rauchquelle", Vector3.new(3, 0.2, 3), CFrame.new(ostX - 6, 30.2, suedZ - 6), Color3.new(0, 0, 0), nil, halle))
-rauchQuelle.Transparency = 1
-local hallenRauch = partikel("Rauch", rauchQuelle, {
-	Color = ColorSequence.new(Color3.fromRGB(80, 80, 80), Color3.fromRGB(190, 190, 190)),
-	Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 8) }),
-	Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) }),
-	Lifetime = NumberRange.new(4, 6),
-	Speed = NumberRange.new(4, 6),
-	Rate = 4,
-	Acceleration = Vector3.new(2, 1, 0),
-	EmissionDirection = Enum.NormalId.Top,
-})
-local _ = schornstein
-
--- Großes Schild über dem Tor
-do
-	local tafel = teil("Tafel", Vector3.new(20, 3.5, 0.4), CFrame.new(mitte.X, H - 2.5, nordZ - 1.2), Color3.fromRGB(40, 40, 45), Enum.Material.Metal, halle)
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Front
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 30
-	gui.Parent = tafel
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
-	label.TextScaled = true
-	label.TextColor3 = GELB
-	label.Text = "ZIEGELFABRIK"
-	label.Parent = gui
-end
-
--- Das Pult gleich hinter dem Tor (Fenster "Fabrik")
-local pultCF = CFrame.new(mitte.X - 9, BODEN, nordZ + 5)
-teil("Pult", Vector3.new(4, 3, 2), pultCF * CFrame.new(0, 1.5, 0), STAHL, Enum.Material.Metal, halle)
-local bildschirm = teil("Bildschirm", Vector3.new(3, 2, 0.3), pultCF * CFrame.new(0, 4, 0.3) * CFrame.Angles(math.rad(-20), 0, 0), Color3.fromRGB(60, 200, 120), Enum.Material.Neon, halle)
-local pultPrompt = Instance.new("ProximityPrompt")
-pultPrompt.Name = "FabrikPrompt"
-pultPrompt.ActionText = "Fabrik"
-pultPrompt.ObjectText = "Steuerpult"
-pultPrompt.KeyboardKeyCode = Enum.KeyCode.E
-pultPrompt.MaxActivationDistance = F.Reichweite
-pultPrompt.RequiresLineOfSight = false
-pultPrompt.Parent = bildschirm
-local pultText = schild("Fabrik", Color3.fromRGB(150, 255, 180), bildschirm, UDim2.fromScale(10, 2.5))
-pultText.Parent.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
-
-----------------------------------------------------------------------
--- Steinannahme (links) und Ziegelkiste (rechts)
-----------------------------------------------------------------------
 
 local eingangZelle = { 0, F.Reihe }
 local ausgangZelle = { F.Breite + 1, F.Reihe }
-local eingangPos = GameConfig.fabrikZellenMitte(0, F.Reihe)
-local ausgangPos = GameConfig.fabrikZellenMitte(F.Breite + 1, F.Reihe)
 
-do
-	-- Trichter: ein Kasten mit schrägen Wänden, darin ein Steinhaufen
-	local m = Instance.new("Model")
-	m.Name = "Steinannahme"
-	m.Parent = halle
-	local cf = CFrame.new(eingangPos.X, BODEN, eingangPos.Z)
-	teil("Sockel", Vector3.new(5.6, BAND_HOEHE, 5.6), cf * CFrame.new(0, BAND_HOEHE / 2, 0), STAHL, Enum.Material.DiamondPlate, m)
-	teil("Band", Vector3.new(5.6, 0.1, 3), cf * CFrame.new(0, BAND_HOEHE + 0.05, 0), Color3.fromRGB(30, 30, 32), nil, m)
+-- Baut die Halle einer Parzelle und gibt zurück, was die Fabrik später braucht:
+-- { Parzelle, Ordner, Mitte, NordZ, SuedZ, WestX, OstX, PultCF, PultPrompt, EingangPos, AusgangPos,
+--   Rauch, BesitzerText }
+local function halleBauen(k)
+	local mitte = GameConfig.fabrikMitte(k)
+	local nordZ = mitte.Z - hallenTiefe / 2
+	local suedZ = mitte.Z + hallenTiefe / 2
+	local westX = mitte.X - hallenBreite / 2
+	local ostX = mitte.X + hallenBreite / 2
+
+	local halle = BauHelfer.neuerOrdner("Halle_" .. k, hallenOrdner)
+	halle:SetAttribute("Parzelle", k)
+	local rasterOrdner = BauHelfer.neuerOrdner("Raster", halle) -- die Felder (der Baumodus zeigt mit der Maus darauf)
+
+	-- Boden aus Beton, das Raster als Schachbrett aus helleren und dunkleren Platten
+	teil("Boden", Vector3.new(hallenBreite, BODEN, hallenTiefe), CFrame.new(mitte.X, BODEN / 2, mitte.Z), BETON, Enum.Material.Concrete, halle)
+	for x = 1, F.Breite do
+		for z = 1, F.Tiefe do
+			-- Die Reihe von der Steinannahme zur Ziegelkiste ist sandfarben: Dort muss die
+			-- Straße liegen. Im Baumodus sieht man sonst schräg von oben kaum, welche Reihe das ist.
+			local hell, dunkel = Color3.fromRGB(120, 120, 118), Color3.fromRGB(105, 105, 104)
+			if z == F.Reihe then
+				hell, dunkel = Color3.fromRGB(170, 140, 95), Color3.fromRGB(155, 127, 86)
+			end
+			local feld = deko(teil(
+				"Feld",
+				Vector3.new(ZELLE - 0.3, 0.05, ZELLE - 0.3),
+				CFrame.new(GameConfig.fabrikZellenMitte(x, z, k) + Vector3.new(0, BODEN + 0.02, 0)),
+				if (x + z) % 2 == 0 then hell else dunkel,
+				Enum.Material.Concrete,
+				rasterOrdner
+			))
+			feld.CanQuery = true -- damit der Baumodus mit der Maus darauf zeigen kann
+		end
+	end
+	-- Gelbe Sicherheitslinie rund um das Raster
+	do
+		local rasterB, rasterT = F.Breite * ZELLE, F.Tiefe * ZELLE
+		for _, seite in { -1, 1 } do
+			deko(teil("Linie", Vector3.new(rasterB + 1, 0.06, 0.5), CFrame.new(mitte.X, BODEN + 0.03, mitte.Z + seite * (rasterT / 2 + 0.25)), GELB, nil, halle))
+			deko(teil("Linie", Vector3.new(0.5, 0.06, rasterT + 1), CFrame.new(mitte.X + seite * (rasterB / 2 + 0.25), BODEN + 0.03, mitte.Z), GELB, nil, halle))
+		end
+	end
+
+	-- Wände aus Ziegeln mit Fensterband, die Tür in der Mitte der Nordwand (zur Straße)
+	local TUER = 12
+	local function wand(name, groesse, position)
+		teil(name, groesse, CFrame.new(position), WAND, Enum.Material.Brick, halle)
+	end
+	-- Süd, West, Ost: unten Mauer, oben Fenster, darüber Mauer
+	for _, w in {
+		{ Vector3.new(hallenBreite, 0, 1), Vector3.new(mitte.X, 0, suedZ + 0.5) },
+		{ Vector3.new(1, 0, hallenTiefe + 2), Vector3.new(westX - 0.5, 0, mitte.Z) },
+		{ Vector3.new(1, 0, hallenTiefe + 2), Vector3.new(ostX + 0.5, 0, mitte.Z) },
+	} do
+		local groesse, position = w[1], w[2]
+		wand("Wand", Vector3.new(groesse.X, 8, groesse.Z), position + Vector3.new(0, 4, 0))
+		local glas = teil("Fenster", Vector3.new(math.max(groesse.X, 0.4), 4, math.max(groesse.Z, 0.4)) - Vector3.new(groesse.X > 1 and 0 or 0.5, 0, groesse.Z > 1 and 0 or 0.5), CFrame.new(position + Vector3.new(0, 10, 0)), Color3.fromRGB(170, 210, 230), Enum.Material.Glass, halle)
+		glas.Transparency = 0.5
+		wand("Wand", Vector3.new(groesse.X, H - 12, groesse.Z), position + Vector3.new(0, 12 + (H - 12) / 2, 0))
+	end
+	-- Nordwand mit Tor
+	local nordStueck = (hallenBreite - TUER) / 2
 	for _, seite in { -1, 1 } do
-		teil("Stuetze", Vector3.new(0.6, 6, 0.6), cf * CFrame.new(-2, 3 + BAND_HOEHE, seite * 2.4), STAHL, Enum.Material.Metal, m)
+		wand("Wand", Vector3.new(nordStueck, H, 1), Vector3.new(mitte.X + seite * (TUER / 2 + nordStueck / 2), H / 2, nordZ - 0.5))
+		-- gelb-schwarze Torpfosten
+		teil("Torpfosten", Vector3.new(1.2, 10, 1.4), CFrame.new(mitte.X + seite * (TUER / 2 + 0.6), 5, nordZ - 0.5), GELB, nil, halle)
 	end
-	teil("Trichter", Vector3.new(4, 3, 5.6), cf * CFrame.new(-1, 6.5, 0), GELB, Enum.Material.Metal, m)
-	teil("Haufen", Vector3.new(3.5, 1.2, 5), cf * CFrame.new(-1, 8.6, 0), GameConfig.Steinarten[1].Farbe, Enum.Material.Slate, m)
-	local anzeige = deko(teil("Anzeige", Vector3.new(1, 1, 1), cf * CFrame.new(-1, 12, 0), Color3.new(1, 1, 1), nil, m))
-	anzeige.Transparency = 1
-	schild("Steinannahme", Color3.fromRGB(255, 230, 160), anzeige)
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "Abladen"
-	prompt.ActionText = "Steine abladen"
-	prompt.ObjectText = "Steinannahme"
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.MaxActivationDistance = 10
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = m:FindFirstChild("Sockel")
+	wand("Wand", Vector3.new(TUER, H - 10, 1), Vector3.new(mitte.X, 10 + (H - 10) / 2, nordZ - 0.5))
+	-- Dach mit Oberlichtern
+	teil("Dach", Vector3.new(hallenBreite + 4, 1, hallenTiefe + 4), CFrame.new(mitte.X, H + 0.5, mitte.Z), Color3.fromRGB(90, 70, 60), Enum.Material.Slate, halle)
+	for i = -1, 1 do
+		local licht = teil("Oberlicht", Vector3.new(8, 1.2, hallenTiefe - 16), CFrame.new(mitte.X + i * 20, H + 0.6, mitte.Z), Color3.fromRGB(200, 230, 240), Enum.Material.Glass, halle)
+		licht.Transparency = 0.4
+	end
+	-- Lampen unter dem Dach
+	for _, x in { -1, 0, 1 } do
+		for z = -2, 2 do
+			local lampe = deko(teil("Lampe", Vector3.new(2.5, 0.4, 2.5), CFrame.new(mitte.X + x * 20, H - 1.5, mitte.Z + z * 20), Color3.fromRGB(255, 240, 200), Enum.Material.Neon, halle))
+			local l = Instance.new("PointLight")
+			l.Range = 30
+			l.Brightness = 1.2
+			l.Color = Color3.fromRGB(255, 235, 200)
+			l.Parent = lampe
+			deko(teil("Kabel", Vector3.new(0.15, 1.3, 0.15), CFrame.new(mitte.X + x * 20, H - 0.65, mitte.Z + z * 20), STAHL, nil, halle))
+		end
+	end
+	-- Schornstein mit Rauch, damit man die Fabrik von weitem sieht
+	local schornstein = teil("Schornstein", Vector3.new(4, 30, 4), CFrame.new(ostX - 6, 15, suedZ - 6), WAND, Enum.Material.Brick, halle)
+	local rauchQuelle = deko(teil("Rauchquelle", Vector3.new(3, 0.2, 3), CFrame.new(ostX - 6, 30.2, suedZ - 6), Color3.new(0, 0, 0), nil, halle))
+	rauchQuelle.Transparency = 1
+	local hallenRauch = partikel("Rauch", rauchQuelle, {
+		Color = ColorSequence.new(Color3.fromRGB(80, 80, 80), Color3.fromRGB(190, 190, 190)),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 8) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) }),
+		Lifetime = NumberRange.new(4, 6),
+		Speed = NumberRange.new(4, 6),
+		Rate = 4,
+		Acceleration = Vector3.new(2, 1, 0),
+		EmissionDirection = Enum.NormalId.Top,
+	})
+	local _ = schornstein
+
+	-- Großes Schild über dem Tor
+	do
+		local tafel = teil("Tafel", Vector3.new(20, 3.5, 0.4), CFrame.new(mitte.X, H - 2.5, nordZ - 1.2), Color3.fromRGB(40, 40, 45), Enum.Material.Metal, halle)
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 30
+		gui.Parent = tafel
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.GothamBlack
+		label.TextScaled = true
+		label.TextColor3 = GELB
+		label.Text = "ZIEGELFABRIK"
+		label.Parent = gui
+	end
+
+	-- Das Pult gleich hinter dem Tor (Fenster "Fabrik")
+	local pultCF = CFrame.new(mitte.X - 9, BODEN, nordZ + 5)
+	teil("Pult", Vector3.new(4, 3, 2), pultCF * CFrame.new(0, 1.5, 0), STAHL, Enum.Material.Metal, halle)
+	local bildschirm = teil("Bildschirm", Vector3.new(3, 2, 0.3), pultCF * CFrame.new(0, 4, 0.3) * CFrame.Angles(math.rad(-20), 0, 0), Color3.fromRGB(60, 200, 120), Enum.Material.Neon, halle)
+	local pultPrompt = Instance.new("ProximityPrompt")
+	pultPrompt.Name = "FabrikPrompt"
+	pultPrompt.ActionText = "Fabrik"
+	pultPrompt.ObjectText = "Steuerpult"
+	pultPrompt.KeyboardKeyCode = Enum.KeyCode.E
+	pultPrompt.MaxActivationDistance = F.Reichweite
+	pultPrompt.RequiresLineOfSight = false
+	pultPrompt.Parent = bildschirm
+	local pultText = schild("Fabrik", Color3.fromRGB(150, 255, 180), bildschirm, UDim2.fromScale(10, 2.5))
+	pultText.Parent.StudsOffsetWorldSpace = Vector3.new(0, 5.5, 0) -- darunter stehen die eigenen Zahlen (Strom), nicht überlappen
+
+	----------------------------------------------------------------------
+	-- Steinannahme (links) und Ziegelkiste (rechts)
+	----------------------------------------------------------------------
+
+	local eingangPos = GameConfig.fabrikZellenMitte(0, F.Reihe, k)
+	local ausgangPos = GameConfig.fabrikZellenMitte(F.Breite + 1, F.Reihe, k)
+
+	do
+		-- Trichter: ein Kasten mit schrägen Wänden, darin ein Steinhaufen
+		local m = Instance.new("Model")
+		m.Name = "Steinannahme"
+		m.Parent = halle
+		local cf = CFrame.new(eingangPos.X, BODEN, eingangPos.Z)
+		teil("Sockel", Vector3.new(5.6, BAND_HOEHE, 5.6), cf * CFrame.new(0, BAND_HOEHE / 2, 0), STAHL, Enum.Material.DiamondPlate, m)
+		teil("Band", Vector3.new(5.6, 0.1, 3), cf * CFrame.new(0, BAND_HOEHE + 0.05, 0), Color3.fromRGB(30, 30, 32), nil, m)
+		for _, seite in { -1, 1 } do
+			teil("Stuetze", Vector3.new(0.6, 6, 0.6), cf * CFrame.new(-2, 3 + BAND_HOEHE, seite * 2.4), STAHL, Enum.Material.Metal, m)
+		end
+		teil("Trichter", Vector3.new(4, 3, 5.6), cf * CFrame.new(-1, 6.5, 0), GELB, Enum.Material.Metal, m)
+		teil("Haufen", Vector3.new(3.5, 1.2, 5), cf * CFrame.new(-1, 8.6, 0), GameConfig.Steinarten[1].Farbe, Enum.Material.Slate, m)
+		local anzeige = deko(teil("Anzeige", Vector3.new(1, 1, 1), cf * CFrame.new(-1, 12, 0), Color3.new(1, 1, 1), nil, m))
+		anzeige.Transparency = 1
+		schild("Steinannahme", Color3.fromRGB(255, 230, 160), anzeige)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "Abladen"
+		prompt.ActionText = "Steine abladen"
+		prompt.ObjectText = "Steinannahme"
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.MaxActivationDistance = 10
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = m:FindFirstChild("Sockel")
+	end
+	do
+		local m = Instance.new("Model")
+		m.Name = "Ziegelkiste"
+		m.Parent = halle
+		local cf = CFrame.new(ausgangPos.X, BODEN, ausgangPos.Z)
+		local holz = Color3.fromRGB(125, 85, 50)
+		teil("Boden", Vector3.new(5.6, 0.4, 5.6), cf * CFrame.new(0, 0.2, 0), holz, Enum.Material.WoodPlanks, m)
+		for _, s in { { 0, 2.6, 5.6, 0.4 }, { 0, -2.6, 5.6, 0.4 }, { 2.6, 0, 0.4, 5.6 } } do
+			teil("Wand", Vector3.new(s[3], 2.5, s[4]), cf * CFrame.new(s[1], 1.25, s[2]), holz, Enum.Material.WoodPlanks, m)
+		end
+		local anzeige = deko(teil("Anzeige", Vector3.new(1, 1, 1), cf * CFrame.new(0, 7, 0), Color3.new(1, 1, 1), nil, m))
+		anzeige.Transparency = 1
+		schild("Ziegelkiste", Color3.fromRGB(255, 200, 150), anzeige)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "Abholen"
+		prompt.ActionText = "Ziegel abholen"
+		prompt.ObjectText = "Ziegelkiste"
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.MaxActivationDistance = 10
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = m:FindFirstChild("Boden")
+	end
+
+	-- Wem gehört die Halle? Schild über dem Tor (MapSetup-Schilder der Parzellen sehen genauso aus)
+	local besitzerAnker = deko(teil("BesitzerSchild", Vector3.new(1, 1, 1), CFrame.new(mitte.X, H + 6, nordZ - 1), Color3.new(1, 1, 1), nil, halle))
+	besitzerAnker.Transparency = 1
+	local besitzerText = schild("Fabrik " .. k .. ": frei", Color3.fromRGB(255, 235, 170), besitzerAnker, UDim2.fromScale(26, 3.2))
+	besitzerText.Parent.MaxDistance = 220
+
+	-- Zufahrt: vom Tor ein Stück nach Norden, dann nach Osten bis zur Sammelstraße an der Mauer
+	local zufahrt = BauHelfer.neuerOrdner("Zufahrt", halle)
+	local zufahrtZ = GameConfig.fabrikZufahrtZ(k)
+	local breite = GameConfig.Landstrassen.Breite
+	local torLaenge = nordZ - zufahrtZ + breite / 2
+	BauHelfer.strasse(Vector3.new(mitte.X, 0, nordZ - torLaenge / 2), torLaenge, TUER + 2, false, zufahrt)
+	local vonX, bisX = mitte.X - TUER / 2 - 1, GameConfig.Parzellen.SammelStrasseOstX
+	BauHelfer.strasse(Vector3.new((vonX + bisX) / 2, 0, zufahrtZ), bisX - vonX, breite, true, zufahrt)
+
+	return {
+		Parzelle = k,
+		Ordner = halle,
+		Mitte = mitte,
+		NordZ = nordZ,
+		SuedZ = suedZ,
+		WestX = westX,
+		OstX = ostX,
+		PultCF = pultCF,
+		PultPrompt = pultPrompt,
+		EingangPos = eingangPos,
+		AusgangPos = ausgangPos,
+		Rauch = hallenRauch,
+		BesitzerText = besitzerText,
+		Abladen = halle.Steinannahme.Sockel.Abladen,
+		Abholen = halle.Ziegelkiste.Boden.Abholen,
+	}
 end
-do
-	local m = Instance.new("Model")
-	m.Name = "Ziegelkiste"
-	m.Parent = halle
-	local cf = CFrame.new(ausgangPos.X, BODEN, ausgangPos.Z)
-	local holz = Color3.fromRGB(125, 85, 50)
-	teil("Boden", Vector3.new(5.6, 0.4, 5.6), cf * CFrame.new(0, 0.2, 0), holz, Enum.Material.WoodPlanks, m)
-	for _, s in { { 0, 2.6, 5.6, 0.4 }, { 0, -2.6, 5.6, 0.4 }, { 2.6, 0, 0.4, 5.6 } } do
-		teil("Wand", Vector3.new(s[3], 2.5, s[4]), cf * CFrame.new(s[1], 1.25, s[2]), holz, Enum.Material.WoodPlanks, m)
-	end
-	local anzeige = deko(teil("Anzeige", Vector3.new(1, 1, 1), cf * CFrame.new(0, 7, 0), Color3.new(1, 1, 1), nil, m))
-	anzeige.Transparency = 1
-	schild("Ziegelkiste", Color3.fromRGB(255, 200, 150), anzeige)
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "Abholen"
-	prompt.ActionText = "Ziegel abholen"
-	prompt.ObjectText = "Ziegelkiste"
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.MaxActivationDistance = 10
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = m:FindFirstChild("Boden")
+
+local hallen = {} -- [parzelle] = Halle (siehe halleBauen)
+for k = 1, GameConfig.Parzellen.Anzahl do
+	hallen[k] = halleBauen(k)
 end
 
 ----------------------------------------------------------------------
@@ -710,7 +761,7 @@ MASCHINEN_BAU.Generator = function(m, cf, maschine)
 	namensschild(m, cf, "Strom +" .. (maschine.Erzeugt or 0), 4.9)
 end
 
-local function maschineBauen(typ, x, z, richtung, eltern, module)
+local function maschineBauen(typ, x, z, richtung, eltern, module, parzelle)
 	local maschine = GameConfig.maschine(typ)
 	local m = Instance.new("Model")
 	m.Name = maschine.Name
@@ -719,7 +770,7 @@ local function maschineBauen(typ, x, z, richtung, eltern, module)
 	m:SetAttribute("Z", z)
 	m:SetAttribute("Richtung", richtung)
 	m:SetAttribute("Arbeitet", false)
-	local position = GameConfig.fabrikZellenMitte(x, z)
+	local position = GameConfig.fabrikZellenMitte(x, z, parzelle)
 	local cf = CFrame.new(position.X, BODEN, position.Z) * CFrame.Angles(0, -richtung * math.pi / 2, 0)
 	MASCHINEN_BAU[maschine.Bau or typ](m, cf, maschine)
 	stufenSchmuck(m, cf, maschine)
@@ -750,19 +801,24 @@ local function arbeitet(m, an)
 end
 
 ----------------------------------------------------------------------
--- Jeder Spieler hat seine eigene Fabrik in derselben Halle
+-- Jeder Spieler hat seine eigene Fabrik in der Halle seiner Parzelle
 ----------------------------------------------------------------------
 
 -- fabriken[spieler] = {
---   Ordner, Maschinen, Paletten, Sperren   (Ordner in workspace.Fabrik.Spieler.<UserId>)
+--   Parzelle, Halle (aus hallen), Ordner, Maschinen, Paletten, Sperren   (Ordner in workspace.Fabrik.Spieler.<UserId>)
 --   Zellen[x][z] = { Typ, Richtung, Modell, Ware }
 --   NaechsteAnnahme, StromHinweis, Hinweis, Texte = { Eingang, Ausgang, Pult }, Stapel }
 local fabriken = {}
 
-local function privat(inst, spieler)
-	inst:SetAttribute("Besitzer", spieler.UserId)
-	CollectionService:AddTag(inst, "Privat")
-	return inst
+-- Wem gehört die Halle? Schild über dem Tor auffrischen
+local function besitzerSchild(k)
+	local halle = hallen[k]
+	if not halle then
+		return
+	end
+	local spieler = Parzellen.besitzer(k)
+	halle.BesitzerText.Text = if spieler then "Fabrik von " .. spieler.DisplayName else "Fabrik " .. k .. ": frei"
+	halle.Ordner:SetAttribute("Besitzer", if spieler then spieler.UserId else nil)
 end
 
 -- Eigene Anzeige über einem Punkt (nur der Spieler sieht sie)
@@ -779,8 +835,9 @@ local function sperrenZeigen(spieler, f)
 		return
 	end
 	-- dunkle Platten über den gesperrten Reihen, dazu eine rot-weiße Absperrung
-	local von = GameConfig.fabrikZellenMitte(1, tiefe + 1)
-	local bis = GameConfig.fabrikZellenMitte(F.Breite, F.Tiefe)
+	local von = GameConfig.fabrikZellenMitte(1, tiefe + 1, f.Parzelle)
+	local bis = GameConfig.fabrikZellenMitte(F.Breite, F.Tiefe, f.Parzelle)
+	local mitte = f.Halle.Mitte
 	local mitteX, mitteZ = (von.X + bis.X) / 2, (von.Z + bis.Z) / 2
 	local breite, laenge = F.Breite * ZELLE, (F.Tiefe - tiefe) * ZELLE
 	local platte = deko(teil("Gesperrt", Vector3.new(breite, 0.08, laenge), CFrame.new(mitteX, BODEN + 0.07, mitteZ), Color3.fromRGB(45, 40, 38), Enum.Material.Slate, f.Sperren))
@@ -801,17 +858,25 @@ local function fabrikHolen(spieler)
 	if f then
 		return f
 	end
+	local parzelle = Parzellen.von(spieler)
+	local halle = parzelle and hallen[parzelle]
+	if not halle then
+		return nil -- keine Parzelle frei (der Server wirft den Spieler gleich raus)
+	end
+	local eingangPos, ausgangPos, pultCF = halle.EingangPos, halle.AusgangPos, halle.PultCF
 	local ordner = Instance.new("Folder")
 	ordner.Name = tostring(spieler.UserId)
-	privat(ordner, spieler)
-	f = { Ordner = ordner, Zellen = {}, NaechsteAnnahme = 0, StromHinweis = false }
+	ordner:SetAttribute("Besitzer", spieler.UserId)
+	ordner:SetAttribute("Parzelle", parzelle)
+	f = { Parzelle = parzelle, Halle = halle, Ordner = ordner, Zellen = {}, NaechsteAnnahme = 0, StromHinweis = false, RauchAn = false }
 	f.Maschinen = BauHelfer.neuerOrdner("Maschinen", ordner)
 	f.Paletten = BauHelfer.neuerOrdner("Paletten", ordner)
 	f.Sperren = BauHelfer.neuerOrdner("Sperren", ordner)
 	f.Texte = {
-		Eingang = eigenesSchild(f, "AnzeigeAnnahme", eingangPos + Vector3.new(-1, BODEN + 10.5, 0), Color3.fromRGB(255, 230, 160)),
-		Ausgang = eigenesSchild(f, "AnzeigeKiste", ausgangPos + Vector3.new(0, BODEN + 5.5, 0), Color3.fromRGB(255, 200, 150)),
-		Pult = eigenesSchild(f, "AnzeigePult", pultCF.Position + Vector3.new(0, 6.2, 0), Color3.fromRGB(150, 255, 180)),
+		-- je gut 2,5 Studs unter den Namensschildern, damit sich die Schriften nicht überlappen
+		Eingang = eigenesSchild(f, "AnzeigeAnnahme", eingangPos + Vector3.new(-1, BODEN + 9.4, 0), Color3.fromRGB(255, 230, 160)),
+		Ausgang = eigenesSchild(f, "AnzeigeKiste", ausgangPos + Vector3.new(0, BODEN + 4.6, 0), Color3.fromRGB(255, 200, 150)),
+		Pult = eigenesSchild(f, "AnzeigePult", pultCF.Position + Vector3.new(0, 6.9, 0), Color3.fromRGB(150, 255, 180)),
 	}
 	f.Stapel = deko(teil("Ziegelstapel", Vector3.new(4, 0.1, 4.6), CFrame.new(ausgangPos.X + 0.2, BODEN + 0.45, ausgangPos.Z), Color3.fromRGB(180, 90, 60), Enum.Material.Brick, ordner))
 	for x = 1, F.Breite do
@@ -819,6 +884,7 @@ local function fabrikHolen(spieler)
 	end
 	ordner.Parent = spielerOrdner
 	fabriken[spieler] = f
+	besitzerSchild(parzelle)
 	return f
 end
 
@@ -896,13 +962,13 @@ local function paletteAussehen(ware)
 end
 
 local function warenPosition(x, z, ware)
-	local p = GameConfig.fabrikZellenMitte(x, z)
+	local p = GameConfig.fabrikZellenMitte(x, z, ware.Parzelle)
 	local hoehe = if ware.Zustand == "Stein" or ware.Zustand == "Geschmolzen" then 0.8 else 0.55
 	return CFrame.new(p.X, BODEN + BAND_HOEHE + hoehe, p.Z)
 end
 
 local function paletteErzeugen(f, art, anzahl)
-	local ware = { Art = art, Anzahl = anzahl, Zustand = "Stein", Bereit = 0 }
+	local ware = { Art = art, Anzahl = anzahl, Zustand = "Stein", Bereit = 0, Parzelle = f.Parzelle }
 	local t = deko(teil("Palette", Vector3.new(1, 1, 1), warenPosition(0, F.Reihe, ware), Color3.new(), nil, f.Paletten))
 	local zahl = schild("", Color3.new(1, 1, 1), t, UDim2.fromOffset(120, 20))
 	zahl.Parent.StudsOffsetWorldSpace = Vector3.new(0, 1.2, 0)
@@ -963,7 +1029,7 @@ local function anzeigen(spieler)
 	f.Texte.Pult.Text = if d.Fabrik.Gekauft then "Strom " .. werte.StromErzeugt .. " / " .. werte.StromBedarf else "Zu verkaufen: " .. F.Preis .. " Gold"
 	local hoehe = math.clamp(Automatik.summe(d.Ziegellager) / 60, 0.1, 2.2)
 	f.Stapel.Size = Vector3.new(4, hoehe, 4.6)
-	f.Stapel.Position = Vector3.new(ausgangPos.X + 0.2, BODEN + 0.4 + hoehe / 2, ausgangPos.Z)
+	f.Stapel.Position = Vector3.new(f.Halle.AusgangPos.X + 0.2, BODEN + 0.4 + hoehe / 2, f.Halle.AusgangPos.Z)
 end
 
 ----------------------------------------------------------------------
@@ -1138,11 +1204,14 @@ end
 
 local function aufbauen(spieler)
 	local f = fabrikHolen(spieler)
+	if not f then
+		return
+	end
 	rasterLeeren(f)
 	local d = Automatik.holen(spieler)
 	for _, eintrag in d.Fabrik.Platziert do
 		local typ, x, z, r = eintrag[1], eintrag[2], eintrag[3], eintrag[4]
-		f.Zellen[x][z] = { Typ = typ, Richtung = r, Module = eintrag[5], Modell = maschineBauen(typ, x, z, r, f.Maschinen, eintrag[5]) }
+		f.Zellen[x][z] = { Typ = typ, Richtung = r, Module = eintrag[5], Modell = maschineBauen(typ, x, z, r, f.Maschinen, eintrag[5], f.Parzelle) }
 	end
 	sperrenZeigen(spieler, f)
 	anzeigen(spieler)
@@ -1158,13 +1227,15 @@ end)
 -- Was der Spieler macht
 ----------------------------------------------------------------------
 
+-- Steht der Spieler in seiner eigenen Halle? (in einer fremden darf er nichts bauen)
 local function inDerHalle(spieler)
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-	if not wurzel then
+	local f = fabriken[spieler]
+	if not wurzel or not f then
 		return false
 	end
-	local p = wurzel.Position
-	return p.X > westX - 4 and p.X < ostX + 4 and p.Z > nordZ - 10 and p.Z < suedZ + 4
+	local p, h = wurzel.Position, f.Halle
+	return p.X > h.WestX - 4 and p.X < h.OstX + 4 and p.Z > h.NordZ - 10 and p.Z < h.SuedZ + 4
 end
 
 local function steineAbladen(spieler)
@@ -1345,7 +1416,7 @@ AKTIONEN.ModulEinbauen = function(spieler, d, x, z, id)
 	end
 	wareZurueck(d, feld)
 	feld.Modell:Destroy()
-	feld.Modell = maschineBauen(feld.Typ, x, z, feld.Richtung, f.Maschinen, feld.Module)
+	feld.Modell = maschineBauen(feld.Typ, x, z, feld.Richtung, f.Maschinen, feld.Module, f.Parzelle)
 	Automatik.meldung(spieler, modul.Name .. " eingebaut!")
 end
 
@@ -1399,7 +1470,7 @@ AKTIONEN.Platzieren = function(spieler, d, typ, x, z, r)
 		return
 	end
 	table.insert(d.Fabrik.Platziert, { typ, x, z, r })
-	f.Zellen[x][z] = { Typ = typ, Richtung = r, Modell = maschineBauen(typ, x, z, r, f.Maschinen) }
+	f.Zellen[x][z] = { Typ = typ, Richtung = r, Modell = maschineBauen(typ, x, z, r, f.Maschinen, nil, f.Parzelle) }
 end
 
 AKTIONEN.Entfernen = function(spieler, d, x, z)
@@ -1435,7 +1506,7 @@ AKTIONEN.Drehen = function(spieler, d, x, z)
 	wareZurueck(d, feld)
 	feld.Modell:Destroy()
 	feld.Richtung = r
-	feld.Modell = maschineBauen(feld.Typ, x, z, r, f.Maschinen, feld.Module)
+	feld.Modell = maschineBauen(feld.Typ, x, z, r, f.Maschinen, feld.Module, f.Parzelle)
 	for _, eintrag in d.Fabrik.Platziert do
 		if eintrag[2] == x and eintrag[3] == z then
 			eintrag[4] = r
@@ -1473,7 +1544,10 @@ Automatik.AktionEvent.OnServerEvent:Connect(function(spieler, aktion, ...)
 		return -- gehört zum Arbeiterlager
 	end
 	if not UEBERALL[aktion] and not inDerHalle(spieler) then
-		Automatik.meldung(spieler, "Geh in die Fabrik.")
+		Automatik.meldung(spieler, "Geh in deine eigene Fabrik (die Halle auf Höhe deiner Parzelle).")
+		return
+	end
+	if not fabrikHolen(spieler) then
 		return
 	end
 	local d = Automatik.holen(spieler)
@@ -1482,22 +1556,46 @@ Automatik.AktionEvent.OnServerEvent:Connect(function(spieler, aktion, ...)
 	Automatik.geaendert(spieler)
 end)
 
-pultPrompt.Triggered:Connect(function(spieler)
-	Automatik.senden(spieler)
-	Automatik.OeffnenEvent:FireClient(spieler, "Fabrik")
-end)
-
-for _, prompt in { halle.Steinannahme.Sockel.Abladen, halle.Ziegelkiste.Boden.Abholen } do
-	prompt.Triggered:Connect(function(spieler)
-		if prompt.Name == "Abladen" then
-			steineAbladen(spieler)
-		else
-			ziegelAbholen(spieler)
-		end
-		anzeigen(spieler)
-		Automatik.geaendert(spieler)
-	end)
+-- In einer fremden Halle: freundlicher Hinweis, wo die eigene steht
+local function fremdeHalle(spieler, k)
+	if Parzellen.von(spieler) == k then
+		return false
+	end
+	local besitzer = Parzellen.besitzer(k)
+	Automatik.meldung(spieler, (if besitzer then "Das ist die Fabrik von " .. besitzer.DisplayName .. ". " else "Diese Fabrik gehört niemandem. ") .. "Deine eigene steht auf Höhe deiner Parzelle (Fabrik " .. tostring(Parzellen.von(spieler)) .. ").")
+	return true
 end
+
+for k, halle in hallen do
+	halle.PultPrompt.Triggered:Connect(function(spieler)
+		if fremdeHalle(spieler, k) then
+			return
+		end
+		Automatik.senden(spieler)
+		Automatik.OeffnenEvent:FireClient(spieler, "Fabrik")
+	end)
+	for _, prompt in { halle.Abladen, halle.Abholen } do
+		prompt.Triggered:Connect(function(spieler)
+			if fremdeHalle(spieler, k) then
+				return
+			end
+			if prompt.Name == "Abladen" then
+				steineAbladen(spieler)
+			else
+				ziegelAbholen(spieler)
+			end
+			anzeigen(spieler)
+			Automatik.geaendert(spieler)
+		end)
+	end
+end
+
+Parzellen.Zugewiesen.Event:Connect(function(_, k)
+	besitzerSchild(k)
+end)
+Parzellen.Freigegeben.Event:Connect(function(k)
+	besitzerSchild(k)
+end)
 
 ----------------------------------------------------------------------
 -- Spieler kommen und gehen
@@ -1518,6 +1616,7 @@ Players.PlayerRemoving:Connect(function(spieler)
 		local f = fabriken[spieler]
 		fabriken[spieler] = nil
 		if f then
+			f.Halle.Rauch.Enabled = false
 			f.Ordner:Destroy()
 		end
 	end)
@@ -1527,21 +1626,18 @@ end)
 -- Los geht's
 ----------------------------------------------------------------------
 
-local warAktiv = false
 local seitLetztemSchritt = 0
 RunService.Heartbeat:Connect(function(dt)
 	seitLetztemSchritt += dt
 	if seitLetztemSchritt >= 0.1 then
 		seitLetztemSchritt = 0
-		local aktiv = false
 		for spieler, f in fabriken do
-			if spieler.Parent and rasterSchritt(spieler, f) then
-				aktiv = true
+			-- Rauch aus dem Schornstein der eigenen Halle, solange dort etwas läuft
+			local aktiv = spieler.Parent ~= nil and rasterSchritt(spieler, f) == true
+			if aktiv ~= f.RauchAn then
+				f.RauchAn = aktiv
+				f.Halle.Rauch.Enabled = aktiv
 			end
-		end
-		if aktiv ~= warAktiv then
-			warAktiv = aktiv
-			hallenRauch.Enabled = aktiv
 		end
 	end
 end)

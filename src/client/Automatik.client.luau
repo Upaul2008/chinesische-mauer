@@ -173,16 +173,22 @@ local function karte(farbe)
 	return k
 end
 
--- Eine Zeile: Text links, Knopf rechts
+-- Eine Zeile: Text links, Knopf rechts. Die Zeile wird so hoch wie ihr Text (mindestens 40),
+-- sonst laufen lange Texte (Maschinen mit Beschreibung und Kapazität) in die nächste Zeile hinein.
 local function zeile(eltern, links, knopfText, aktiv, beiKlick, farbe)
 	local z = Instance.new("Frame")
 	z.BackgroundTransparency = 1
-	z.Size = UDim2.new(1, -8, 0, 40)
+	z.Size = UDim2.new(1, -8, 0, 0)
+	z.AutomaticSize = Enum.AutomaticSize.Y
 	z.LayoutOrder = naechste()
 	z.Parent = eltern
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
-	label.Size = UDim2.new(1, -150, 1, 0)
+	label.Size = UDim2.new(1, -150, 0, 0)
+	label.AutomaticSize = Enum.AutomaticSize.Y
+	local mindestens = Instance.new("UISizeConstraint")
+	mindestens.MinSize = Vector2.new(0, 40)
+	mindestens.Parent = label
 	label.Font = Enum.Font.GothamMedium
 	label.TextSize = 15
 	label.TextColor3 = HELL
@@ -317,7 +323,8 @@ local function inDerHalle()
 	if not wurzel then
 		return false
 	end
-	local p = wurzel.Position - F.Position
+	-- nur die eigene Halle zählt (jede Parzelle hat ihre eigene, GameConfig.fabrikMitte)
+	local p = wurzel.Position - GameConfig.fabrikMitte(spieler:GetAttribute("Parzelle"))
 	return math.abs(p.X) < (F.Breite * F.Zelle) / 2 + F.Rand + 4 and math.abs(p.Z) < (F.Tiefe * F.Zelle) / 2 + F.Rand + 10
 end
 
@@ -461,11 +468,6 @@ local function zeigen()
 	end
 	reihenfolge = 0
 	if not offen or not daten then
-		return
-	end
-	if offen == "Arbeiterlager" and not daten.IstBesitzer then
-		titel.Text = offen
-		text(inhalt, "Das hier arbeitet gerade für " .. (daten.Besitzer or "jemand anderen") .. ".", 16)
 		return
 	end
 	if offen == "Arbeiterlager" then

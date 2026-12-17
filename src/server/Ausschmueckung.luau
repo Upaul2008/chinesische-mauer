@@ -49,10 +49,10 @@ local STADT_SUED_RAND = GameConfig.StadtStrassenZ[#GameConfig.StadtStrassenZ] + 
 -- Mittelpunkte der Deko-Bereiche (hier kann man sie verschieben)
 local ORTE = {
 	Bauernhof = Vector3.new(0, 0, 300), -- Felder südlich der Stadt (zwischen Fluss und Stadt laufen die Landstraßen)
-	Garten = Vector3.new(310, 0, -170), -- Teich mit Pavillon zwischen Stadt und Mauer
+	Garten = Vector3.new(372, 0, -222), -- Teich mit Pavillon zwischen Stadt und Mauer (zwischen zwei Fabrik-Zufahrten)
 	Tempel = Vector3.new(0, 0, -300), -- Tempel auf einem Hügel nördlich der Stadt
 	SteinbruchLager = Vector3.new(-860, 0, 6), -- Zelte zwischen den mittleren Steinbruch-Reihen
-	Baustelle = Vector3.new(390, 0, 40), -- Baustellenlager vor dem Mauer-Anfang (westlich der Sammelstraße)
+	Baustelle = Vector3.new(390, 0, 66), -- Baustellenlager vor dem Mauer-Anfang (westlich der Sammelstraße, südlich einer Fabrik-Zufahrt)
 	Steg = Vector3.new(FLUSS_X, 0, -70), -- Bootssteg am Fluss
 }
 
@@ -100,7 +100,9 @@ local function alleSperrBereiche()
 	dazu({ WEST_RAND - 50, P.SammelStrasseWestX + 14, GameConfig.parzelleZ(1) - 60, GameConfig.parzelleZ(P.Anzahl) + 70 })
 	-- Alle Mauerspuren mit Sammelstraße
 	dazu({ P.SammelStrasseOstX - 14, OST_RAND + 200, GameConfig.parzelleZ(1) - 40, GameConfig.parzelleZ(P.Anzahl) + 20 })
-	dazu({ 255, 345, 38, 165 }) -- Fabrik (ganz ausgebaut)
+	for _, bereich in GameConfig.fabrikSperrBereiche() do -- Fabrikhallen mit Zufahrten
+		dazu(bereich)
+	end
 	dazu({ -190, -80, 0, 110 }) -- Kasino mit Parkplatz
 	dazu({ 440, OST_RAND + 60, -45, 25 }) -- Mauer mit Türmen
 	local altar = GameConfig.Rebirth.AltarPosition
