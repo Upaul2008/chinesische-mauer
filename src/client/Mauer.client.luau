@@ -19,6 +19,8 @@ local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
+local MeilensteinConfig = require(ReplicatedStorage.Shared.MeilensteinConfig)
 
 local spieler = Players.LocalPlayer
 
@@ -114,6 +116,15 @@ goldText.Parent = kasten
 local schrift = Instance.new("UIScale")
 schrift.Parent = kasten
 
+-- Auf kleinen Handys ist die Goldanzeige etwas kleiner
+local function grundGroesse()
+	return if TouchSteuerung.istKlein() then 0.8 else 1
+end
+schrift.Scale = grundGroesse()
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+	schrift.Scale = grundGroesse()
+end)
+
 -- 12345 -> "12.345" (mit Punkt, wie man es in Deutschland schreibt)
 local function mitPunkten(zahl)
 	local text = tostring(math.floor(zahl))
@@ -132,8 +143,8 @@ local function goldAktualisieren()
 	goldText.Text = mitPunkten(gold.Value)
 	if gold.Value > letzterWert then
 		-- Kurz größer werden und zurückfedern
-		schrift.Scale = 1.15
-		TweenService:Create(schrift, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		schrift.Scale = grundGroesse() * 1.15
+		TweenService:Create(schrift, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = grundGroesse() }):Play()
 	end
 	letzterWert = gold.Value
 end
@@ -165,6 +176,13 @@ local laengeInnen = Instance.new("UIPadding")
 laengeInnen.PaddingLeft = UDim.new(0, 10)
 laengeInnen.PaddingRight = UDim.new(0, 10)
 laengeInnen.Parent = laengeText
+TouchSteuerung.hudAnpassen(laengeText)
+-- Direkt unter der Goldanzeige, auch wenn die auf dem Handy kleiner ist
+local function laengeVerschieben()
+	laengeText.Position = UDim2.new(0.5, 0, 0, 10 + 44 * grundGroesse() + 4)
+end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(laengeVerschieben)
+laengeVerschieben()
 
 local letzteAnzeige = 0
 RunService.Heartbeat:Connect(function()
@@ -173,22 +191,36 @@ RunService.Heartbeat:Connect(function()
 	end
 	letzteAnzeige = os.clock()
 
-	local fertig = ReplicatedStorage:GetAttribute("MauerAbschnitte") or 0
-	local gesetzt = ReplicatedStorage:GetAttribute("MauerGesetzt") or 0
-	local proAbschnitt = ReplicatedStorage:GetAttribute("MauerProAbschnitt") or 1
-	local meter = ReplicatedStorage:GetAttribute("MauerMeter") or 0
+	local fertig = spieler:GetAttribute("MauerAbschnitte") or 0
+	local gesetzt = spieler:GetAttribute("MauerGesetzt") or 0
+	local proAbschnitt = spieler:GetAttribute("MauerProAbschnitt") or 1
+	local meter = spieler:GetAttribute("MauerMeter") or 0
 	local prozent = math.floor(gesetzt / proAbschnitt * 100)
 	local ziel = GameConfig.rebirthZiel(spieler:GetAttribute("Rebirths") or 0)
 
 	local text = "Mauer: " .. mitPunkten(meter) .. " m  ·  Abschnitt " .. (fertig + 1) .. " zu " .. prozent .. " %"
-	if fertig >= ziel then
+	-- Rebirth: Mauer lang genug, genug Ziegel selbst gesetzt und genug Gold? (siehe GameConfig.Rebirth)
+	local rebirths = spieler:GetAttribute("Rebirths") or 0
+	local zielZiegel = GameConfig.rebirthZiegel(rebirths)
+	local eigene = spieler:GetAttribute("ZiegelDurchgang") or 0
+	local leaderstats = spieler:FindFirstChild("leaderstats")
+	local goldWert = leaderstats and leaderstats:FindFirstChild("Gold")
+	local genugGold = goldWert ~= nil and goldWert.Value >= GameConfig.rebirthPreis(rebirths)
+	if fertig >= ziel and eigene >= zielZiegel and genugGold then
 		text ..= "  ·  Rebirth bereit!"
+	elseif fertig >= ziel and eigene >= zielZiegel then
+		text ..= "  ·  Rebirth: noch " .. mitPunkten(GameConfig.rebirthPreis(rebirths)) .. " Gold sammeln"
 	else
-		text ..= "  ·  Rebirth ab " .. ziel .. " Abschnitten"
+		text ..= "  ·  Rebirth: " .. mitPunkten(math.min(eigene, zielZiegel)) .. "/" .. mitPunkten(zielZiegel) .. " Ziegel"
+	end
+	-- Das nächste besondere Ziel an der Mauer (Tor, Dorf, ...), siehe MeilensteinConfig
+	local meilenstein = MeilensteinConfig.naechsterNach(fertig)
+	if meilenstein then
+		text ..= "  ·  Ziel: " .. meilenstein.Name .. " (Abschnitt " .. meilenstein.Abschnitt .. ")"
 	end
 
 	-- Weit weg vom Bauende? Dann zeigen, wie weit
-	local endeX = ReplicatedStorage:GetAttribute("MauerEndeX")
+	local endeX = spieler:GetAttribute("MauerEndeX")
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
 	if endeX and wurzel then
 		local abstand = math.abs(endeX - wurzel.Position.X)

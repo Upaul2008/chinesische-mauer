@@ -4,7 +4,9 @@
 --   1. Vor dem Fahrzeughändler E drücken -> Fenster mit allen Fahrzeugen. Kaufen, Rufen, Wegschicken.
 --   2. Unten rechts gibt es den Knopf "Fahrzeug rufen (V)", sobald du ein Fahrzeug hast.
 --   3. Sitzt du in deinem Fahrzeug, steuerst du es: W = Gas, S = Bremse/Rückwärts, A/D = Lenken,
---      Leertaste = Aussteigen. Unten in der Mitte steht dein Tempo.
+--      Leertaste = Aussteigen. Unten in der Mitte stehen dein Tempo und die Ladung.
+--   4. Beim Beladen und Abladen fliegen die Steine im Bogen (die Animation macht dieses Skript,
+--      der Server sagt nur, von wo nach wo).
 --
 -- Was gekauft wird und wo ein Fahrzeug erscheint, entscheidet der Server
 -- (siehe src/server/Fahrzeuge.server.luau).
@@ -16,12 +18,15 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
+local Untergrund = require(ReplicatedStorage.Shared.Untergrund)
 local Fahren = GameConfig.Fahren
 
 local spieler = Players.LocalPlayer
 local remotesOrdner = ReplicatedStorage:WaitForChild("Remotes")
 local aktionEvent = remotesOrdner:WaitForChild(Fahren.RemoteAktion)
 local datenEvent = remotesOrdner:WaitForChild(Fahren.RemoteDaten)
+local flugEvent = remotesOrdner:WaitForChild(Fahren.RemoteFlug)
 local vorlagen = ReplicatedStorage:WaitForChild("FahrzeugVorlagen")
 
 -- Farben wie in den anderen Läden
@@ -57,6 +62,8 @@ end
 local function hatFahrzeug()
 	return next(daten.Besitz) ~= nil
 end
+
+local eigenesNah -- weiter unten (Rufen-Knopf)
 
 ----------------------------------------------------------------------
 -- Bau-Werkzeuge für die Oberfläche
@@ -133,7 +140,7 @@ anpassen()
 local titel = label(fenster, 24, true)
 titel.Position = UDim2.fromOffset(16, 10)
 titel.Size = UDim2.new(1, -70, 0, 32)
-titel.Text = "Fahrzeughändler"
+titel.Text = "Wagenhändler"
 
 local schliessen = knopf(fenster, 18)
 schliessen.AnchorPoint = Vector2.new(1, 0)
@@ -153,7 +160,7 @@ info.Size = UDim2.new(1, -32, 0, 36)
 info.TextColor3 = GRAU
 info.TextWrapped = true
 info.TextYAlignment = Enum.TextYAlignment.Top
-info.Text = "Einmal kaufen, für immer behalten. Mit V rufst du dein Fahrzeug überall auf der Karte. Die Ladefläche lässt dich mehr Steine tragen."
+info.Text = "Einmal kaufen, für immer behalten. Mit V rufst du deinen Wagen. Hinten mit B beladen, an der Werkstatt mit B abladen. Unten: Wagen verbessern."
 
 local liste = Instance.new("ScrollingFrame")
 liste.Position = UDim2.fromOffset(12, 86)
@@ -231,7 +238,7 @@ for nummer, fahrzeug in GameConfig.Fahrzeuge do
 	werte.Position = UDim2.fromOffset(140, 32)
 	werte.Size = UDim2.new(1, -290, 0, 18)
 	werte.TextColor3 = Color3.fromRGB(150, 200, 255)
-	local ladeText = if fahrzeug.Tragkraft > 0 then "Ladefläche +" .. fahrzeug.Tragkraft .. " Steine" else "keine Ladefläche"
+	local ladeText = if fahrzeug.Ladeplatz > 0 then "Ladefläche: " .. fahrzeug.Ladeplatz .. " Steine" else "keine Ladefläche"
 	werte.Text = "Tempo " .. fahrzeug.Tempo .. "  ·  " .. ladeText
 
 	local beschreibung = label(karte, 13, false)
@@ -272,14 +279,88 @@ for nummer, fahrzeug in GameConfig.Fahrzeuge do
 	karten[fahrzeug.Id] = { Haupt = hauptKnopf, Zweiter = zweiterKnopf, Info = fahrzeug }
 end
 
+----------------------------------------------------------------------
+-- Wagen verbessern (Upgrades gibt es NUR hier beim Wagenhändler)
+----------------------------------------------------------------------
+
+local kopf = label(liste, 20, true)
+kopf.LayoutOrder = 100
+kopf.Size = UDim2.new(1, -8, 0, 34)
+kopf.Text = "Wagen verbessern (gilt für alle deine Wagen)"
+kopf.TextColor3 = GOLD
+
+local upgradeKarten = {}
+for nummer, upgrade in GameConfig.Upgrades do
+	if upgrade.Station ~= "Wagenhaendler" then
+		continue
+	end
+	local karte = Instance.new("Frame")
+	karte.Name = "Upgrade_" .. upgrade.Id
+	karte.LayoutOrder = 100 + nummer
+	karte.Size = UDim2.new(1, -8, 0, 64)
+	karte.BackgroundColor3 = MITTEL
+	karte.Parent = liste
+	ecken(karte, 10)
+
+	local name = label(karte, 18, true)
+	name.Position = UDim2.fromOffset(14, 6)
+	name.Size = UDim2.new(1, -180, 0, 24)
+	name.Text = upgrade.Name
+
+	local text = label(karte, 13, false)
+	text.Position = UDim2.fromOffset(14, 32)
+	text.Size = UDim2.new(1, -180, 0, 26)
+	text.TextColor3 = GRAU
+	text.TextWrapped = true
+	text.TextYAlignment = Enum.TextYAlignment.Top
+
+	local kaufen = knopf(karte, 15)
+	kaufen.AnchorPoint = Vector2.new(1, 0.5)
+	kaufen.Position = UDim2.new(1, -10, 0.5, 0)
+	kaufen.Size = UDim2.fromOffset(150, 40)
+	kaufen.Activated:Connect(function()
+		if kaufen.Active then
+			aktionEvent:FireServer("Upgrade", upgrade.Id)
+		end
+	end)
+	upgradeKarten[upgrade.Id] = { Info = upgrade, Text = text, Knopf = kaufen }
+end
+
+local function upgradesAktualisieren(gold)
+	local stand = {}
+	for _, u in daten.Upgrades or {} do
+		stand[u.Id] = u
+	end
+	for id, karte in upgradeKarten do
+		local upgrade = karte.Info
+		local u = stand[id] or { Stufe = 0, Preis = GameConfig.upgradePreis(upgrade, 0) }
+		karte.Text.Text = (upgrade.Text or "") .. "   ·   Stufe " .. u.Stufe .. "/" .. upgrade.MaxStufe
+		if u.Stufe >= upgrade.MaxStufe then
+			karte.Knopf.Text = "Ganz ausgebaut"
+			knopfAktiv(karte.Knopf, false, GOLD)
+		elseif u.Gesperrt then
+			karte.Knopf.Text = "Ab Level " .. upgrade.AbLevel
+			knopfAktiv(karte.Knopf, false, GOLD)
+		else
+			karte.Knopf.Text = zahlText(u.Preis) .. " Gold"
+			knopfAktiv(karte.Knopf, gold >= u.Preis, GOLD)
+		end
+	end
+end
+
 local function fensterAktualisieren()
 	local gold = goldWert()
+	upgradesAktualisieren(gold)
 	for id, karte in karten do
 		local fahrzeug = karte.Info
 		if daten.Besitz[id] then
 			karte.Haupt.Text = if daten.Unterwegs == id then "Herholen" else "Rufen"
 			knopfAktiv(karte.Haupt, true, GRUEN)
 			karte.Zweiter.Visible = daten.Unterwegs == id
+		elseif (fahrzeug.AbLevel or 1) > (spieler:GetAttribute("Level") or 1) then
+			karte.Haupt.Text = "Ab Level " .. fahrzeug.AbLevel
+			knopfAktiv(karte.Haupt, false, GOLD)
+			karte.Zweiter.Visible = false
 		else
 			karte.Haupt.Text = zahlText(fahrzeug.Preis) .. " Gold"
 			knopfAktiv(karte.Haupt, gold >= fahrzeug.Preis, GOLD)
@@ -298,18 +379,45 @@ rufenKnopf.AnchorPoint = Vector2.new(1, 1)
 rufenKnopf.Position = UDim2.new(1, -16, 1, -16)
 rufenKnopf.Size = UDim2.fromOffset(190, 40)
 rufenKnopf.BackgroundColor3 = Color3.fromRGB(70, 110, 180)
-rufenKnopf.Text = "Fahrzeug rufen (" .. Fahren.RufenTaste.Name .. ")"
+rufenKnopf.Text = "Wagen rufen (" .. Fahren.RufenTaste.Name .. ")"
 rufenKnopf.Visible = false
 
+local touchRufen -- runder Knopf auf dem Handy (unten angelegt)
+
+-- Steht dein Fahrzeug gerade nah bei dir, und du sitzt nicht drin?
+eigenesNah = function()
+	if not daten.Unterwegs then
+		return false
+	end
+	local figur = spieler.Character
+	local wurzel = figur and figur:FindFirstChild("HumanoidRootPart")
+	local humanoid = figur and figur:FindFirstChildOfClass("Humanoid")
+	local ordner = workspace:FindFirstChild("Fahrzeuge")
+	local modell = ordner and ordner:FindFirstChild(daten.Unterwegs .. "_" .. spieler.Name)
+	if not wurzel or not modell or not modell.PrimaryPart or (humanoid and humanoid.SeatPart) then
+		return false
+	end
+	return (modell.PrimaryPart.Position - wurzel.Position).Magnitude < 40
+end
+
 local function rufenKnopfAktualisieren()
-	rufenKnopf.Visible = hatFahrzeug()
+	-- Auf dem Handy sitzt unten rechts der Springen-Knopf: dort gibt es stattdessen den runden Knopf "Auto"
+	rufenKnopf.Visible = hatFahrzeug() and not TouchSteuerung.istTouch()
+	if touchRufen then
+		touchRufen:sichtbar(hatFahrzeug())
+	end
 	local id = daten.Ausgewaehlt
 	local fahrzeug = id and GameConfig.fahrzeug(id)
-	rufenKnopf.Text = (if fahrzeug then fahrzeug.Name else "Fahrzeug") .. " rufen (" .. Fahren.RufenTaste.Name .. ")"
+	local name = if fahrzeug then fahrzeug.Name else "Wagen"
+	rufenKnopf.Text = if eigenesNah() then name .. " wegpacken (" .. Fahren.RufenTaste.Name .. ")"
+		else name .. " rufen (" .. Fahren.RufenTaste.Name .. ")"
 end
 
 local function rufen()
-	if hatFahrzeug() then
+	-- Steht das eigene Fahrzeug schon neben dir (und du sitzt nicht drin)? Dann wird es weggepackt.
+	if eigenesNah() then
+		aktionEvent:FireServer("Wegschicken")
+	elseif hatFahrzeug() then
 		aktionEvent:FireServer("Rufen", daten.Ausgewaehlt)
 	else
 		aktionEvent:FireServer("Rufen") -- der Server sagt dann, wo es Fahrzeuge gibt
@@ -317,22 +425,34 @@ local function rufen()
 end
 rufenKnopf.Activated:Connect(rufen)
 
-UserInputService.InputBegan:Connect(function(eingabe, vomSpielBenutzt)
-	if not vomSpielBenutzt and eingabe.KeyCode == Fahren.RufenTaste then
-		rufen()
+-- Taste V am PC, runder Knopf "Auto" auf Handy und Tablet
+touchRufen = TouchSteuerung.knopf("FahrzeugRufen", {
+	Text = "Wagen",
+	Taste = Fahren.RufenTaste,
+	Farbe = Color3.fromRGB(70, 110, 180),
+	Reihenfolge = 30,
+	Druecken = rufen,
+	Sichtbar = false,
+})
+TouchSteuerung.Geaendert:Connect(rufenKnopfAktualisieren)
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		rufenKnopfAktualisieren() -- "rufen" oder "wegpacken", je nachdem, wie nah das Fahrzeug ist
 	end
 end)
 
 local tacho = label(gui, 18, true)
 tacho.AnchorPoint = Vector2.new(0.5, 1)
 tacho.Position = UDim2.new(0.5, 0, 1, -20)
-tacho.Size = UDim2.fromOffset(420, 40)
+tacho.Size = UDim2.fromOffset(520, 40)
 tacho.TextXAlignment = Enum.TextXAlignment.Center
 tacho.TextStrokeTransparency = 0.4
 tacho.BackgroundColor3 = DUNKEL
 tacho.BackgroundTransparency = 0.3
 tacho.Visible = false
 ecken(tacho, 10)
+TouchSteuerung.hudAnpassen(tacho)
 
 ----------------------------------------------------------------------
 -- Daten vom Server, Öffnen und Schließen
@@ -391,7 +511,7 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 	-- Wer vom Händler weggeht, dem geht das Fenster von selbst zu
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-	if tuer and wurzel and (tuer.Position - wurzel.Position).Magnitude > 20 then
+	if tuer and wurzel and (tuer.Position - wurzel.Position).Magnitude > 34 then
 		fenster.Visible = false
 	end
 end)
@@ -401,7 +521,8 @@ end)
 ----------------------------------------------------------------------
 -- Sitzt man in seinem eigenen Fahrzeug, rechnet dieser Computer die Physik (der Server hat sie uns gegeben).
 -- Jedes Bild stellen wir "Vorwaerts" (Tempo) und "Lenkung" (Drehen) neu ein.
--- W/S und A/D liest der Fahrersitz selbst aus (ThrottleFloat/SteerFloat), das klappt auch mit Controller und Handy.
+-- W/S und A/D liest der Fahrersitz selbst aus (ThrottleFloat/SteerFloat), das klappt auch mit Controller und Handy
+-- (auf dem Handy: mit dem Steuerkreuz links fahren und lenken, Springen-Knopf = aussteigen).
 
 local fahrtVerbindung = nil
 
@@ -424,7 +545,63 @@ local function fahrtStarten(sitz)
 		return
 	end
 	tacho.Visible = true
+	-- Kamera hinter den Wagen drehen, damit man nach vorne schaut (nicht irgendwohin)
+	task.delay(Fahren.EinsteigenPause or 0.2, function()
+		local kamera = workspace.CurrentCamera
+		if not kamera or not sitz.Parent or not fahrgestell.Parent or kamera.CameraType ~= Enum.CameraType.Custom then
+			return
+		end
+		local blick = fahrgestell.CFrame.LookVector * Vector3.new(1, 0, 1)
+		if blick.Magnitude < 0.1 then
+			return
+		end
+		blick = blick.Unit
+		local fokus = sitz.Position + Vector3.new(0, 2, 0)
+		local abstand = math.clamp((kamera.CFrame.Position - fokus).Magnitude, 14, 40)
+		kamera.CFrame = CFrame.lookAt(fokus - blick * abstand + Vector3.new(0, abstand * 0.35, 0), fokus)
+	end)
 	local tempo = 0 -- Soll-Tempo in Studs pro Sekunde (minus = rückwärts)
+	-- Straße oder Gelände? (wird alle 0.1 Sekunden neu geprüft, siehe Untergrund.luau)
+	local boden, bodenFaktor, bodenSeit = "Fest", 1, 0
+
+	-- Stufenhilfe: Kommt vorne (oder beim Rückwärtsfahren hinten) eine Kante, die höher ist als der
+	-- Boden unter den Rädern, wird das Fahrzeug darüber gehoben. So bleibt man an Bordsteinen,
+	-- Brückenrampen und kleinen Absätzen nicht hängen.
+	local _, groesse = modell:GetBoundingBox()
+	local halbeLaenge = groesse.Z / 2
+	local strahl = RaycastParams.new()
+	strahl.FilterType = Enum.RaycastFilterType.Exclude
+	-- Nur was den Wagen wirklich aufhält: keine Büsche, Blumen, Randsteine oder andere Deko,
+	-- durch die man hindurchfährt (sonst wird der Wagen auf einen Busch gehoben und bleibt hängen)
+	strahl.RespectCanCollide = true
+	strahl.CollisionGroup = GameConfig.Kollision.Fahrzeuge
+	-- Höchster Boden unter dem Wagen selbst (Mitte und beide Seiten): steckt er im Pflaster?
+	local function bodenDarunter()
+		strahl.FilterDescendantsInstances = { modell, spieler.Character }
+		local hoechste = nil
+		for _, x in { -1, 0, 1 } do
+			local punkt = fahrgestell.CFrame * Vector3.new(x * groesse.X * 0.35, Fahren.StufeMax + 1, 0)
+			local treffer = workspace:Raycast(punkt, Vector3.new(0, -(Fahren.StufeMax + 4), 0), strahl)
+			if treffer and (not hoechste or treffer.Position.Y > hoechste) then
+				hoechste = treffer.Position.Y
+			end
+		end
+		return hoechste
+	end
+	local function kanteVorne(richtung)
+		strahl.FilterDescendantsInstances = { modell, spieler.Character }
+		local hoechste = nil
+		for _, x in { -1, 0, 1 } do
+			for _, abstand in { 0.5, 2 } do
+				local punkt = fahrgestell.CFrame * Vector3.new(x * groesse.X * 0.35, Fahren.StufeMax + 1, richtung * -(halbeLaenge + abstand))
+				local treffer = workspace:Raycast(punkt, Vector3.new(0, -(Fahren.StufeMax + 4), 0), strahl)
+				if treffer and (not hoechste or treffer.Position.Y > hoechste) then
+					hoechste = treffer.Position.Y
+				end
+			end
+		end
+		return hoechste
+	end
 
 	fahrtVerbindung = RunService.Heartbeat:Connect(function(dt)
 		if not sitz.Parent or not fahrgestell.Parent then
@@ -437,7 +614,14 @@ local function fahrtStarten(sitz)
 
 		local gas = sitz.ThrottleFloat -- 1 = W, -1 = S
 		local lenken = sitz.SteerFloat -- 1 = D, -1 = A
-		local hoechst = fahrzeug.Tempo
+		bodenSeit += dt
+		if bodenSeit >= 0.1 then
+			bodenSeit = 0
+			boden, bodenFaktor = Untergrund.pruefen(fahrgestell, { modell, spieler.Character })
+		end
+		local hoechst = math.floor(fahrzeug.Tempo * (spieler:GetAttribute("FahrTempoFaktor") or 1) * bodenFaktor + 0.5)
+		-- Upgrade "Eisenbeschlagene Räder": schneller anfahren und bremsen, etwas enger lenken
+		local anzug = spieler:GetAttribute("FahrAnzugFaktor") or 1
 
 		-- Echtes Tempo nach vorne (falls man gegen eine Wand fährt, soll das Soll-Tempo nicht weiter steigen)
 		local echt = fahrgestell.AssemblyLinearVelocity:Dot(fahrgestell.CFrame.LookVector)
@@ -457,6 +641,7 @@ local function fahrtStarten(sitz)
 		else
 			rate = Fahren.Beschleunigung * (0.6 + hoechst / 100) -- schnelle Autos ziehen auch stärker an
 		end
+		rate *= anzug
 		if tempo < ziel then
 			tempo = math.min(ziel, tempo + rate * dt)
 		else
@@ -464,12 +649,38 @@ local function fahrtStarten(sitz)
 		end
 		vorwaerts.VectorVelocity = Vector3.new(0, 0, -tempo) -- vorne ist -Z
 
+		-- Stufenhilfe (siehe oben). Auch im Stand: Steckt der Wagen im Boden (z. B. nach dem
+		-- Einsteigen), wird er wieder hochgehoben.
+		local unterkante = fahrgestell.Position.Y - 1 -- Unterkante der Räder
+		local kante = if math.abs(tempo) > 1 then kanteVorne(if tempo > 0 then 1 else -1) else nil
+		local darunter = bodenDarunter()
+		if darunter and darunter - unterkante > 0.15 and (not kante or darunter > kante) then
+			kante = darunter
+		end
+		local stufe = kante and kante - unterkante
+		if stufe and stufe > 0.15 and stufe <= Fahren.StufeMax then
+			local v = fahrgestell.AssemblyLinearVelocity
+			local hoch = stufe * 10 + 6
+			if v.Y < hoch then
+				fahrgestell.AssemblyLinearVelocity = Vector3.new(v.X, hoch, v.Z)
+			end
+		end
+
 		-- Lenken: im Stand dreht man sich nicht, rückwärts ist die Lenkung umgekehrt (wie bei echten Autos)
 		local lenkFaktor = math.clamp(math.abs(tempo) / 10, 0, 1)
 		local richtung = if tempo < 0 then -1 else 1
-		lenkung.AngularVelocity = Vector3.new(0, -lenken * Fahren.Lenken * lenkFaktor * richtung, 0)
+		-- Aufrichten: Ist der Wagen schief, dreht "Lenkung" ihn zurück, bis er wieder gerade steht
+		-- (sonst würde er die Schräglage für immer festhalten)
+		local zurueck = fahrgestell.CFrame.UpVector:Cross(Vector3.yAxis) * (Fahren.Aufrichten or 0)
+		lenkung.AngularVelocity = Vector3.new(zurueck.X, -lenken * Fahren.Lenken * (1 + (anzug - 1) * 0.4) * lenkFaktor * richtung, zurueck.Z)
 
-		tacho.Text = "Tempo " .. math.floor(math.abs(echt) + 0.5) .. " / " .. hoechst .. "   (Leertaste = Aussteigen)"
+		local ladung = daten.Ladung and daten.Ladung[fahrzeug.Id] or 0
+		local platz = math.floor(fahrzeug.Ladeplatz * (spieler:GetAttribute("LadeplatzFaktor") or 1))
+		local ladeText = if fahrzeug.Ladeplatz > 0 then "   Ladung " .. ladung .. "/" .. platz else ""
+		local aussteigen = if TouchSteuerung.istTouch() then "(Springen = Aussteigen)" else "(Leertaste = Aussteigen)"
+		local bodenText = Untergrund.text(boden, bodenFaktor)
+		bodenText = if bodenText ~= "" then " (" .. bodenText .. ")" else ""
+		tacho.Text = "Tempo " .. math.floor(math.abs(echt) + 0.5) .. " / " .. hoechst .. bodenText .. ladeText .. "   " .. aussteigen
 	end)
 end
 
@@ -491,3 +702,44 @@ spieler.CharacterAdded:Connect(figurVorbereiten)
 if spieler.Character then
 	task.spawn(figurVorbereiten, spieler.Character)
 end
+
+----------------------------------------------------------------------
+-- Fliegende Steine beim Beladen und Abladen
+----------------------------------------------------------------------
+-- start = Vector3, zielTeil = Teil, an dem das Ziel hängt (Ladefläche oder Spieler),
+-- zielVersatz = CFrame relativ zu diesem Teil. So trifft der Stein auch, wenn sich das Ziel bewegt.
+
+local flugOrdner = Instance.new("Folder")
+flugOrdner.Name = "FliegendeSteine"
+flugOrdner.Parent = workspace
+
+flugEvent.OnClientEvent:Connect(function(start, zielTeil, zielVersatz, farbe, dauer)
+	if typeof(start) ~= "Vector3" or typeof(zielTeil) ~= "Instance" then
+		return
+	end
+	local stein = Instance.new("Part")
+	stein.Size = Vector3.new(0.9, 0.7, 1)
+	stein.Color = farbe
+	stein.Material = Enum.Material.Slate
+	stein.Anchored = true
+	stein.CanCollide = false
+	stein.CanQuery = false
+	stein.CanTouch = false
+	stein.CFrame = CFrame.new(start)
+	stein.Parent = flugOrdner
+
+	local zeit = 0
+	local verbindung
+	verbindung = RunService.RenderStepped:Connect(function(dt)
+		zeit += dt
+		local anteil = math.min(1, zeit / dauer)
+		local ziel = if zielTeil.Parent then (zielTeil.CFrame * zielVersatz).Position else start
+		-- Bogen: in der Mitte 4 Studs höher als die gerade Linie
+		local position = start:Lerp(ziel, anteil) + Vector3.new(0, math.sin(anteil * math.pi) * 4, 0)
+		stein.CFrame = CFrame.new(position) * CFrame.Angles(anteil * 6, anteil * 4, 0)
+		if anteil >= 1 then
+			verbindung:Disconnect()
+			stein:Destroy()
+		end
+	end)
+end)

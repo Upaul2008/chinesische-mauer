@@ -3,9 +3,8 @@
 -- Pro Spieler merkt sich dieses Modul:
 --   Besitz       = { Handkarren = true, Lastwagen = true, ... }
 --   Ausgewaehlt  = das Fahrzeug, das mit V gerufen wird (das zuletzt gekaufte oder gerufene)
---
--- Die Ladefläche: Das Fahrzeug mit der größten Ladefläche, das man besitzt, gibt Extra-Tragkraft.
--- Dafür setzt dieses Modul das Spieler-Attribut "FahrzeugTragkraft"; Fortschritt.luau zählt es dazu.
+--   Ladung       = { Lastwagen = { Rohstein = 30, Granit = 5 }, ... } Steine auf jeder Ladefläche
+--                  (bleiben drauf, auch wenn das Fahrzeug weggeschickt wird oder man das Spiel verlässt)
 --
 -- Benutzt von: Fahrzeuge.server.luau (kaufen, rufen) und DataStore.server.luau (speichern, laden).
 
@@ -13,19 +12,20 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
-local Fortschritt = require(script.Parent.Fortschritt)
+local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
 
 local FahrzeugBesitz = {}
 
 local daten = {} -- [spieler] = { Besitz = {}, Ausgewaehlt = nil }
 
--- Wird von Fahrzeuge.server.luau gesetzt: schickt dem Client seine Fahrzeug-Daten
+-- Werden von Fahrzeuge.server.luau gesetzt: Daten an den Client schicken / Ladung neu zeigen
 FahrzeugBesitz.beiAenderung = nil
+FahrzeugBesitz.beiLaden = nil
 
 function FahrzeugBesitz.holen(spieler)
 	local d = daten[spieler]
 	if not d then
-		d = { Besitz = {}, Ausgewaehlt = nil }
+		d = { Besitz = {}, Ausgewaehlt = nil, Ladung = {} }
 		daten[spieler] = d
 	end
 	return d
@@ -35,19 +35,26 @@ function FahrzeugBesitz.besitzt(spieler, fahrzeugId)
 	return FahrzeugBesitz.holen(spieler).Besitz[fahrzeugId] == true
 end
 
--- Ladefläche neu ausrechnen und Tragkraft aktualisieren
-local function aktualisieren(spieler)
+-- Steine auf der Ladefläche dieses Fahrzeugs: { Rohstein = 30, ... } (immer eine Tabelle)
+function FahrzeugBesitz.ladung(spieler, fahrzeugId)
 	local d = FahrzeugBesitz.holen(spieler)
-	local beste = 0
-	for _, info in GameConfig.Fahrzeuge do
-		if d.Besitz[info.Id] then
-			beste = math.max(beste, info.Tragkraft)
-		end
+	local ladung = d.Ladung[fahrzeugId]
+	if not ladung then
+		ladung = {}
+		d.Ladung[fahrzeugId] = ladung
 	end
-	if spieler:GetAttribute("FahrzeugTragkraft") ~= beste then
-		spieler:SetAttribute("FahrzeugTragkraft", beste)
-		Fortschritt.aktualisieren(spieler) -- rechnet die Tragkraft mit der Ladefläche neu aus
+	return ladung
+end
+
+function FahrzeugBesitz.ladungAnzahl(spieler, fahrzeugId)
+	local anzahl = 0
+	for _, n in FahrzeugBesitz.ladung(spieler, fahrzeugId) do
+		anzahl += n
 	end
+	return anzahl
+end
+
+local function aktualisieren(spieler)
 	if FahrzeugBesitz.beiAenderung then
 		FahrzeugBesitz.beiAenderung(spieler)
 	end
@@ -76,7 +83,10 @@ function FahrzeugBesitz.kaufen(spieler, fahrzeugId)
 	end
 	local d = FahrzeugBesitz.holen(spieler)
 	if d.Besitz[info.Id] then
-		return false, "Den " .. info.Name .. " hast du schon."
+		return false, info.Name .. ": den hast du schon."
+	end
+	if (info.AbLevel or 1) > (spieler:GetAttribute("Level") or 1) then
+		return false, info.Name .. " gibt es erst ab Level " .. info.AbLevel .. ". Setz mehr Ziegel in die Mauer!"
 	end
 	if gold.Value < info.Preis then
 		return false, "Zu wenig Gold: " .. info.Name .. " kostet " .. zahlText(info.Preis) .. " Gold."
@@ -85,6 +95,7 @@ function FahrzeugBesitz.kaufen(spieler, fahrzeugId)
 	d.Besitz[info.Id] = true
 	d.Ausgewaehlt = info.Id
 	aktualisieren(spieler)
+	Statistik.zaehlen(spieler, "Fahrzeuge", 1)
 	return true, info.Name .. " gekauft! Drück V, um ihn zu rufen."
 end
 
@@ -117,23 +128,31 @@ function FahrzeugBesitz.datenFuerClient(spieler)
 	for id in d.Besitz do
 		besitz[id] = true
 	end
-	return { Besitz = besitz, Ausgewaehlt = FahrzeugBesitz.ausgewaehlt(spieler) }
+	local ladung = {}
+	for id in d.Besitz do
+		ladung[id] = FahrzeugBesitz.ladungAnzahl(spieler, id)
+	end
+	return { Besitz = besitz, Ausgewaehlt = FahrzeugBesitz.ausgewaehlt(spieler), Ladung = ladung }
 end
 
 ----------------------------------------------------------------------
 -- Speichern und Laden (aufgerufen von DataStore.server.luau)
 ----------------------------------------------------------------------
 
--- Ergebnis: { Besitz = {"Handkarren", "Lastwagen"}, Ausgewaehlt = "Lastwagen" }
+-- Ergebnis: { Besitz = {"Handkarren", "Lastwagen"}, Ausgewaehlt = "Lastwagen", Ladung = { Lastwagen = { Rohstein = 30 } } }
 function FahrzeugBesitz.speichern(spieler)
 	local d = FahrzeugBesitz.holen(spieler)
 	local liste = {}
+	local ladung = {}
 	for _, info in GameConfig.Fahrzeuge do
 		if d.Besitz[info.Id] then
 			table.insert(liste, info.Id)
+			if FahrzeugBesitz.ladungAnzahl(spieler, info.Id) > 0 then
+				ladung[info.Id] = table.clone(FahrzeugBesitz.ladung(spieler, info.Id))
+			end
 		end
 	end
-	return { Besitz = liste, Ausgewaehlt = d.Ausgewaehlt }
+	return { Besitz = liste, Ausgewaehlt = d.Ausgewaehlt, Ladung = ladung }
 end
 
 function FahrzeugBesitz.laden(spieler, gespeichert)
@@ -151,6 +170,21 @@ function FahrzeugBesitz.laden(spieler, gespeichert)
 	end
 	if type(gespeichert.Ausgewaehlt) == "string" and d.Besitz[gespeichert.Ausgewaehlt] then
 		d.Ausgewaehlt = gespeichert.Ausgewaehlt
+	end
+	if type(gespeichert.Ladung) == "table" then
+		for id, steine in gespeichert.Ladung do
+			if d.Besitz[id] and type(steine) == "table" then
+				local ladung = FahrzeugBesitz.ladung(spieler, id)
+				for art, anzahl in steine do
+					if type(anzahl) == "number" and anzahl > 0 then
+						ladung[art] = (ladung[art] or 0) + math.floor(anzahl)
+					end
+				end
+			end
+		end
+	end
+	if FahrzeugBesitz.beiLaden then
+		FahrzeugBesitz.beiLaden(spieler) -- Steine auf ein schon gerufenes Fahrzeug legen
 	end
 	aktualisieren(spieler)
 end

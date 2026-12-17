@@ -24,9 +24,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
 local Fortschritt = require(script.Parent.Fortschritt)
 local FundModelle = require(script.Parent.FundModelle)
 local GrubeBau = require(script.Parent.Grube)
+local Grabmaschine = require(script.Parent.Grabmaschine)
 
 local Abbau = GameConfig.Abbau
 local Grube = GameConfig.Grube
@@ -152,12 +154,12 @@ local function bereichIstFrei(bereich)
 	return true
 end
 
-local function nachwachsen(bereich)
+local function nachwachsen(grube, bereich)
 	task.wait(Grube.NachwachsZeit)
 	while not bereichIstFrei(bereich) do
 		task.wait(3)
 	end
-	GrubeBau.wiederherstellen(bereich)
+	grube:wiederherstellen(bereich)
 end
 
 ----------------------------------------------------------------------
@@ -200,6 +202,7 @@ local function fundAufheben(spieler, modell, fund)
 		anzahl.Parent = funde
 	end
 	anzahl.Value += 1
+	Statistik.zaehlen(spieler, "Funde", 1)
 	modell:Destroy()
 	meldung(spieler, fund.Name .. " eingesammelt! Verkaufen kannst du das später im Antiquitätenladen.")
 end
@@ -213,7 +216,25 @@ local function fundErscheinen(spieler, position)
 		fundAufheben(werKlickt, modell, fund)
 	end)
 
-	meldung(spieler, "Du hast etwas gefunden: " .. fund.Name .. "! Klick drauf zum Aufheben.")
+	-- Auf Handy und Tablet trifft man den Fund mit dem Finger kaum (ein Tippen in der Grube
+	-- gräbt). Darum gibt es zusätzlich einen Knopf "Aufheben" (E oder antippen), sobald man nah dran ist.
+	local griff = modell.PrimaryPart or modell:FindFirstChildWhichIsA("BasePart", true)
+	if griff then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "Aufheben"
+		prompt.ActionText = "Aufheben"
+		prompt.ObjectText = fund.Name
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = griff
+		prompt.Triggered:Connect(function(werDrueckt)
+			fundAufheben(werDrueckt, modell, fund)
+		end)
+	end
+
+	meldung(spieler, "Du hast etwas gefunden: " .. fund.Name .. "! Klick drauf oder drück E zum Aufheben.")
 
 	-- Liegengelassene Funde verschwinden nach einer Weile wieder
 	task.delay(Grube.FundVerschwindetNach, function()
@@ -227,44 +248,67 @@ end
 -- Grube neu füllen, wenn sie zu großen Teilen leer gegraben ist
 ----------------------------------------------------------------------
 
-local weggegraben = 0 -- Kubik-Studs, seit die Grube zuletzt gefüllt wurde
-local fuelltGerade = false
+-- Jede Grube zählt für sich (jeder Steinbruch wird einzeln neu gefüllt)
+local weggegraben = {} -- [grube] = Kubik-Studs, seit die Grube zuletzt gefüllt wurde
+local fuelltGerade = {} -- [grube] = true
 
-local function grubeNeuFuellen()
-	fuelltGerade = true
+-- Wer ist gerade in oder an dieser Grube? (bekommt die Meldungen)
+local function spielerBei(grube)
+	local liste = {}
 	for _, spieler in Players:GetPlayers() do
-		meldung(spieler, "Die Grube wird in " .. Grube.NeuFuellenWarnung .. " Sekunden neu gefüllt!")
+		local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+		if wurzel and (wurzel.Position * Vector3.new(1, 0, 1) - grube.Mitte * Vector3.new(1, 0, 1)).Magnitude < 90 then
+			table.insert(liste, spieler)
+		end
+	end
+	return liste
+end
+
+local function grubeNeuFuellen(grube)
+	fuelltGerade[grube] = true
+	local name = grube.Bruch.Name
+	for _, spieler in spielerBei(grube) do
+		meldung(spieler, name .. ": Die Grube wird in " .. Grube.NeuFuellenWarnung .. " Sekunden neu gefüllt!")
 	end
 	task.wait(Grube.NeuFuellenWarnung)
 
 	-- Wer in der Grube steht, kommt nach oben an den Rand (sonst steckt er im Stein fest)
-	local mitte = GameConfig.Zonen.Steinbruch.Position
-	local rand = Vector3.new(mitte.X, 4, mitte.Z + GameConfig.Grube.Laenge / 2 + 6)
+	local mitte = grube.Mitte
+	local zurStrasse = if mitte.Z > 0 then -1 else 1 -- an den Rand auf der Seite der Hauptstraße
+	local rand = Vector3.new(mitte.X, 4, mitte.Z + zurStrasse * (grube:lochGroesse().Z / 2 + 6))
 	for _, spieler in Players:GetPlayers() do
 		local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-		if wurzel and GrubeBau.enthaelt(wurzel.Position) and wurzel.Position.Y < 1 then
+		if wurzel and grube:enthaelt(wurzel.Position) and wurzel.Position.Y < 1 then
 			spieler.Character:PivotTo(CFrame.new(rand + Vector3.new(math.random(-8, 8), 0, 0)))
 		end
 	end
-	-- Funde, die noch in der Grube liegen, verschwinden
+	-- Funde und aufgestellte Leitern, die noch in der Grube sind, verschwinden
 	for _, fund in fundeOrdner:GetChildren() do
-		fund:Destroy()
+		if fund:IsA("Model") and grube:enthaelt(fund:GetPivot().Position) then
+			fund:Destroy()
+		end
+	end
+	for _, leiter in GrubeBau.leiternOrdner():GetChildren() do
+		if leiter:GetAttribute("Grube") == grube.Id then
+			leiter:Destroy()
+		end
 	end
 
-	GrubeBau.fuellen()
-	weggegraben = 0
-	fuelltGerade = false
-	for _, spieler in Players:GetPlayers() do
-		meldung(spieler, "Die Grube ist wieder voll! Die seltenen Steine liegen jetzt woanders.")
+	grube:fuellen()
+	weggegraben[grube] = 0
+	fuelltGerade[grube] = false
+	for _, spieler in spielerBei(grube) do
+		meldung(spieler, name .. " ist wieder voll! Die seltenen Steine liegen jetzt woanders.")
 	end
 end
 
-local function weggegrabenZaehlen(volumen)
+local function weggegrabenZaehlen(grube, volumen)
+	weggegraben[grube] = weggegraben[grube] or 0
 	for _, menge in volumen do
-		weggegraben += menge
+		weggegraben[grube] += menge
 	end
-	if not fuelltGerade and Grube.NeuFuellenAb < 1 and weggegraben >= GrubeBau.steinVolumen() * Grube.NeuFuellenAb then
-		task.spawn(grubeNeuFuellen)
+	if not fuelltGerade[grube] and Grube.NeuFuellenAb < 1 and weggegraben[grube] >= grube:steinVolumen() * Grube.NeuFuellenAb then
+		task.spawn(grubeNeuFuellen, grube)
 	end
 end
 
@@ -281,7 +325,7 @@ end)
 
 -- Gräbt eine runde Kuhle bei "punkt" und legt die Steine ins Inventar des Spielers.
 -- Gibt zurück: wie viele Steine er bekommen hat, und ob überhaupt Stein weggegraben wurde.
-local function graben(spieler, punkt, radius)
+local function graben(spieler, grube, punkt, radius)
 	local inventar = spieler:FindFirstChild("Inventar")
 	if not inventar then
 		return 0, false
@@ -289,7 +333,7 @@ local function graben(spieler, punkt, radius)
 	local tragkraft = spieler:GetAttribute("Tragkraft") or Abbau.Tragkraft
 	local platz = math.max(0, tragkraft - steineImInventar(inventar))
 
-	local bereich = GrubeBau.bereichUm(punkt, radius)
+	local bereich = grube:bereichUm(punkt, radius)
 	local terrain = workspace.Terrain
 	local materialVorher, fuellungVorher = terrain:ReadVoxels(bereich, VOXEL)
 	terrain:FillBall(punkt, radius, Enum.Material.Air)
@@ -311,30 +355,37 @@ local function graben(spieler, punkt, radius)
 		end
 	end
 
-	-- Volumen in Steine umrechnen und ins Inventar legen (nie mehr, als hineinpasst)
+	-- Volumen in Steine umrechnen und ins Inventar legen (nie mehr, als hineinpasst).
+	-- Harter Stein (GameConfig.Steinarten, Haerte) braucht mehr Volumen für einen Stein.
 	angefangen[spieler] = angefangen[spieler] or {}
 	local rest = angefangen[spieler]
 	local bekommen = 0
+	local erhalten = {} -- [Steinart-Id] = so viele Steine gab es gerade (für Zwillingsschlag und Steinkenner)
 	for _, art in GameConfig.Steinarten do
 		if volumen[art.Id] then
-			rest[art.Id] = math.min((rest[art.Id] or 0) + volumen[art.Id] / Abbau.VolumenProStein, platz + 1)
+			rest[art.Id] = math.min((rest[art.Id] or 0) + volumen[art.Id] / (Abbau.VolumenProStein * (art.Haerte or 1)), platz + 1)
 			local ganze = math.min(math.floor(rest[art.Id]), platz)
 			rest[art.Id] -= ganze
 			platz -= ganze
 			bekommen += ganze
 			inventar[art.Id].Value += ganze
+			Statistik.zaehlen(spieler, "Stein_" .. art.Id, ganze)
+			erhalten[art.Id] = ganze
 		end
 	end
+	-- Skilltree, Runen und Kräfte: manche Steine sind doppelt oder eine Sorte besser
+	bekommen += Fortschritt.bonusSteine(spieler, inventar, erhalten, platz)
 
 	-- Wurde überhaupt etwas weggegraben? Dann wächst die Stelle später wieder zu.
 	local etwasWeg = next(volumen) ~= nil
 	if etwasWeg and Grube.Nachwachsen then
-		task.spawn(nachwachsen, bereich)
+		task.spawn(nachwachsen, grube, bereich)
 	end
-	weggegrabenZaehlen(volumen)
+	weggegrabenZaehlen(grube, volumen)
+	Statistik.zaehlen(spieler, "Steine", bekommen)
 
 	-- Vielleicht kommt ein Fund zum Vorschein: pro Stein eine Chance, tiefer = öfter
-	local lage = Grube.Lagen[GrubeBau.lageBei(punkt.Y)]
+	local lage = grube.Lagen[grube:lageBei(punkt.Y)]
 	local fundFaktor = spieler:GetAttribute("FundFaktor") or 1 -- Fähigkeit "Glückspilz"
 	if bekommen > 0 and math.random() < lage.FundChance * fundFaktor * bekommen then
 		fundErscheinen(spieler, punkt - Vector3.new(0, math.min(radius, 4) * 0.5, 0))
@@ -343,9 +394,32 @@ local function graben(spieler, punkt, radius)
 	return bekommen, etwasWeg
 end
 
+-- Ist das die eigene Grube, und ist der Steinbruch für den Spieler freigeschaltet?
+-- mitWerkzeug = true: Ist das Werkzeug in der Hand stark genug für den harten Stein dort?
+-- (Dynamit geht immer, darum prüft der Dynamit-Wurf das Werkzeug nicht.)
+local function darfGraben(spieler, grube, mitWerkzeug)
+	if grube.Parzelle ~= GameConfig.parzelleVon(spieler) then
+		meldung(spieler, "Das ist nicht deine Grube! Deine Steinbrüche liegen auf deiner Parzelle (Fahne mit deinem Namen).")
+		return false
+	end
+	if not GameConfig.steinbruchFrei(spieler, grube.Bruch) then
+		meldung(spieler, grube.Bruch.Name .. " ist noch gesperrt. Schalte ihn am Zaun frei (" .. grube.Bruch.Preis .. " Gold).")
+		return false
+	end
+	if mitWerkzeug then
+		local reicht, noetig = GameConfig.werkzeugReicht(grube.Bruch, spieler:GetAttribute("Werkzeug") or "Faust")
+		if not reicht then
+			meldung(spieler, "Der Stein hier ist zu hart! Im " .. grube.Bruch.Name .. " brauchst du mindestens: " .. noetig.Name .. " (oder Dynamit).")
+			return false
+		end
+	end
+	return true
+end
+
 steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
-	-- 1. Liegt die Stelle wirklich in der Grube? (Der Client könnte irgendwas schicken.)
-	if typeof(punkt) ~= "Vector3" or not GrubeBau.enthaelt(punkt) then
+	-- 1. Liegt die Stelle wirklich in einer Grube? (Der Client könnte irgendwas schicken.)
+	local grube = typeof(punkt) == "Vector3" and GrubeBau.finden(punkt)
+	if not grube or not darfGraben(spieler, grube, true) then
 		return
 	end
 
@@ -353,6 +427,17 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	local charakter = spieler.Character
 	local wurzel = charakter and charakter:FindFirstChild("HumanoidRootPart")
 	if not wurzel then
+		return
+	end
+	-- Werkzeug weggepackt? Beim Graben automatisch wieder in die Hand nehmen.
+	if spieler:GetAttribute("WerkzeugWeg") then
+		Fortschritt.wegpacken(spieler, false)
+	end
+	-- Grabmaschine: gebohrt wird nur aus der Kabine. Wer daneben steht, steigt automatisch ein.
+	local inDerHand = GameConfig.werkzeug(spieler:GetAttribute("Werkzeug") or "")
+	if inDerHand and inDerHand.Art == "Maschine" and not Grabmaschine.sitztDrin(spieler) then
+		local _, text = Grabmaschine.rufen(spieler, inDerHand)
+		meldung(spieler, text)
 		return
 	end
 	local reichweite = spieler:GetAttribute("Reichweite") or Abbau.Reichweite
@@ -364,7 +449,8 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	-- 3. Ist die kurze Pause (Abklingzeit) vorbei?
 	-- (etwas Spielraum, weil Nachrichten übers Internet nicht immer gleich schnell ankommen)
 	local jetzt = os.clock()
-	local abklingzeit = spieler:GetAttribute("Abklingzeit") or Abbau.Abklingzeit
+	-- Bei Regen ist der Stein nass und schwerer abzubauen (siehe src/shared/WetterConfig.luau)
+	local abklingzeit = (spieler:GetAttribute("Abklingzeit") or Abbau.Abklingzeit) * (workspace:GetAttribute("WetterAbbauFaktor") or 1)
 	if letzterSchlag[spieler] and jetzt - letzterSchlag[spieler] < abklingzeit * 0.8 then
 		return
 	end
@@ -383,7 +469,7 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 
 	-- Kuhle graben. Den Radius bestimmt das Werkzeug in der Hand (siehe Fortschritt.luau).
 	local radius = spieler:GetAttribute("Radius") or Abbau.Radius
-	local _, etwasWeg = graben(spieler, punkt, radius)
+	local _, etwasWeg = graben(spieler, grube, punkt, radius)
 
 	-- Das Werkzeug nutzt sich bei jedem Schlag in den Stein ab
 	if etwasWeg then
@@ -435,8 +521,12 @@ local function dynamitStange(position)
 end
 
 dynamitEvent.OnServerEvent:Connect(function(spieler, punkt)
-	if typeof(punkt) ~= "Vector3" or not GrubeBau.enthaelt(punkt) then
+	local grube = typeof(punkt) == "Vector3" and GrubeBau.finden(punkt)
+	if not grube then
 		meldung(spieler, "Dynamit nur in der Grube!")
+		return
+	end
+	if not darfGraben(spieler, grube) then
 		return
 	end
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
@@ -468,7 +558,8 @@ dynamitEvent.OnServerEvent:Connect(function(spieler, punkt)
 		if not spieler.Parent then
 			return
 		end
-		local bekommen = graben(spieler, punkt, Dynamit.Radius)
+		-- Fähigkeit "Sprengmeister" und Upgrade "Pulverfass" machen das Loch größer
+		local bekommen = graben(spieler, grube, punkt, Dynamit.Radius * math.min(2.5, spieler:GetAttribute("DynamitRadius") or 1))
 		meldung(spieler, "BUMM! +" .. bekommen .. " Steine" .. (if bekommen == 0 then " (Inventar voll?)" else ""))
 	end)
 end)

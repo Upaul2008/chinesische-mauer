@@ -23,6 +23,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local TouchSteuerung = require(script.Parent.TouchSteuerung)
 local Verarbeitung = GameConfig.Verarbeitung
 
 local spieler = Players.LocalPlayer
@@ -170,6 +171,7 @@ fenster.BackgroundTransparency = 0.1
 fenster.Visible = false
 fenster.Parent = oberflaeche
 ecken(fenster, 12)
+TouchSteuerung.fensterAnpassen(fenster) -- passt auch auf kleine Handys
 
 local innen = Instance.new("UIPadding")
 innen.PaddingTop = UDim.new(0, 12)
@@ -217,7 +219,7 @@ for nummer, art in GameConfig.Steinarten do
 	artZeilen[art.Id] = zeile
 end
 local leerHinweis = hinweis("Hinweis", 20, leerSeite)
-leerHinweis.Text = "Aus jedem Stein wird ein Ziegel: erst schmelzen, dann formen, dann abkühlen lassen."
+leerHinweis.Text = "Aus jedem Stein wird ein Ziegel (edle Steine geben mehr): erst schmelzen, dann formen, dann abkühlen lassen."
 local einlegenKnopf = knopf("Einlegen", 44, 30, leerSeite)
 
 -- Seite 2: Schmelzen (schnell tippen)
@@ -309,6 +311,7 @@ mini.BackgroundTransparency = 0.2
 mini.Visible = false
 mini.Parent = oberflaeche
 ecken(mini, 10)
+TouchSteuerung.hudAnpassen(mini)
 
 local miniInnen = Instance.new("UIPadding")
 miniInnen.PaddingTop = UDim.new(0, 6)
@@ -335,6 +338,7 @@ local function zustand()
 	return {
 		Phase = spieler:GetAttribute("WerkbankPhase"), -- nil = Werkbank ist leer
 		Anzahl = spieler:GetAttribute("WerkbankAnzahl") or 0,
+		Ziegel = spieler:GetAttribute("WerkbankZiegel") or spieler:GetAttribute("WerkbankAnzahl") or 0,
 		Art = GameConfig.steinart(spieler:GetAttribute("WerkbankArt") or ""),
 		Start = start,
 		Dauer = dauer,
@@ -594,11 +598,14 @@ local function fensterAktualisieren(z)
 	if welche == "Andere" then
 		andereText.Text = andererText(z)
 	elseif welche == "Leer" then
-		local dabei = steineDabei()
+		local platz = spieler:GetAttribute("OfenPlatz") or Verarbeitung.OfenPlatz
+		local dabei = math.min(steineDabei(), platz)
+		leerHinweis.Text = "In den Ofen passen " .. platz .. " Steine auf einmal (größerer Ofen im Upgrades-Laden). "
+			.. "Aus jedem Stein wird ein Ziegel: erst schmelzen, dann formen, dann abkühlen lassen."
 		einlegenKnopf.BackgroundColor3 = if dabei > 0 then GRUEN else GESPERRT
 		einlegenKnopf.AutoButtonColor = dabei > 0
 		einlegenKnopf.Text = if dabei > 0
-			then "Alle " .. dabei .. " Steine einlegen (ca. " .. zeitText(gesamtDauer(dabei)) .. ")"
+			then dabei .. " Steine einlegen (ca. " .. zeitText(gesamtDauer(dabei)) .. ")"
 			else "Keine Steine dabei"
 	elseif welche == "Schmelzen" then
 		hitzeFuellung.Size = UDim2.new(spiel.Hitze, 0, 1, 0)
@@ -610,7 +617,7 @@ local function fensterAktualisieren(z)
 		formFuellung.Size = UDim2.new(spiel.Fortschritt, 0, 1, 0)
 		pressKnopf.BackgroundColor3 = if spiel.Gehalten then Color3.fromRGB(150, 150, 210) else Color3.fromRGB(110, 110, 160)
 	elseif welche == "Fertig" then
-		fertigTitel.Text = z.Anzahl .. " Ziegel sind fertig!"
+		fertigTitel.Text = z.Ziegel .. " Ziegel sind fertig!"
 		local amTisch = spiel.Station == "Veredelung"
 		for _, veredelung in Verarbeitung.Veredelungen do
 			local k = veredelnKnoepfe[veredelung.Id]
@@ -638,7 +645,7 @@ local function fensterAktualisieren(z)
 		warteFuellung.Size = UDim2.new(anteil, 0, 1, 0)
 		local veredelung = GameConfig.veredelung(phase)
 		warteFuellung.BackgroundColor3 = if veredelung then veredelung.Farbe else Color3.fromRGB(110, 150, 200)
-		warteRest.Text = z.Anzahl .. " Ziegel, fertig in " .. zeitText(z.Uebrig)
+		warteRest.Text = z.Ziegel .. " Ziegel, fertig in " .. zeitText(z.Uebrig)
 	end
 end
 

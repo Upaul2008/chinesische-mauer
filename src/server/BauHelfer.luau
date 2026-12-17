@@ -1,7 +1,19 @@
 -- BauHelfer: kleine Werkzeuge, mit denen die Karten-Skripte Teile bauen.
 -- Wird von MapSetup und Stadt benutzt.
 
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+
 local BauHelfer = {}
+
+-- Alles, was diesen Tag hat, zählt beim Fahren als Straße (dort fährt man schneller, siehe GameConfig.Fahren)
+BauHelfer.STRASSEN_TAG = GameConfig.Tags.Strasse
+function BauHelfer.alsStrasse(teil)
+	CollectionService:AddTag(teil, BauHelfer.STRASSEN_TAG)
+	return teil
+end
 
 -- Feste Zufallszahlen: Die Karte sieht bei jedem Start gleich aus.
 -- Wenn du hier eine andere Zahl einträgst, wird alles anders verteilt.
@@ -51,6 +63,63 @@ function BauHelfer.platteMitLoch(name, mitte, groesse, lochMitte, lochGroesse, f
 	stueck(lx0, lx1, lz1, z1) -- südlich vom Loch
 end
 
+-- Wie platteMitLoch, aber mit mehreren Löchern. loecher = Liste von { Mitte = Vector3, Groesse = Vector3 }.
+-- Die Platte wird in Streifen (entlang X) zerschnitten, jeder Streifen in Stücke zwischen den Löchern.
+-- Die Löcher dürfen sich nicht überlappen.
+function BauHelfer.platteMitLoechern(name, mitte, groesse, loecher, farbe, material, eltern)
+	local x0, x1 = mitte.X - groesse.X / 2, mitte.X + groesse.X / 2
+	local z0, z1 = mitte.Z - groesse.Z / 2, mitte.Z + groesse.Z / 2
+
+	-- Alle X-Kanten der Löcher sind Schnittstellen der Streifen
+	local schnitte = { x0, x1 }
+	for _, loch in loecher do
+		table.insert(schnitte, math.clamp(loch.Mitte.X - loch.Groesse.X / 2, x0, x1))
+		table.insert(schnitte, math.clamp(loch.Mitte.X + loch.Groesse.X / 2, x0, x1))
+	end
+	table.sort(schnitte)
+
+	for i = 1, #schnitte - 1 do
+		local vonX, bisX = schnitte[i], schnitte[i + 1]
+		if bisX - vonX > 0.01 then
+			-- Welche Löcher liegen in diesem Streifen? (nach Z sortiert)
+			local imStreifen = {}
+			local streifenMitte = (vonX + bisX) / 2
+			for _, loch in loecher do
+				if math.abs(streifenMitte - loch.Mitte.X) < loch.Groesse.X / 2 then
+					table.insert(imStreifen, { loch.Mitte.Z - loch.Groesse.Z / 2, loch.Mitte.Z + loch.Groesse.Z / 2 })
+				end
+			end
+			table.sort(imStreifen, function(a, b)
+				return a[1] < b[1]
+			end)
+			local vonZ = z0
+			for _, luecke in imStreifen do
+				if luecke[1] - vonZ > 0.01 then
+					BauHelfer.neuesTeil(
+						name,
+						Vector3.new(bisX - vonX, groesse.Y, luecke[1] - vonZ),
+						Vector3.new(streifenMitte, mitte.Y, (vonZ + luecke[1]) / 2),
+						farbe,
+						material,
+						eltern
+					)
+				end
+				vonZ = math.max(vonZ, luecke[2])
+			end
+			if z1 - vonZ > 0.01 then
+				BauHelfer.neuesTeil(
+					name,
+					Vector3.new(bisX - vonX, groesse.Y, z1 - vonZ),
+					Vector3.new(streifenMitte, mitte.Y, (vonZ + z1) / 2),
+					farbe,
+					material,
+					eltern
+				)
+			end
+		end
+	end
+end
+
 -- Erstellt einen Ordner, damit im Explorer alles ordentlich sortiert ist.
 function BauHelfer.neuerOrdner(name, eltern)
 	local ordner = Instance.new("Folder")
@@ -87,21 +156,58 @@ function BauHelfer.zufallsAuswahl(liste)
 	return liste[BauHelfer.zufall:NextInteger(1, #liste)]
 end
 
--- Ein Stück Straße mit weißem, gestricheltem Mittelstreifen.
+-- Ein Stück Straße: gepflasterte Steinstraße wie im alten China (14. Jahrhundert),
+-- mit etwas dunkleren Randsteinen links und rechts.
 -- mitte = Mittelpunkt, laenge = wie lang, entlangX = true für Ost-West, false für Nord-Süd.
 function BauHelfer.strasse(mitte, laenge, breite, entlangX, eltern)
 	local groesse = if entlangX then Vector3.new(laenge, 0.2, breite) else Vector3.new(breite, 0.2, laenge)
-	BauHelfer.neuesTeil("Asphalt", groesse, Vector3.new(mitte.X, 0.1, mitte.Z), Color3.fromRGB(55, 55, 60), Enum.Material.Asphalt, eltern)
+	BauHelfer.alsStrasse(BauHelfer.neuesTeil("Pflaster", groesse, Vector3.new(mitte.X, 0.1, mitte.Z), Color3.fromRGB(150, 140, 125), Enum.Material.Cobblestone, eltern))
 
-	-- Alle 12 Studs ein 6 Studs langer Strich
-	for abstand = -laenge / 2 + 6, laenge / 2 - 6, 12 do
+	-- Randsteine (man kann darüberlaufen und -fahren)
+	for _, seite in { -1, 1 } do
+		local versatz = seite * (breite / 2 - 0.5)
 		local position = if entlangX
-			then Vector3.new(mitte.X + abstand, 0.22, mitte.Z)
-			else Vector3.new(mitte.X, 0.22, mitte.Z + abstand)
-		local strichGroesse = if entlangX then Vector3.new(6, 0.05, 0.6) else Vector3.new(0.6, 0.05, 6)
-		local strich = BauHelfer.neuesTeil("Mittelstreifen", strichGroesse, position, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, eltern)
-		strich.CanCollide = false
+			then Vector3.new(mitte.X, 0.12, mitte.Z + versatz)
+			else Vector3.new(mitte.X + versatz, 0.12, mitte.Z)
+		local randGroesse = if entlangX then Vector3.new(laenge, 0.2, 1) else Vector3.new(1, 0.2, laenge)
+		local rand = BauHelfer.neuesTeil("Randstein", randGroesse, position, Color3.fromRGB(115, 108, 98), Enum.Material.Slate, eltern)
+		rand.CanCollide = false
+		BauHelfer.alsStrasse(rand)
 	end
+end
+
+-- Schräge Straße von "von" nach "bis" (nur X und Z zählen), z. B. für die Landstraßen.
+-- hoehe = Oberkante des Pflasters (etwas unter 0.2, damit es dort, wo es auf einer anderen Straße
+-- liegt, nicht flimmert). ohneRandVon/ohneRandBis = so viele Studs am Anfang/Ende ohne Randsteine
+-- (an Kreuzungen sollen keine Randsteine quer über die andere Straße laufen).
+function BauHelfer.schraegeStrasse(von, bis, breite, hoehe, eltern, ohneRandVon, ohneRandBis)
+	von = Vector3.new(von.X, 0, von.Z)
+	bis = Vector3.new(bis.X, 0, bis.Z)
+	local laenge = (bis - von).Magnitude
+	local richtung = CFrame.lookAt(von, bis) -- vorne (-Z) zeigt von "von" nach "bis"
+	local pflaster = BauHelfer.neuesTeil("Pflaster", Vector3.new(breite, 0.2, laenge), Vector3.zero, Color3.fromRGB(150, 140, 125), Enum.Material.Cobblestone, eltern)
+	pflaster.CFrame = richtung * CFrame.new(0, hoehe - 0.1, -laenge / 2)
+	BauHelfer.alsStrasse(pflaster)
+	local randVon, randBis = ohneRandVon or 0, ohneRandBis or 0
+	local randLaenge = laenge - randVon - randBis
+	if randLaenge > 1 then
+		for _, seite in { -1, 1 } do
+			local rand = BauHelfer.neuesTeil("Randstein", Vector3.new(1, 0.2, randLaenge), Vector3.zero, Color3.fromRGB(115, 108, 98), Enum.Material.Slate, eltern)
+			rand.CFrame = richtung * CFrame.new(seite * (breite / 2 - 0.5), hoehe - 0.08, -(randVon + randLaenge / 2))
+			rand.CanCollide = false
+			BauHelfer.alsStrasse(rand)
+		end
+	end
+	return pflaster
+end
+
+-- Runder gepflasterter Platz (an Knicken und Kreuzungen der Landstraßen, damit keine Lücken bleiben)
+function BauHelfer.rundePflasterflaeche(mitte, durchmesser, hoehe, eltern)
+	local platz = BauHelfer.neuesTeil("Pflaster", Vector3.new(0.2, durchmesser, durchmesser), Vector3.zero, Color3.fromRGB(150, 140, 125), Enum.Material.Cobblestone, eltern)
+	platz.Shape = Enum.PartType.Cylinder
+	platz.CFrame = CFrame.new(mitte.X, hoehe - 0.1, mitte.Z) * CFrame.Angles(0, 0, math.rad(90))
+	BauHelfer.alsStrasse(platz)
+	return platz
 end
 
 return BauHelfer

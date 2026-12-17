@@ -9,7 +9,14 @@
 --   Skilltree     Skillpunkte und gelernte Fähigkeiten (extra, damit ein Rebirth sie behalten kann)
 --   Upgrades      Stufen aus dem Upgrades-Laden
 --   Rebirths      wie oft der Spieler schon neu angefangen hat
+--   Prestige      Prestige-Stufe, Kaisersiegel, Siegel-Boni, alle Rebirths zusammen
 --   Fahrzeuge     gekaufte Fahrzeuge und welches mit V kommt
+--   Steinbrueche  welche Steinbrüche freigeschaltet sind
+--   Ziele         Statistiken, Tutorial-Schritt, Aufträge und Erfolge (siehe Ziele.luau)
+--   Automatik     Mitarbeiter, Steinlager, Fabriklager, Ziegel in der Fabrik, Fabrik und ihre
+--                 Maschinen (siehe Automatik.speichern). Steine auf Karren und Bändern
+--                 kommen beim Speichern zurück ins Lager.
+--   Position      wo der Spieler zuletzt stand (siehe Aufenthalt.luau)
 --   Mauer         wie viele Abschnitte fertig sind, ihre Steinart und die Ziegel im aktuellen
 --                 Abschnitt (siehe MauerSlots.speichern). Alte Spielstände mit der Liste
 --                 einzelner Plätze werden beim Laden automatisch umgewandelt.
@@ -25,8 +32,8 @@
 -- läuft das Spiel trotzdem weiter. Konnte der Spielstand NICHT geladen werden, wird für
 -- diesen Spieler auch nichts gespeichert. Sonst würde ein leerer Spielstand den echten überschreiben.
 --
--- Die Mauer gibt es im Moment nur einmal für alle. Das Spiel ist für einen Spieler gedacht:
--- Die Mauer wird nur aus dem Spielstand aufgebaut, solange sie noch leer ist.
+-- Jeder Spieler hat seine eigene Mauer auf seiner Parzelle (MauerSlots.luau, Parzellen.luau).
+-- Sie wird beim Betreten aus dem Spielstand aufgebaut und beim Verlassen gespeichert.
 --
 -- In Roblox Studio funktioniert das nur, wenn das Spiel veröffentlicht ist und unter
 -- Spieleinstellungen -> Sicherheit "Studio-Zugriff auf API-Dienste" eingeschaltet ist.
@@ -40,6 +47,10 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Fortschritt = require(script.Parent.Fortschritt)
 local FahrzeugBesitz = require(script.Parent.FahrzeugBesitz)
 local MauerSlots = require(script.Parent.MauerSlots)
+local Ziele = require(script.Parent.Ziele)
+local Meilensteine = require(script.Parent.Meilensteine)
+local Automatik = require(script.Parent.Automatik)
+local Aufenthalt = require(script.Parent.Aufenthalt)
 local Einstellungen = GameConfig.DataStore
 
 ----------------------------------------------------------------------
@@ -123,8 +134,14 @@ local function spielstandSammeln(spieler)
 		Skilltree = Fortschritt.skilltreeSpeichern(spieler),
 		Upgrades = Fortschritt.upgradesSpeichern(spieler),
 		Rebirths = Fortschritt.rebirthsSpeichern(spieler),
+		Steinbrueche = Fortschritt.steinbruecheSpeichern(spieler), -- freigeschaltete Steinbrüche
+		Prestige = Fortschritt.prestigeSpeichern(spieler), -- Prestige-Stufe, Kaisersiegel, Siegel-Boni
 		Fahrzeuge = FahrzeugBesitz.speichern(spieler), -- gekaufte Fahrzeuge
-		Mauer = MauerSlots.speichern(),
+		Mauer = MauerSlots.speichern(spieler),
+		Ziele = Ziele.speichern(spieler), -- Statistiken, Tutorial, Aufträge, Erfolge
+		Meilensteine = Meilensteine.speichern(spieler), -- weitester je gebauter Abschnitt
+		Automatik = Automatik.speichern(spieler), -- Mitarbeiter, Lager, Fabrik
+		Position = Aufenthalt.speichern(spieler), -- wo der Spieler zuletzt stand (dort geht es weiter)
 	}
 
 	-- Steine, die noch in der Werkbank liegen, kommen als Rohsteine zurück ins Inventar
@@ -145,6 +162,9 @@ end
 local function speichern(spieler, stand)
 	if not speicher or not geladen[spieler] then
 		return -- nichts geladen = nichts speichern (sonst wäre der echte Spielstand weg)
+	end
+	if spieler:GetAttribute("TestNichtSpeichern") then
+		return -- Test-Modus: "Diese Sitzung NICHT speichern" ist an (siehe TestBefehleKern.luau)
 	end
 	laufendeSpeicherungen += 1
 	local ok, fehler = pcall(function()
@@ -192,13 +212,24 @@ local function zahlenEintragen(ordner, zahlen)
 	end
 end
 
-local function mauerAufbauen(daten)
-	if not MauerSlots.istLeer() then
-		return -- Mauer ist schon (teilweise) gebaut: nicht überschreiben
+local function mauerAufbauen(spieler, daten)
+	if type(daten) ~= "table" then
+		return
 	end
-	local ziegel = MauerSlots.laden(daten)
+	-- Ziegel, die in den ersten Sekunden vor dem Laden schon gesetzt wurden, kommen obendrauf
+	local schonGesetzt = MauerSlots.speichern(spieler)
+	local ziegel = MauerSlots.laden(spieler, daten)
+	if (schonGesetzt.Abschnitte or 0) == 0 and #schonGesetzt.Aktuell > 0 then
+		for _, lauf in schonGesetzt.Aktuell do
+			local art = GameConfig.steinart(lauf[1])
+			for _ = 1, if art then lauf[2] else 0 do
+				MauerSlots.setzen(spieler, art, false)
+			end
+		end
+		ziegel = MauerSlots.gesamtZiegel(spieler)
+	end
 	if ziegel > 0 then
-		print("[DataStore] Mauer geladen: " .. MauerSlots.fertigeAbschnitte() .. " Abschnitte, " .. ziegel .. " Ziegel")
+		print("[DataStore] Mauer geladen: " .. spieler.Name .. ", " .. MauerSlots.fertigeAbschnitte(spieler) .. " Abschnitte, " .. ziegel .. " Ziegel")
 	end
 end
 
@@ -212,6 +243,7 @@ local function laden(spieler)
 	end
 
 	if not speicher then
+		Ziele.laden(spieler, nil) -- ohne Speicher fängt das Tutorial einfach von vorne an
 		if RunService:IsStudio() and Einstellungen.InStudioSpeichern then
 			meldung(spieler, "Speichern ist aus. Studio: Spieleinstellungen > Sicherheit > API-Zugriff einschalten.")
 		end
@@ -238,6 +270,7 @@ local function laden(spieler)
 
 	if type(stand) ~= "table" then
 		print("[DataStore] Neuer Spieler: " .. spieler.Name)
+		Ziele.laden(spieler, nil) -- neuer Spieler: Tutorial startet
 		return
 	end
 
@@ -256,12 +289,26 @@ local function laden(spieler)
 	-- Alte Spielstände ohne diese Einträge fangen mit der Faust und leerem Skilltree an.
 	Fortschritt.laden(spieler, stand.Werkzeuge, stand.Skilltree, stand.Upgrades)
 	Fortschritt.rebirthsLaden(spieler, stand.Rebirths)
+	Fortschritt.steinbruecheLaden(spieler, stand.Steinbrueche) -- alte Spielstände haben noch keine
+	Fortschritt.prestigeLaden(spieler, stand.Prestige)
 
 	-- Fahrzeuge (alte Spielstände ohne diesen Eintrag haben noch keine)
 	FahrzeugBesitz.laden(spieler, stand.Fahrzeuge)
 
 	-- Mauer
-	mauerAufbauen(stand.Mauer)
+	mauerAufbauen(spieler, stand.Mauer)
+	Meilensteine.laden(spieler, stand.Meilensteine)
+
+	-- Tutorial, Aufträge und Erfolge (alte Spielstände ohne diesen Eintrag bekommen das Tutorial)
+	Ziele.laden(spieler, stand.Ziele)
+	-- Level aus den gesetzten Ziegeln (die stehen in der Statistik, die Ziele gerade geladen hat)
+	Fortschritt.levelPruefen(spieler, true)
+
+	-- Mitarbeiter, Lager und Fabrik (alte Spielstände haben das noch nicht)
+	Automatik.laden(spieler, stand.Automatik)
+
+	-- Dort weitermachen, wo der Spieler zuletzt stand (Rueckkehr.server.luau setzt ihn hin)
+	Aufenthalt.laden(spieler, stand.Position)
 
 	print("[DataStore] Geladen: " .. spieler.Name .. " (" .. (stand.Gold or 0) .. " Gold)")
 	meldung(spieler, "Willkommen zurück! Dein Spielstand ist geladen.")

@@ -64,7 +64,7 @@ local function licht(eltern, farbe, reichweite, helligkeit)
 	l.Name = "Licht"
 	l.Color = farbe
 	l.Range = reichweite
-	l.Brightness = helligkeit
+	l.Brightness = helligkeit * 0.55 -- gedämpft, innen war es zu grell
 	l.Shadows = true
 	l.Parent = eltern
 	return l

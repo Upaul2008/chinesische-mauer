@@ -95,7 +95,12 @@ local function schulterSuchen()
 		local rumpf = figur:FindFirstChild("Torso") -- R6
 		motor = rumpf and rumpf:FindFirstChild("Right Shoulder")
 	end
-	if motor and motor:IsA("Motor6D") and not grundC0[motor] then
+	-- Manche Figuren haben statt Motor6D ein anderes Gelenk (z. B. AnimationConstraint).
+	-- Dann bewegen wir den Arm nicht selbst, sonst gäbe es jedes Bild einen Fehler.
+	if not (motor and motor:IsA("Motor6D")) then
+		return nil
+	end
+	if not grundC0[motor] then
 		grundC0[motor] = motor.C0
 	end
 	return motor

@@ -1,15 +1,17 @@
 -- Läden: Werkzeugladen, Fähigkeiten (Skilltree), Upgrades und Antiquitäten in der Stadt.
 --
 -- Ablauf:
---   1. Vor der Tür jedes Ladens erscheint "Einkaufen" (ein ProximityPrompt, Taste E).
+--   1. Im Laden an der Theke erscheint "Einkaufen" (ein ProximityPrompt, Taste E), an jedem
+--      Ausstellungsstück "Ansehen" (beides öffnet das Ladenfenster, siehe Ladeneinrichtung.luau).
 --   2. Der Server sagt dem Client über "LadenOeffnen", welches Fenster er zeigen soll.
 --   3. Klickt der Spieler im Fenster auf einen Knopf, schickt der Client "LadenAktion":
 --        "WerkzeugKaufen", Id   -> Hacke freischalten oder eine neue kaufen
 --        "Ausruesten", Id       -> anderes Werkzeug in die Hand nehmen
 --        "WerkzeugUpgraden", Id -> Werkzeug eine Stufe verbessern
 --        "DynamitKaufen", "1"   -> so viele Stangen Dynamit kaufen ("1" oder "10")
---        "PunktKaufen"          -> Skillpunkt für Gold kaufen
+--        "PunktKaufen"          -> geht nicht mehr (Skillpunkte gibt es für Level), gibt nur einen Hinweis
 --        "Lernen", Id           -> Fähigkeit im Skilltree lernen
+--        "Rune", Id             -> Rune auf dem Werkzeug in der Hand eine Stufe höher (Werkzeugladen)
 --        "UpgradeKaufen", Id    -> Upgrade eine Stufe höher
 --        "Verkaufen", Id        -> Funde dieser Sorte verkaufen (ohne Id: alle Funde)
 --        "Daten"                -> "Schick mir bitte meine Daten" (beim Start des Clients)
@@ -24,6 +26,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
 local Fortschritt = require(script.Parent.Fortschritt)
 
 local REICHWEITE = 14 -- so nah (in Studs) muss man an der Ladentür stehen
@@ -81,13 +84,19 @@ local function eingangVorbereiten(eingang)
 	if not name or not eingang:IsA("BasePart") or eingang:FindFirstChild("Einkaufen") then
 		return
 	end
+	-- Ausstellungsstücke im Laden haben eigene Texte (Attribute Anzeige, Aktion, PromptWeite),
+	-- die Theke zeigt einfach "Einkaufen" und den Namen des Ladens.
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "Einkaufen"
-	prompt.ActionText = "Einkaufen"
-	prompt.ObjectText = name
+	prompt.ActionText = eingang:GetAttribute("Aktion") or "Einkaufen"
+	prompt.ObjectText = eingang:GetAttribute("Anzeige") or name
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.MaxActivationDistance = 10
+	prompt.MaxActivationDistance = eingang:GetAttribute("PromptWeite") or 10
 	prompt.RequiresLineOfSight = false
+	local versatz = eingang:GetAttribute("PromptVersatz") -- z. B. bei Ausstellungsstücken mit Schild vorne
+	if typeof(versatz) == "Vector2" then
+		prompt.UIOffset = versatz
+	end
 	prompt.Parent = eingang
 
 	prompt.Triggered:Connect(function(spieler)
@@ -136,10 +145,14 @@ local function fundeVerkaufen(spieler, fundId)
 			anzahl.Value = 0
 		end
 	end
+	-- Fähigkeit "Feilschen" und Upgrade "Händlerwaage": Funde bringen mehr
+	erloes = math.floor(erloes * (spieler:GetAttribute("FundWert") or 1) + 0.5)
 	if stueck == 0 then
 		return false, "Du hast nichts zum Verkaufen. Funde gibt's beim Graben in der Grube."
 	end
 	gold.Value += erloes
+	Statistik.zaehlen(spieler, "FundeVerkauft", stueck)
+	Statistik.zaehlen(spieler, "GoldVerdient", erloes)
 	return true, stueck .. (if stueck == 1 then " Fund" else " Funde") .. " verkauft: +" .. erloes .. " Gold!"
 end
 
@@ -164,7 +177,10 @@ ladenAktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 	letzteAktion[spieler] = jetzt
 
 	local ok, text
-	if aktion == "WerkzeugKaufen" or aktion == "Ausruesten" or aktion == "WerkzeugUpgraden" or aktion == "DynamitKaufen" then
+	if aktion == "Wegpacken" then
+		-- Werkzeug wegpacken/auspacken geht überall (Taste X)
+		ok, text = Fortschritt.wegpacken(spieler)
+	elseif aktion == "WerkzeugKaufen" or aktion == "Ausruesten" or aktion == "WerkzeugUpgraden" or aktion == "DynamitKaufen" or aktion == "Rune" then
 		if not amLaden(spieler, "Werkzeuge") then
 			meldung(spieler, "Geh näher an den Werkzeugladen.")
 			return
@@ -175,6 +191,8 @@ ladenAktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 			ok, text = Fortschritt.werkzeugUpgraden(spieler, id)
 		elseif aktion == "DynamitKaufen" then
 			ok, text = Fortschritt.dynamitKaufen(spieler, tonumber(id))
+		elseif aktion == "Rune" then
+			ok, text = Fortschritt.runeKaufen(spieler, id)
 		else
 			ok, text = Fortschritt.werkzeugAusruesten(spieler, id)
 		end
@@ -215,7 +233,7 @@ Players.PlayerRemoving:Connect(function(spieler)
 end)
 
 ----------------------------------------------------------------------
--- Nur in Studio: Taste H gibt 1000 Gold, damit man die Läden schnell testen kann
+-- Nur in Studio: Taste H gibt Gold (GameConfig.Test.GoldMenge), damit man die Läden schnell testen kann
 ----------------------------------------------------------------------
 
 testGoldEvent.OnServerEvent:Connect(function(spieler)
@@ -224,8 +242,9 @@ testGoldEvent.OnServerEvent:Connect(function(spieler)
 	end
 	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
 	if gold then
-		gold.Value += 1000
-		meldung(spieler, "Test-Modus: +1000 Gold")
+		local menge = GameConfig.Test.GoldMenge or 1000
+		gold.Value += menge
+		meldung(spieler, "Test-Modus: +" .. menge .. " Gold")
 	end
 end)
 

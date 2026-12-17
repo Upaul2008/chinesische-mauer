@@ -19,6 +19,8 @@ local BauHelfer = require(script.Parent.BauHelfer)
 local Stadt = require(script.Parent.Stadt)
 local Grube = require(script.Parent.Grube)
 local Werkstatt = require(script.Parent.Werkstatt)
+local Ausschmueckung = require(script.Parent.Ausschmueckung)
+local Landstrassen = require(script.Parent.Landstrassen)
 
 -- Werkzeuge zum Bauen (siehe BauHelfer.luau)
 local zufall = BauHelfer.zufall
@@ -107,6 +109,15 @@ end
 
 local karte = neuerOrdner("Karte", workspace)
 
+-- Jede Parzelle hat von jedem Steinbruch eine eigene Grube (siehe Grube.luau, GameConfig.Parzellen)
+local Parzellen = GameConfig.Parzellen
+local gruben = {}
+for parzelle = 1, Parzellen.Anzahl do
+	for _, bruch in GameConfig.Steinbrueche do
+		table.insert(gruben, Grube.neu(bruch, parzelle))
+	end
+end
+
 ----------------------------------------------------------------------
 -- Boden, Fluss, Brücke und Straße
 ----------------------------------------------------------------------
@@ -116,7 +127,7 @@ local flussBreite = GameConfig.FlussBreite
 local strassenBreite = GameConfig.StrassenBreite
 local westRand = Zonen.Steinbruch.Position.X - 100 -- westliches Ende der Karte
 local ostRand = Zonen.Mauer.Position.X + 100 -- östliches Ende der Karte
-local kartenTiefe = 600 -- Ausdehnung von Nord nach Süd (Z)
+local kartenTiefe = GameConfig.KartenTiefe -- Ausdehnung von Nord nach Süd (Z), Platz für alle Parzellen
 local grasFarbe = Color3.fromRGB(106, 140, 72)
 
 -- Erstellt ein Stück Wiese zwischen zwei X-Werten. Oberkante liegt bei Y = 0.
@@ -133,14 +144,17 @@ local function wiese(name, vonX, bisX)
 end
 
 -- Zwei Wiesen: eine westlich und eine östlich vom Fluss.
--- In der westlichen ist ein Loch für die Grube im Steinbruch.
+-- In der westlichen sind Löcher für die Gruben der Steinbrüche.
 local bodenWestBisX = flussX - flussBreite / 2
-BauHelfer.platteMitLoch(
+local grubenLoecher = {}
+for _, grube in gruben do
+	table.insert(grubenLoecher, { Mitte = grube.Mitte, Groesse = grube:lochMitWand() })
+end
+BauHelfer.platteMitLoechern(
 	"BodenWest",
 	Vector3.new((westRand + bodenWestBisX) / 2, -5, 0),
 	Vector3.new(bodenWestBisX - westRand, 10, kartenTiefe),
-	Zonen.Steinbruch.Position,
-	Grube.lochMitWand(),
+	grubenLoecher,
 	grasFarbe,
 	Enum.Material.Grass,
 	karte
@@ -169,14 +183,14 @@ local brueckenLaenge = flussBreite + 20 -- liegt auf beiden Seiten 10 Studs auf
 local brueckenBreite = strassenBreite + 2
 local holz = Color3.fromRGB(125, 85, 50)
 
-neuesTeil(
+BauHelfer.alsStrasse(neuesTeil(
 	"Fahrbahn",
 	Vector3.new(brueckenLaenge, 1, brueckenBreite),
 	Vector3.new(flussX, -0.2, 0), -- Oberkante bei 0.3, fast genau auf Straßenhöhe
 	holz,
 	Enum.Material.WoodPlanks,
 	brueckeOrdner
-)
+))
 for _, seite in { -1, 1 } do
 	-- Geländer links und rechts
 	neuesTeil(
@@ -200,7 +214,7 @@ for _, seite in { -1, 1 } do
 	end
 end
 
--- Die Hauptstraße aus Asphalt, mit weißem Mittelstreifen.
+-- Die Hauptstraße: gepflasterte Steinstraße (siehe BauHelfer.strasse).
 -- Breit genug, damit später Autos darauf fahren können.
 local strasseOrdner = neuerOrdner("Strasse", karte)
 
@@ -208,10 +222,26 @@ local function strasse(vonX, bisX)
 	BauHelfer.strasse(Vector3.new((vonX + bisX) / 2, 0, 0), bisX - vonX, strassenBreite, true, strasseOrdner)
 end
 
-local strassenStart = Zonen.Steinbruch.Position.X + Zonen.Steinbruch.Groesse.X / 2
-local strassenEnde = Zonen.Mauer.Position.X - 20
-strasse(strassenStart, flussX - brueckenLaenge / 2) -- vom Steinbruch bis zur Brücke
+local strassenStart = Parzellen.SammelStrasseWestX - strassenBreite / 2
+local strassenEnde = Parzellen.SammelStrasseOstX - strassenBreite / 2
+strasse(strassenStart, flussX - brueckenLaenge / 2) -- von den Steinbrüchen bis zur Brücke
 strasse(flussX + brueckenLaenge / 2, strassenEnde) -- von der Brücke durch die Stadt zur Mauer
+
+-- Zwei Sammelstraßen von Nord nach Süd: Im Westen verbindet eine alle Steinbruch-Reihen mit der
+-- Hauptstraße, im Osten eine alle Mauerspuren.
+local ersteZ = GameConfig.parzelleZ(1)
+local letzteZ = GameConfig.parzelleZ(Parzellen.Anzahl)
+do
+	local vonZ = ersteZ + Parzellen.ReiheStrasseVersatz - strassenBreite / 2
+	local bisZ = letzteZ + Parzellen.ReiheStrasseVersatz + strassenBreite / 2
+	BauHelfer.strasse(Vector3.new(Parzellen.SammelStrasseWestX, 0, (vonZ + bisZ) / 2), bisZ - vonZ, strassenBreite, false, strasseOrdner)
+	vonZ, bisZ = ersteZ - strassenBreite / 2, letzteZ + strassenBreite / 2
+	BauHelfer.strasse(Vector3.new(Parzellen.SammelStrasseOstX, 0, (vonZ + bisZ) / 2), bisZ - vonZ, strassenBreite, false, strasseOrdner)
+end
+
+-- Jede Parzelle hat eine eigene Brücke über den Fluss und eine Landstraße zur Stadt
+-- (außer der Parzelle direkt an der Hauptstraße, siehe Landstrassen.luau)
+Landstrassen.bauen(karte)
 
 ----------------------------------------------------------------------
 -- Spawn: Hier erscheint der Spieler, direkt neben dem Steinbruch
@@ -230,48 +260,146 @@ spawn.TopSurface = Enum.SurfaceType.Smooth
 spawn.Parent = karte
 
 ----------------------------------------------------------------------
--- ZONE 1: Steinbruch
--- Grauer Felsboden mit großen Felsen am Rand und einer Grube zum Abbauen in der Mitte.
+-- ZONE 1: Steinbrüche
+-- Felsboden mit großen Felsen am Rand und einer Grube zum Abbauen in der Mitte.
+-- Der alte Steinbruch liegt am Ende der Hauptstraße. Die neuen liegen nördlich und südlich
+-- der Hauptstraße, jeweils mit einer eigenen Zufahrt. Gesperrte haben einen Zaun um die Grube,
+-- an dem man sie freischaltet (siehe Steinbrueche.server.luau).
 ----------------------------------------------------------------------
 
 local steinbruch = Zonen.Steinbruch
-local steinbruchOrdner = neuerOrdner("Steinbruch", karte)
-
--- Felsboden (mit Loch für die Grube)
-BauHelfer.platteMitLoch(
-	"Felsboden",
-	steinbruch.Position + Vector3.new(0, 0.15, 0),
-	Vector3.new(steinbruch.Groesse.X, 0.3, steinbruch.Groesse.Z),
-	steinbruch.Position,
-	Grube.lochMitWand(),
-	Color3.fromRGB(110, 108, 104),
-	Enum.Material.Slate,
-	steinbruchOrdner
-)
-
--- Felswände: große Felsbrocken an der Nord-, Süd- und Westseite.
--- Die Ostseite bleibt offen, damit man vom Weg aus hineinlaufen kann.
-local randOrdner = neuerOrdner("Felswand", steinbruchOrdner)
 local halbeBreite = steinbruch.Groesse.X / 2
 local halbeLaenge = steinbruch.Groesse.Z / 2
+local zufahrten = {} -- { x, vonZ, bisZ } für die Natur-Sperrbereiche
 
-local function felsbrocken(x, z)
-	zufallsStein("Felsbrocken", steinbruch.Position + Vector3.new(x, 0, z), 8, 16, randOrdner)
+-- Zaun um eine gesperrte Grube. Die Seite zur Straße hat das Schild zum Freischalten.
+-- Ist der Steinbruch freigeschaltet, macht der Client den Zaun für dich durchsichtig und durchlässig.
+local function zaunBauen(grube, strassenSeite, ordner)
+	local bruch = grube.Bruch
+	local zaun = neuerOrdner("Zaun", ordner)
+	local loch = grube:lochMitWand()
+	local abstand = 2.5
+	local breite, laenge = loch.X + abstand * 2, loch.Z + abstand * 2
+	local hoehe = 8
+	local holz = Color3.fromRGB(115, 80, 50)
+	local seiten = {
+		{ Vector3.new(0, 0, -laenge / 2), Vector3.new(breite, hoehe, 0.6), -1 },
+		{ Vector3.new(0, 0, laenge / 2), Vector3.new(breite, hoehe, 0.6), 1 },
+		{ Vector3.new(-breite / 2, 0, 0), Vector3.new(0.6, hoehe, laenge), 0 },
+		{ Vector3.new(breite / 2, 0, 0), Vector3.new(0.6, hoehe, laenge), 0 },
+	}
+	for _, seite in seiten do
+		local teil = neuesTeil("Zaun", seite[2], grube.Mitte + seite[1] + Vector3.new(0, hoehe / 2, 0), holz, Enum.Material.WoodPlanks, zaun)
+		teil.Transparency = 0.15
+		teil:SetAttribute("SteinbruchId", bruch.Id)
+		teil:SetAttribute("Parzelle", grube.Parzelle)
+		CollectionService:AddTag(teil, "SteinbruchZaun")
+
+		if seite[3] == strassenSeite then
+			-- Schild und Knopf zum Freischalten auf der Straßenseite
+			local tafel = Instance.new("SurfaceGui")
+			tafel.Name = "Tafel"
+			tafel.Face = if strassenSeite > 0 then Enum.NormalId.Back else Enum.NormalId.Front
+			tafel.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			tafel.PixelsPerStud = 30
+			tafel.Parent = teil
+			local text = Instance.new("TextLabel")
+			text.Size = UDim2.fromScale(1, 1)
+			text.BackgroundTransparency = 1
+			text.TextScaled = true
+			text.Font = Enum.Font.GothamBold
+			text.TextColor3 = Color3.fromRGB(255, 235, 190)
+			text.TextStrokeTransparency = 0.3
+			text.RichText = true
+			local bedingung = if (bruch.BrauchtRebirths or 0) > 0 then " · ab " .. bruch.BrauchtRebirths .. " Rebirth" else ""
+			text.Text = "GESPERRT: " .. bruch.Name .. "\n" .. bruch.Preis .. " Gold" .. bedingung
+			text.Parent = tafel
+
+			local knopf = Instance.new("ProximityPrompt")
+			knopf.Name = "Freischalten"
+			knopf.ActionText = "Freischalten (" .. bruch.Preis .. " Gold)"
+			knopf.ObjectText = bruch.Name
+			knopf.HoldDuration = 0.6
+			knopf.MaxActivationDistance = 12
+			knopf.RequiresLineOfSight = false
+			knopf.KeyboardKeyCode = Enum.KeyCode.E
+			knopf.Parent = teil
+		end
+	end
 end
 
-for x = -halbeBreite, halbeBreite, 10 do
-	felsbrocken(x, -halbeLaenge) -- Nordseite
-	felsbrocken(x, halbeLaenge) -- Südseite
+-- Schild am Anfang jeder Parzelle: Wem gehört sie? (Parzellen.server.luau schreibt den Namen hinein)
+local function parzellenSchild(parzelle, position, ordner)
+	local farbe = Parzellen.Farben[parzelle] or Color3.new(1, 1, 1)
+	local pfahl = neuesTeil("Parzellenpfahl", Vector3.new(1, 9, 1), position + Vector3.new(0, 4.5, 0), Color3.fromRGB(120, 30, 30), Enum.Material.Wood, ordner)
+	local fahne = neuesTeil("Parzellenfahne", Vector3.new(0.2, 3, 5), position + Vector3.new(0, 7.5, 2.6), farbe, Enum.Material.Fabric, ordner)
+	fahne.CanCollide = false
+	pfahl:SetAttribute("Parzelle", parzelle)
+	CollectionService:AddTag(pfahl, "ParzellenSchild")
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Besitzer"
+	gui.Size = UDim2.fromOffset(260, 56)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 7, 0)
+	gui.MaxDistance = 260
+	gui.Parent = pfahl
+	local text = Instance.new("TextLabel")
+	text.Name = "Text"
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.GothamBold
+	text.TextScaled = true
+	text.TextColor3 = farbe:Lerp(Color3.new(1, 1, 1), 0.45)
+	text.TextStrokeTransparency = 0
+	text.Text = "Parzelle " .. parzelle .. ": frei"
+	text.Parent = gui
+	return pfahl
 end
-for z = -halbeLaenge + 10, halbeLaenge - 10, 10 do
-	felsbrocken(-halbeBreite, z) -- Westseite
+
+for parzelle = 1, Parzellen.Anzahl do
+	local reiheOrdner = neuerOrdner("Steinbrueche_" .. parzelle, karte)
+	local reiheZ = GameConfig.parzelleZ(parzelle)
+	local strasseZ = reiheZ + Parzellen.ReiheStrasseVersatz
+	local westX = GameConfig.Steinbrueche[1].Position.X - GameConfig.Steinbrueche[1].Groesse.X / 2 - 6
+	-- Straße der Reihe: vom Alten Steinbruch bis zur Sammelstraße
+	BauHelfer.strasse(Vector3.new((westX + Parzellen.SammelStrasseWestX) / 2, 0, strasseZ), Parzellen.SammelStrasseWestX - westX, strassenBreite - 4, true, reiheOrdner)
+	table.insert(zufahrten, { westX, Parzellen.SammelStrasseWestX, strasseZ - strassenBreite / 2, strasseZ + strassenBreite / 2 })
+	parzellenSchild(parzelle, Vector3.new(Parzellen.SammelStrasseWestX - 14, 0, strasseZ + strassenBreite / 2 + 2), reiheOrdner)
+
+	for nummer, bruch in GameConfig.Steinbrueche do
+		local grube = Grube.von(bruch.Id, parzelle)
+		local mitte = grube.Mitte
+		local ordner = neuerOrdner(bruch.Id, reiheOrdner)
+		local hb, hl = bruch.Groesse.X / 2, bruch.Groesse.Z / 2
+
+		-- Felsboden (mit Loch für die Grube)
+		BauHelfer.platteMitLoch("Felsboden", mitte + Vector3.new(0, 0.15, 0), Vector3.new(bruch.Groesse.X, 0.3, bruch.Groesse.Z), mitte, grube:lochMitWand(), bruch.Boden, Enum.Material.Slate, ordner)
+
+		-- Felsbrocken am Nordrand (die Straße läuft im Süden), am Anfang und Ende der Reihe auch an der Seite
+		local randOrdner = neuerOrdner("Felswand", ordner)
+		local function felsbrocken(x, z)
+			local brocken = zufallsStein("Felsbrocken", mitte + Vector3.new(x, 0, z), 8, 16, randOrdner)
+			if nummer > 1 then
+				for _, teil in brocken:GetChildren() do
+					teil.Color = bruch.Fels:Lerp(Color3.new(0, 0, 0), zufall:NextNumber(0, 0.25))
+				end
+			end
+		end
+		for x = -hb, hb, 12 do
+			felsbrocken(x, -hl)
+		end
+		if nummer == 1 then
+			for z = -hl + 12, hl - 12, 12 do
+				felsbrocken(-hb, z)
+			end
+		end
+
+		-- Die Grube in der Mitte: hier baut der Spieler Stein ab (siehe Grube.luau)
+		grube:bauen(ordner)
+		if bruch.Preis > 0 then
+			zaunBauen(grube, 1, ordner)
+		end
+	end
 end
-
--- Die Grube in der Mitte des Steinbruchs: hier baut der Spieler Stein ab (siehe Grube.luau)
-Grube.bauen(steinbruchOrdner)
-
-neuesSchild("Steinbruch", steinbruch.Position + Vector3.new(halbeBreite - 5, 14, 0), steinbruchOrdner)
-
 ----------------------------------------------------------------------
 -- ZONE 2: Verarbeitungsbereich
 -- Die Werkstatt auf dem Stadtplatz, in der Stein zu Ziegeln wird.
@@ -280,15 +408,15 @@ neuesSchild("Steinbruch", steinbruch.Position + Vector3.new(halbeBreite - 5, 14,
 local verarbeitung = Zonen.Verarbeitung
 local verarbeitungOrdner = neuerOrdner("Verarbeitung", karte)
 
--- Gepflasterter Stadtplatz rund um die Werkstatt
-neuesTeil(
+-- Gepflasterter Stadtplatz rund um die Werkstatt (zählt beim Fahren als Straße)
+BauHelfer.alsStrasse(neuesTeil(
 	"Stadtplatz",
 	Vector3.new(verarbeitung.Groesse.X + 20, 0.25, verarbeitung.Groesse.Z + 20),
 	verarbeitung.Position + Vector3.new(0, 0.125, 0),
 	Color3.fromRGB(175, 165, 150),
 	Enum.Material.Cobblestone,
 	verarbeitungOrdner
-)
+))
 
 -- Holzboden
 neuesTeil(
@@ -310,6 +438,10 @@ Werkstatt.bauen(verarbeitungOrdner)
 Stadt.bauen(karte)
 local stadt = Zonen.Stadt
 
+-- Deko für die ganze Karte: Stadtplatz, Stadttore, Fluss, Lager, Bauernhof, Garten,
+-- Tempel, Berge und mehr Natur (siehe Ausschmueckung.luau)
+Ausschmueckung.bauen(karte)
+
 ----------------------------------------------------------------------
 -- ZONE 3: Mauer-Baustelle
 -- Die Mauer selbst (endlos, mit Wachtürmen, Wiese und Straße nach Osten)
@@ -329,11 +461,31 @@ local naturOrdner = neuerOrdner("Natur", karte)
 local sperrBereiche = {
 	{ strassenStart - 10, strassenEnde + 10, -strassenBreite, strassenBreite }, -- Straße mit Rand
 	{ flussX - flussBreite / 2 - 4, flussX + flussBreite / 2 + 4, -kartenTiefe, kartenTiefe }, -- Fluss
-	{ steinbruch.Position.X - halbeBreite - 10, steinbruch.Position.X + halbeBreite + 10, -halbeLaenge - 10, halbeLaenge + 10 }, -- Steinbruch
+	{ steinbruch.Position.X - halbeBreite - 20, Parzellen.SammelStrasseWestX + 12, ersteZ - 60, letzteZ + 70 }, -- alle Steinbruch-Reihen
+	{ Parzellen.SammelStrasseOstX - 12, Parzellen.SammelStrasseOstX + 12, ersteZ - 10, letzteZ + 10 }, -- Sammelstraße an der Mauer
 	{ stadt.Position.X - stadt.Groesse.X / 2 - 10, stadt.Position.X + stadt.Groesse.X / 2 + 10, -stadt.Groesse.Z / 2 - 10, stadt.Groesse.Z / 2 + 10 }, -- Stadt
-	{ mauerStrecke.StartX - mauerStrecke.TurmBreite - 10, ostRand + 10, mauerStrecke.MitteZ - 15, 14 }, -- Mauer mit Straße daneben
+	{ mauerStrecke.StartX - mauerStrecke.TurmBreite - 10, ostRand + 10, ersteZ + mauerStrecke.MitteZ - 15, letzteZ + 14 }, -- alle Mauerspuren
 	{ GameConfig.Rebirth.AltarPosition.X - 12, GameConfig.Rebirth.AltarPosition.X + 12, GameConfig.Rebirth.AltarPosition.Z - 12, GameConfig.Rebirth.AltarPosition.Z + 12 }, -- Rebirth-Altar
 }
+-- Die Fabrikhallen der Parzellen mit ihrer Zufahrt bis zur Sammelstraße (Fabrik.server.luau)
+for _, bereich in GameConfig.fabrikSperrBereiche() do
+	table.insert(sperrBereiche, bereich)
+end
+
+-- Die Straßen der Steinbruch-Reihen
+for _, zufahrt in zufahrten do
+	table.insert(sperrBereiche, { zufahrt[1] - 2, zufahrt[2] + 2, zufahrt[3] - 2, zufahrt[4] + 2 })
+end
+
+-- Brücken und Landstraßen der Parzellen
+for _, bereich in Landstrassen.sperrBereiche() do
+	table.insert(sperrBereiche, bereich)
+end
+
+-- Plätze, die die Ausschmückung belegt (Bauernhof, Garten, Tempel, Lager ...)
+for _, bereich in Ausschmueckung.sperrBereiche() do
+	table.insert(sperrBereiche, bereich)
+end
 
 local function istFrei(x, z)
 	for _, bereich in sperrBereiche do
@@ -397,7 +549,7 @@ local function nadelbaum(ort, eltern)
 	end
 end
 
--- Busch: zwei flache Kugeln
+-- Busch: zwei flache Kugeln. Man kann (und fährt) durch Büsche hindurch, wie bei der übrigen Deko.
 local function busch(ort, eltern)
 	local modell = Instance.new("Model")
 	modell.Name = "Busch"
@@ -407,6 +559,7 @@ local function busch(ort, eltern)
 		local groesse = zufall:NextNumber(2.5, 4.5)
 		local kugel = neuesTeil("Blaetter", Vector3.new(groesse, groesse * 0.7, groesse), ort + Vector3.new(zufall:NextNumber(-1, 1), groesse * 0.3, zufall:NextNumber(-1, 1)), farbe, Enum.Material.Grass, modell)
 		kugel.Shape = Enum.PartType.Ball
+		kugel.CanCollide = false
 	end
 end
 
@@ -460,5 +613,22 @@ while gepflanzt < GameConfig.AnzahlBlumen do
 		gepflanzt += 1
 	end
 end
+
+-- Die Schilder an den Parzellen zeigen, wem sie gerade gehören
+local ParzellenVergabe = require(script.Parent.Parzellen)
+local function schilderAktualisieren()
+	for _, pfahl in CollectionService:GetTagged("ParzellenSchild") do
+		local nummer = pfahl:GetAttribute("Parzelle")
+		local besitzer = nummer and ParzellenVergabe.besitzer(nummer)
+		local gui = pfahl:FindFirstChild("Besitzer")
+		local text = gui and gui:FindFirstChild("Text")
+		if text then
+			text.Text = "Parzelle " .. nummer .. ": " .. (besitzer and besitzer.DisplayName or "frei")
+		end
+	end
+end
+ParzellenVergabe.Zugewiesen.Event:Connect(schilderAktualisieren)
+ParzellenVergabe.Freigegeben.Event:Connect(schilderAktualisieren)
+schilderAktualisieren()
 
 print("[MapSetup] Karte gebaut: Steinbruch, Fluss mit Brücke, Stadt mit Werkbank, Mauer-Baustelle, Natur")

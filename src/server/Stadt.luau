@@ -7,18 +7,17 @@
 --   - Auch an der Außenseite der äußeren Straßen stehen Häuser.
 --   - Ein Block ist der Stadtplatz mit der Werkbank (wird in MapSetup gebaut).
 --
--- Es gibt 5 Haustypen. Jeder bekommt zufällig Größe und Farbe:
---   1. Einfamilienhaus   (1 Stockwerk, Spitzdach, Schornstein)
---   2. Stadthaus         (2 Stockwerke, Flachdach)
---   3. Mehrfamilienhaus  (4 Stockwerke, Balkone)
---   4. Hochhaus          (6 bis 8 Stockwerke)
---   5. Fachwerkhaus      (2 Stockwerke, oberes Stockwerk steht vor, Spitzdach)
+-- Die Wohnhäuser sind im chinesischen Stil und werden in HausBau.luau gebaut
+-- (Wohnhaus, Teehaus, Kaufmannshaus, Hofhaus, Pagode).
 
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
+local Deko = require(script.Parent.Deko)
+local HausBau = require(script.Parent.HausBau)
+local Ladeneinrichtung = require(script.Parent.Ladeneinrichtung)
+local KasinoBau = require(script.Parent.KasinoBau)
 
 local neuesTeil = BauHelfer.neuesTeil
 local neuerOrdner = BauHelfer.neuerOrdner
@@ -159,166 +158,46 @@ local function spitzdach(modell, basis, breite, tiefe, wandHoehe, dachHoehe, far
 end
 
 ----------------------------------------------------------------------
--- Die 5 Haustypen
--- Jeder Typ bekommt: modell, basis (Position und Richtung), maxBreite, maxTiefe
-----------------------------------------------------------------------
-
-local HausTypen = {}
-
--- 1. Einfamilienhaus: 1 Stockwerk, Spitzdach, Schornstein
-function HausTypen.Einfamilienhaus(modell, basis, maxBreite, maxTiefe)
-	local breite = zufall:NextInteger(16, math.min(22, maxBreite))
-	local tiefe = zufall:NextInteger(14, math.min(20, maxTiefe))
-	local hoehe = 10
-	local dachFarbe = zufallsAuswahl(dachFarben)
-	waende(modell, basis, breite, tiefe, hoehe, zufallsAuswahl(wandFarben))
-	tuer(modell, basis)
-	fenster(modell, basis, breite, tiefe, 1)
-	spitzdach(modell, basis, breite, tiefe, hoehe, 6, dachFarbe)
-	lokalesTeil("Schornstein", Vector3.new(2, 6, 2), basis, CFrame.new(breite / 3, hoehe + 4, tiefe * 0.7), Color3.fromRGB(130, 70, 55), Enum.Material.Brick, modell)
-end
-
--- 2. Stadthaus: 2 Stockwerke, Flachdach
-function HausTypen.Stadthaus(modell, basis, maxBreite, maxTiefe)
-	local breite = zufall:NextInteger(18, math.min(26, maxBreite))
-	local tiefe = zufall:NextInteger(16, math.min(24, maxTiefe))
-	local stockwerke = 2
-	local farbe = zufallsAuswahl(wandFarben)
-	waende(modell, basis, breite, tiefe, stockwerke * STOCKWERK, farbe)
-	tuer(modell, basis)
-	fenster(modell, basis, breite, tiefe, stockwerke)
-	stockwerkStreifen(modell, basis, breite, tiefe, stockwerke, farbe:Lerp(Color3.new(0, 0, 0), 0.2))
-	flachdach(modell, basis, breite, tiefe, stockwerke * STOCKWERK, false)
-end
-
--- 3. Mehrfamilienhaus: 4 Stockwerke mit Balkonen an der Vorderseite
-function HausTypen.Mehrfamilienhaus(modell, basis, maxBreite, maxTiefe)
-	local breite = zufall:NextInteger(22, math.min(28, maxBreite))
-	local tiefe = zufall:NextInteger(20, math.min(26, maxTiefe))
-	local stockwerke = 4
-	local farbe = zufallsAuswahl(wandFarben)
-	waende(modell, basis, breite, tiefe, stockwerke * STOCKWERK, farbe)
-	tuer(modell, basis)
-	fenster(modell, basis, breite, tiefe, stockwerke)
-	stockwerkStreifen(modell, basis, breite, tiefe, stockwerke, farbe:Lerp(Color3.new(0, 0, 0), 0.2))
-	flachdach(modell, basis, breite, tiefe, stockwerke * STOCKWERK, true)
-
-	-- Balkone: ab dem 2. Stockwerk, links und rechts von der Mitte
-	local balkonFarbe = Color3.fromRGB(90, 90, 95)
-	for stock = 2, stockwerke do
-		local y = (stock - 1) * STOCKWERK + 0.2
-		for _, x in { -breite / 4, breite / 4 } do
-			lokalesTeil("Balkon", Vector3.new(6, 0.4, 2.5), basis, CFrame.new(x, y, -1.25), balkonFarbe, Enum.Material.Concrete, modell)
-			lokalesTeil("Gelaender", Vector3.new(6, 1.5, 0.2), basis, CFrame.new(x, y + 0.95, -2.4), balkonFarbe, Enum.Material.Metal, modell)
-		end
-	end
-end
-
--- 4. Hochhaus: 6 bis 8 Stockwerke, mit Antenne auf dem Dach
-function HausTypen.Hochhaus(modell, basis, maxBreite, maxTiefe)
-	local breite = zufall:NextInteger(18, math.min(24, maxBreite))
-	local tiefe = zufall:NextInteger(18, math.min(24, maxTiefe))
-	local stockwerke = zufall:NextInteger(6, 8)
-	local hoehe = stockwerke * STOCKWERK
-	local farbe = zufallsAuswahl(hochhausFarben)
-	waende(modell, basis, breite, tiefe, hoehe, farbe)
-	tuer(modell, basis)
-	fenster(modell, basis, breite, tiefe, stockwerke)
-	stockwerkStreifen(modell, basis, breite, tiefe, stockwerke, farbe:Lerp(Color3.new(1, 1, 1), 0.3))
-	flachdach(modell, basis, breite, tiefe, hoehe, true)
-	lokalesTeil("Antenne", Vector3.new(0.4, 10, 0.4), basis, CFrame.new(-breite / 4, hoehe + 5.6, tiefe / 2), Color3.fromRGB(60, 60, 60), Enum.Material.Metal, modell)
-end
-
--- 5. Fachwerkhaus: unten Stein, oben ein vorstehendes Stockwerk mit dunklen Holzbalken, Spitzdach
-function HausTypen.Fachwerkhaus(modell, basis, maxBreite, maxTiefe)
-	local breite = zufall:NextInteger(14, math.min(20, maxBreite - 2))
-	local tiefe = zufall:NextInteger(14, math.min(20, maxTiefe - 2))
-	local farbe = zufallsAuswahl(wandFarben)
-
-	-- Erdgeschoss
-	waende(modell, basis, breite, tiefe, STOCKWERK, farbe:Lerp(Color3.fromRGB(150, 140, 130), 0.5))
-	tuer(modell, basis)
-	fenster(modell, basis, breite, tiefe, 1)
-
-	-- Obergeschoss steht 1 Stud nach allen Seiten über
-	local obenBreite = breite + 2
-	local obenTiefe = tiefe + 2
-	local obenBasis = basis * CFrame.new(0, 0, -1) -- Vorderseite 1 Stud weiter vorne
-	waende(modell, obenBasis, obenBreite, obenTiefe, STOCKWERK, farbe, STOCKWERK)
-	fenster(modell, obenBasis, obenBreite, obenTiefe, 1, STOCKWERK)
-
-	-- Holzbalken auf der Vorderseite des Obergeschosses
-	for x = -obenBreite / 2 + 0.25, obenBreite / 2, 4 do
-		lokalesTeil("Balken", Vector3.new(0.5, STOCKWERK, 0.3), obenBasis, CFrame.new(x, STOCKWERK * 1.5, -0.2), holzDunkel, Enum.Material.Wood, modell)
-	end
-	for _, y in { STOCKWERK + 0.25, STOCKWERK * 2 - 0.25 } do
-		lokalesTeil("Balken", Vector3.new(obenBreite, 0.5, 0.3), obenBasis, CFrame.new(0, y, -0.2), holzDunkel, Enum.Material.Wood, modell)
-	end
-
-	spitzdach(modell, obenBasis, obenBreite, obenTiefe, STOCKWERK * 2, 7, zufallsAuswahl(dachFarben))
-end
-
-local typNamen = { "Einfamilienhaus", "Stadthaus", "Mehrfamilienhaus", "Hochhaus", "Fachwerkhaus" }
-
-----------------------------------------------------------------------
 -- Läden
 ----------------------------------------------------------------------
 
--- Schild mit Text auf der Vorderseite (zeigt zur Straße)
-local function ladenSchild(modell, basis, text, breite, y)
-	local tafel = lokalesTeil("Ladenschild", Vector3.new(breite, 3, 0.5), basis, CFrame.new(0, y, -0.4), Color3.fromRGB(240, 230, 200), Enum.Material.SmoothPlastic, modell)
-	local oberflaeche = Instance.new("SurfaceGui")
-	oberflaeche.Face = Enum.NormalId.Front -- Front zeigt bei allen Häusern zur Straße
-	oberflaeche.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	oberflaeche.PixelsPerStud = 40
-	oberflaeche.Parent = tafel
-
-	local beschriftung = Instance.new("TextLabel")
-	beschriftung.Size = UDim2.fromScale(1, 1)
-	beschriftung.BackgroundTransparency = 1
-	beschriftung.Text = text
-	beschriftung.TextScaled = true
-	beschriftung.Font = Enum.Font.GothamBold
-	beschriftung.TextColor3 = Color3.fromRGB(40, 30, 20)
-	beschriftung.Parent = oberflaeche
+-- Ladenschild wie im alten China: dunkle Holztafel mit goldenem Rahmen und goldener Schrift.
+-- z = wie weit vor der Hauswand (minus = Richtung Straße)
+local function ladenSchild(modell, basis, text, breite, y, z)
+	z = z or -0.4
+	lokalesTeil("Schildrahmen", Vector3.new(breite + 0.6, 3.6, 0.3), basis, CFrame.new(0, y, z + 0.2), Deko.Farben.Gold, Enum.Material.Metal, modell)
+	local tafel = lokalesTeil("Ladenschild", Vector3.new(breite, 3, 0.5), basis, CFrame.new(0, y, z), Deko.Farben.HolzDunkel, Enum.Material.Wood, modell)
+	Ladeneinrichtung.schrift(tafel, text, Deko.Farben.Gold, Enum.NormalId.Front)
 end
 
--- Unsichtbarer Bereich vor der Tür: Hier wird später der Laden geöffnet
-local function ladenEingang(modell, basis, ladenId)
-	local eingang = lokalesTeil("Eingang", Vector3.new(6, 6, 4), basis, CFrame.new(0, 3, -2.5), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, modell)
-	eingang.Transparency = 1
-	eingang.CanCollide = false
-	eingang:SetAttribute("LadenId", ladenId)
-	CollectionService:AddTag(eingang, GameConfig.Tags.Laden)
-end
-
--- Normaler Laden: 2 Stockwerke in Ladenfarbe, große Schaufenster und Schild
+-- Normaler Laden: 2 Stockwerke in Ladenfarbe. Unten ein begehbarer Verkaufsraum mit großen
+-- Schaufenstern, Theke und Ausstellungsstücken (siehe Ladeneinrichtung.luau), oben Fenster und Schild.
 local function laden(modell, basis, info, maxBreite, maxTiefe)
 	local breite = math.min(26, maxBreite)
 	local tiefe = math.min(24, maxTiefe)
-	waende(modell, basis, breite, tiefe, 2 * STOCKWERK, info.Farbe)
-	tuer(modell, basis)
-	stockwerkStreifen(modell, basis, breite, tiefe, 2, info.Farbe:Lerp(Color3.new(0, 0, 0), 0.25))
-	flachdach(modell, basis, breite, tiefe, 2 * STOCKWERK, false)
-	-- Schaufenster links und rechts der Tür
-	for _, seite in { -1, 1 } do
-		lokalesTeil("Schaufenster", Vector3.new(breite / 2 - 5, 5, 0.3), basis, CFrame.new(seite * (breite / 4 + 1.25), 3.5, -0.1), glasFarbe, Enum.Material.Glass, modell)
-	end
-	ladenSchild(modell, basis, info.Name, math.min(breite - 2, 18), STOCKWERK + 1.5)
-	ladenEingang(modell, basis, info.Id)
+	Ladeneinrichtung.huelle(modell, basis, breite, tiefe, STOCKWERK, info.Farbe)
+	-- Obergeschoss als fester Block (da kommt man nicht hin), mit Balkon und Gitterfenstern
+	Ladeneinrichtung.obergeschoss(modell, basis, breite, tiefe, STOCKWERK, STOCKWERK, info.Farbe)
+	Deko.dach(modell, basis * CFrame.new(0, 2 * STOCKWERK, tiefe / 2), breite, tiefe, 5, Deko.Farben.DachGruen, { perle = true })
+	-- Das Schild hängt vorne am Balkongeländer
+	ladenSchild(modell, basis, info.Name, math.min(breite - 6, 14), STOCKWERK + 1.4, -1.85)
+	Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, STOCKWERK)
 end
 
--- Fahrzeughändler: große, flache Halle mit Glasfront über die ganze Breite
+-- Fahrzeughändler (Wagenhändler): große Halle über den ganzen Häuserblock.
+-- Drinnen stehen alle Wagen mit ihren Zugtieren in zwei Reihen zum Anschauen.
 local function halle(modell, basis, info, maxBreite, maxTiefe)
-	local breite = math.min(64, maxBreite)
-	local tiefe = math.min(30, maxTiefe)
-	local hoehe = 12
-	waende(modell, basis, breite, tiefe, hoehe, info.Farbe)
-	lokalesTeil("Glasfront", Vector3.new(breite - 8, 8, 0.3), basis, CFrame.new(0, 4.5, -0.1), glasFarbe, Enum.Material.Glass, modell)
-	tuer(modell, basis)
-	flachdach(modell, basis, breite, tiefe, hoehe, false)
-	ladenSchild(modell, basis, info.Name, 24, hoehe - 1.5)
-	ladenEingang(modell, basis, info.Id)
+	local breite = math.min(72, maxBreite)
+	local tiefe = math.min(80, maxTiefe)
+	local hoehe = 14
+	Ladeneinrichtung.huelle(modell, basis, breite, tiefe, hoehe, info.Farbe)
+	Deko.dach(modell, basis * CFrame.new(0, hoehe, tiefe / 2), breite, tiefe, 6, Deko.Farben.DachBlau, { perle = true })
+	ladenSchild(modell, basis, info.Name, 24, hoehe - 1.6)
+	-- Steinlöwen links und rechts vom Eingang
+	for _, seite in { -1, 1 } do
+		Deko.loewe(basis * CFrame.new(seite * 7, 0, -1.8), modell, 0.55)
+	end
+	Ladeneinrichtung.einrichten(modell, basis, info, breite, tiefe, hoehe)
 end
 
 -- Parkplatz mit weißen Linien (gehört zum Fahrzeughändler)
@@ -344,17 +223,14 @@ local function nahAnKreuzung(wert, liste)
 	return false
 end
 
+-- Straßenlaterne im chinesischen Stil (siehe Deko.luau)
 local function laterne(position, eltern)
-	neuesTeil("Mast", Vector3.new(0.6, 10, 0.6), position + Vector3.new(0, 5, 0), Color3.fromRGB(40, 40, 40), Enum.Material.Metal, eltern)
-	local lampe = neuesTeil("Lampe", Vector3.new(1.5, 1.5, 1.5), position + Vector3.new(0, 10.5, 0), Color3.fromRGB(255, 235, 170), Enum.Material.Neon, eltern)
-	local licht = Instance.new("PointLight")
-	licht.Range = 20
-	licht.Brightness = 1
-	licht.Parent = lampe
+	Deko.strassenLaterne(position, eltern)
 end
 
 local function gehweg(mitte, groesse, eltern)
-	neuesTeil("Gehweg", Vector3.new(groesse.X, BODEN_HOEHE, groesse.Z), Vector3.new(mitte.X, BODEN_HOEHE / 2, mitte.Z), Color3.fromRGB(185, 185, 180), Enum.Material.Concrete, eltern)
+	-- Steinplatten wie auf einem alten chinesischen Stadtplatz
+	neuesTeil("Gehweg", Vector3.new(groesse.X, BODEN_HOEHE, groesse.Z), Vector3.new(mitte.X, BODEN_HOEHE / 2, mitte.Z), Color3.fromRGB(178, 170, 155), Enum.Material.Pavement, eltern)
 end
 
 ----------------------------------------------------------------------
@@ -369,12 +245,10 @@ local function hausBasis(x, vorderZ, richtung)
 	return CFrame.lookAt(vorne, vorne + Vector3.new(0, 0, -richtung))
 end
 
+-- Wohnhäuser im chinesischen Stil (siehe HausBau.luau).
+-- Die alten Haustypen oben (HausTypen) gibt es noch, sie werden aber nicht mehr benutzt.
 local function zufallsHaus(x, vorderZ, richtung, maxBreite, maxTiefe, eltern)
-	local typ = zufallsAuswahl(typNamen)
-	local modell = Instance.new("Model")
-	modell.Name = typ
-	modell.Parent = eltern
-	HausTypen[typ](modell, hausBasis(x, vorderZ, richtung), maxBreite, maxTiefe)
+	HausBau.haus(eltern, hausBasis(x, vorderZ, richtung), maxBreite, maxTiefe)
 end
 
 -- Sucht in der GameConfig einen Laden, der an dieser Stelle der Hauptstraße steht
@@ -426,8 +300,12 @@ function Stadt.bauen(karte)
 	for _, z in STRASSEN_Z do
 		for x = westX, ostX, 30 do
 			if not nahAnKreuzung(x, STRASSEN_X) then
-				laterne(Vector3.new(x, 0, z - laternenAbstand), laternenOrdner)
-				laterne(Vector3.new(x, 0, z + laternenAbstand), laternenOrdner)
+				-- nicht direkt vor einer Ladentür: dort bleibt man sonst hängen
+				for _, seite in { -1, 1 } do
+					if z ~= hauptstrasseZ or not ladenAn(x, seite, 6) then
+						laterne(Vector3.new(x, 0, z + seite * laternenAbstand), laternenOrdner)
+					end
+				end
 			end
 		end
 	end
@@ -462,8 +340,16 @@ function Stadt.bauen(karte)
 			local modell = Instance.new("Model")
 			modell.Name = grosserLaden.Id
 			modell.Parent = laedenOrdner
-			halle(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, maxTiefe)
-			-- Auf der anderen Hälfte des Blocks: Parkplatz für die Autos
+			if grosserLaden.Id == "Kasino" then
+				KasinoBau.bauen(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, maxTiefe)
+			elseif ausBlock then
+				-- Der Wagenhändler nimmt den ganzen Block (beide Reihen), sonst passen die Wagen nicht hinein
+				halle(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, reihenTiefe * 2 - 2 * GEHWEG - 2)
+				return true
+			else
+				halle(modell, hausBasis(mitteX, vorderZ, richtung), grosserLaden, reihenBreite - 6, maxTiefe)
+			end
+			-- Auf der anderen Hälfte des Blocks: Parkplatz
 			if ausBlock then
 				local parkZ = vorderZ + richtung * (reihenTiefe * 1.5 - GEHWEG)
 				parkplatz(Vector3.new(mitteX, 0, parkZ), Vector3.new(reihenBreite - 6, 0, reihenTiefe - 6), stadtOrdner)
