@@ -551,7 +551,7 @@ local function nadelbaum(ort, eltern)
 	end
 end
 
--- Busch: zwei flache Kugeln
+-- Busch: zwei flache Kugeln. Man kann (und fährt) durch Büsche hindurch, wie bei der übrigen Deko.
 local function busch(ort, eltern)
 	local modell = Instance.new("Model")
 	modell.Name = "Busch"
@@ -561,6 +561,7 @@ local function busch(ort, eltern)
 		local groesse = zufall:NextNumber(2.5, 4.5)
 		local kugel = neuesTeil("Blaetter", Vector3.new(groesse, groesse * 0.7, groesse), ort + Vector3.new(zufall:NextNumber(-1, 1), groesse * 0.3, zufall:NextNumber(-1, 1)), farbe, Enum.Material.Grass, modell)
 		kugel.Shape = Enum.PartType.Ball
+		kugel.CanCollide = false
 	end
 end
 

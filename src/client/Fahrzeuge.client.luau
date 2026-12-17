@@ -545,6 +545,21 @@ local function fahrtStarten(sitz)
 		return
 	end
 	tacho.Visible = true
+	-- Kamera hinter den Wagen drehen, damit man nach vorne schaut (nicht irgendwohin)
+	task.delay(Fahren.EinsteigenPause or 0.2, function()
+		local kamera = workspace.CurrentCamera
+		if not kamera or not sitz.Parent or not fahrgestell.Parent or kamera.CameraType ~= Enum.CameraType.Custom then
+			return
+		end
+		local blick = fahrgestell.CFrame.LookVector * Vector3.new(1, 0, 1)
+		if blick.Magnitude < 0.1 then
+			return
+		end
+		blick = blick.Unit
+		local fokus = sitz.Position + Vector3.new(0, 2, 0)
+		local abstand = math.clamp((kamera.CFrame.Position - fokus).Magnitude, 14, 40)
+		kamera.CFrame = CFrame.lookAt(fokus - blick * abstand + Vector3.new(0, abstand * 0.35, 0), fokus)
+	end)
 	local tempo = 0 -- Soll-Tempo in Studs pro Sekunde (minus = rückwärts)
 	-- Straße oder Gelände? (wird alle 0.1 Sekunden neu geprüft, siehe Untergrund.luau)
 	local boden, bodenFaktor, bodenSeit = "Fest", 1, 0
@@ -556,6 +571,23 @@ local function fahrtStarten(sitz)
 	local halbeLaenge = groesse.Z / 2
 	local strahl = RaycastParams.new()
 	strahl.FilterType = Enum.RaycastFilterType.Exclude
+	-- Nur was den Wagen wirklich aufhält: keine Büsche, Blumen, Randsteine oder andere Deko,
+	-- durch die man hindurchfährt (sonst wird der Wagen auf einen Busch gehoben und bleibt hängen)
+	strahl.RespectCanCollide = true
+	strahl.CollisionGroup = GameConfig.Kollision.Fahrzeuge
+	-- Höchster Boden unter dem Wagen selbst (Mitte und beide Seiten): steckt er im Pflaster?
+	local function bodenDarunter()
+		strahl.FilterDescendantsInstances = { modell, spieler.Character }
+		local hoechste = nil
+		for _, x in { -1, 0, 1 } do
+			local punkt = fahrgestell.CFrame * Vector3.new(x * groesse.X * 0.35, Fahren.StufeMax + 1, 0)
+			local treffer = workspace:Raycast(punkt, Vector3.new(0, -(Fahren.StufeMax + 4), 0), strahl)
+			if treffer and (not hoechste or treffer.Position.Y > hoechste) then
+				hoechste = treffer.Position.Y
+			end
+		end
+		return hoechste
+	end
 	local function kanteVorne(richtung)
 		strahl.FilterDescendantsInstances = { modell, spieler.Character }
 		local hoechste = nil
@@ -617,24 +649,30 @@ local function fahrtStarten(sitz)
 		end
 		vorwaerts.VectorVelocity = Vector3.new(0, 0, -tempo) -- vorne ist -Z
 
-		-- Stufenhilfe (siehe oben)
-		if math.abs(tempo) > 1 then
-			local boden = fahrgestell.Position.Y - 1 -- Unterkante der Räder
-			local kante = kanteVorne(if tempo > 0 then 1 else -1)
-			local stufe = kante and kante - boden
-			if stufe and stufe > 0.15 and stufe <= Fahren.StufeMax then
-				local v = fahrgestell.AssemblyLinearVelocity
-				local hoch = stufe * 10 + 6
-				if v.Y < hoch then
-					fahrgestell.AssemblyLinearVelocity = Vector3.new(v.X, hoch, v.Z)
-				end
+		-- Stufenhilfe (siehe oben). Auch im Stand: Steckt der Wagen im Boden (z. B. nach dem
+		-- Einsteigen), wird er wieder hochgehoben.
+		local unterkante = fahrgestell.Position.Y - 1 -- Unterkante der Räder
+		local kante = if math.abs(tempo) > 1 then kanteVorne(if tempo > 0 then 1 else -1) else nil
+		local darunter = bodenDarunter()
+		if darunter and darunter - unterkante > 0.15 and (not kante or darunter > kante) then
+			kante = darunter
+		end
+		local stufe = kante and kante - unterkante
+		if stufe and stufe > 0.15 and stufe <= Fahren.StufeMax then
+			local v = fahrgestell.AssemblyLinearVelocity
+			local hoch = stufe * 10 + 6
+			if v.Y < hoch then
+				fahrgestell.AssemblyLinearVelocity = Vector3.new(v.X, hoch, v.Z)
 			end
 		end
 
 		-- Lenken: im Stand dreht man sich nicht, rückwärts ist die Lenkung umgekehrt (wie bei echten Autos)
 		local lenkFaktor = math.clamp(math.abs(tempo) / 10, 0, 1)
 		local richtung = if tempo < 0 then -1 else 1
-		lenkung.AngularVelocity = Vector3.new(0, -lenken * Fahren.Lenken * (1 + (anzug - 1) * 0.4) * lenkFaktor * richtung, 0)
+		-- Aufrichten: Ist der Wagen schief, dreht "Lenkung" ihn zurück, bis er wieder gerade steht
+		-- (sonst würde er die Schräglage für immer festhalten)
+		local zurueck = fahrgestell.CFrame.UpVector:Cross(Vector3.yAxis) * (Fahren.Aufrichten or 0)
+		lenkung.AngularVelocity = Vector3.new(zurueck.X, -lenken * Fahren.Lenken * (1 + (anzug - 1) * 0.4) * lenkFaktor * richtung, zurueck.Z)
 
 		local ladung = daten.Ladung and daten.Ladung[fahrzeug.Id] or 0
 		local platz = math.floor(fahrzeug.Ladeplatz * (spieler:GetAttribute("LadeplatzFaktor") or 1))
