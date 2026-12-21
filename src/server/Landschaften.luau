@@ -120,8 +120,6 @@ local function modell(name, eltern)
 	return m
 end
 
-local STAMM = Color3.fromRGB(100, 70, 45)
-
 local function laubbaum(ort, _zufall, eltern)
 	Baeume.laubbaum(ort, eltern)
 end

@@ -301,10 +301,15 @@ local function ziegelFliegen(position, farbe)
 	end)
 end
 
-ziegelGesetztEvent.OnClientEvent:Connect(function(position, betrag, steinartId)
-	local art = GameConfig.steinart(steinartId)
-	ziegelFliegen(position, if art then art.Farbe else Color3.fromRGB(150, 145, 135))
+-- "+4" steigt über dem Ziegel auf
+local gesammelt = 0
+local letzteZahl = 0
+local sammelt = false
+local letzterOrt = Vector3.zero
 
+local function zahlZeigen(position, betrag, art)
+	gesammelt = 0
+	letzteZahl = os.clock()
 	-- Ein unsichtbarer Halter, an dem die Zahl hängt und nach oben schwebt
 	local halter = Instance.new("Part")
 	halter.Name = "GoldZahl"
@@ -343,4 +348,25 @@ ziegelGesetztEvent.OnClientEvent:Connect(function(position, betrag, steinartId)
 		TextStrokeTransparency = 1,
 	}):Play()
 	Debris:AddItem(halter, dauer)
+end
+
+ziegelGesetztEvent.OnClientEvent:Connect(function(position, betrag, steinartId)
+	local art = GameConfig.steinart(steinartId)
+	ziegelFliegen(position, if art then art.Farbe else Color3.fromRGB(150, 145, 135))
+	-- Kommen sehr viele Ziegel auf einmal, zeigt eine Zahl gleich mehrere zusammen
+	gesammelt += betrag
+	if os.clock() - letzteZahl < 0.14 then
+		if not sammelt then
+			sammelt = true
+			task.delay(0.16, function()
+				sammelt = false
+				if gesammelt > 0 then
+					zahlZeigen(letzterOrt, gesammelt, art)
+				end
+			end)
+		end
+		letzterOrt = position
+		return
+	end
+	zahlZeigen(position, gesammelt, art)
 end)

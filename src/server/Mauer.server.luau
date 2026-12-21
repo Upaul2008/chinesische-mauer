@@ -149,7 +149,7 @@ local function wegweiser(name, position, actionText, eltern)
 	return modell, prompt
 end
 
--- Rahmen eines Platzes: weiß und dick für den nächsten Platz, sonst gelb wie in MapSetup
+-- Rahmen eines Platzes: weiß und dick für den nächsten Platz, sonst fein und hell
 local function rahmenFaerben(z, slot, istNaechster)
 	local rahmen = slot:FindFirstChildWhichIsA("SelectionBox")
 	if not rahmen then
@@ -159,12 +159,14 @@ local function rahmenFaerben(z, slot, istNaechster)
 		rahmen.Color3 = Color3.new(1, 1, 1)
 		rahmen.LineThickness = 0.08
 		rahmen.Transparency = 0
+		rahmen.Visible = true
 	else
-		rahmen.Color3 = Color3.fromRGB(255, 220, 60)
-		rahmen.LineThickness = 0.04
-		-- Die aktuelle Lage leuchtet kräftig, höhere Lagen blass
+		rahmen.Color3 = Color3.fromRGB(255, 226, 150)
+		rahmen.LineThickness = 0.03
+		rahmen.Transparency = 0.45
+		-- Nur die aktuelle Lage zeigen (alle Lagen zusammen sehen aus wie ein greller gelber Block)
 		local aktuelleLage = if z.Markiert then z.Markiert:GetAttribute("Lage") else 1
-		rahmen.Transparency = if slot:GetAttribute("Lage") == aktuelleLage then 0 else 0.7
+		rahmen.Visible = slot:GetAttribute("Lage") == aktuelleLage
 	end
 end
 
@@ -192,7 +194,7 @@ local function zielAktualisieren(spieler)
 	z.Alle.Enabled = true
 	rahmenFaerben(z, slot, true)
 
-	-- Neue Lage angefangen: ihre Rahmen kräftig leuchten lassen
+	-- Neue Lage angefangen: ihre Rahmen zeigen
 	local neueLage = slot:GetAttribute("Lage")
 	if neueLage ~= alteLage then
 		for _, andererSlot in MauerSlots.aktuelleSlots(spieler) do
@@ -338,7 +340,7 @@ local function zielBauen(spieler, mauer)
 	local strahl = Instance.new("Part")
 	strahl.Name = "BauendeStrahl"
 	strahl.Shape = Enum.PartType.Cylinder
-	strahl.Size = Vector3.new(120, 1.5, 1.5) -- Zylinder: X ist die Länge
+	strahl.Size = Vector3.new(120, 0.9, 0.9) -- Zylinder: X ist die Länge
 	strahl.Anchored = true
 	strahl.CanCollide = false
 	strahl.CanQuery = false
@@ -346,7 +348,7 @@ local function zielBauen(spieler, mauer)
 	strahl.CastShadow = false
 	strahl.Material = Enum.Material.Neon
 	strahl.Color = GameConfig.Parzellen.Farben[mauer.Parzelle] or Color3.fromRGB(255, 230, 120)
-	strahl.Transparency = 0.55
+	strahl.Transparency = 0.8
 	strahl.Parent = mauer.Ordner
 
 	local endPfahl, zumAnfangPrompt = wegweiser("ZumAnfang", Vector3.new(Strecke.StartX - 14, 0, mauer.SpurZ + 12), "Zurück zum Anfang", mauer.Ordner)

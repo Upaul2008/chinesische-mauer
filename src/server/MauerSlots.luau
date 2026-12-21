@@ -50,7 +50,7 @@ local PRO_ABSCHNITT = S.LaengeInZiegeln * S.HoeheInZiegeln * S.DickeInZiegeln --
 local MAUER_DICKE = S.DickeInZiegeln * ZIEGEL_BREIT
 local MAUER_HOEHE = S.HoeheInZiegeln * ZIEGEL_HOCH
 
-local SLOT_FARBE = Color3.fromRGB(255, 220, 60)
+local SLOT_FARBE = Color3.fromRGB(255, 226, 150)
 local STEIN_GRAU = Color3.fromRGB(150, 142, 128)
 
 local MauerSlots = {}
@@ -302,8 +302,8 @@ function Mauer:neuerAbschnitt(nummer)
 					S.FundamentHoehe + (lage - 0.5) * ZIEGEL_HOCH,
 					self.MitteZ + (reihe - (S.DickeInZiegeln + 1) / 2) * ZIEGEL_BREIT
 				)
-				local slot = BauHelfer.neuesTeil("Slot", ZIEGEL_GROESSE, position, SLOT_FARBE, Enum.Material.Neon, ziegelOrdner)
-				slot.Transparency = 0.9
+				local slot = BauHelfer.neuesTeil("Slot", ZIEGEL_GROESSE, position, SLOT_FARBE, Enum.Material.SmoothPlastic, ziegelOrdner)
+				slot.Transparency = 1 -- unsichtbar, nur der Rahmen der aktuellen Lage ist zu sehen
 				slot.CanCollide = false -- man kann durchlaufen, solange noch kein Ziegel drin ist
 				slot.CastShadow = false
 				slot:SetAttribute("Abschnitt", nummer)
@@ -315,8 +315,9 @@ function Mauer:neuerAbschnitt(nummer)
 				local rahmen = Instance.new("SelectionBox")
 				rahmen.Adornee = slot
 				rahmen.Color3 = SLOT_FARBE
-				rahmen.LineThickness = 0.04
-				rahmen.Transparency = if lage == 1 then 0 else 0.7
+				rahmen.LineThickness = 0.03
+				rahmen.Transparency = 0.45
+				rahmen.Visible = lage == 1
 				rahmen.Parent = slot
 
 				CollectionService:AddTag(slot, GameConfig.Tags.MauerSlot)

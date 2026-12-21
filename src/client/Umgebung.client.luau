@@ -145,7 +145,7 @@ local vogelMitte = nil -- wandert langsam mit dem Spieler mit
 local blueten = {}
 for i = 1, BLUETEN do
 	local rosa = Color3.fromRGB(255, 190, 205):Lerp(Color3.fromRGB(255, 235, 240), math.random())
-	blueten[i] = { Teil = deko("Part", Vector3.new(0.3, 0.04, 0.22), rosa, Enum.Material.SmoothPlastic), Ort = nil, Phase = math.random() * 6.28 }
+	blueten[i] = { Teil = deko("Part", Vector3.new(0.22, 0.03, 0.16), rosa, Enum.Material.SmoothPlastic), Ort = nil, Phase = math.random() * 6.28 }
 end
 
 ----------------------------------------------------------------------
