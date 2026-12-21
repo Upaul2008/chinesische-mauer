@@ -11,7 +11,10 @@ Ein Roblox-Spiel: Stein abbauen, zu Ziegeln verarbeiten und Stein für Stein die
 | `src/client` | StarterPlayer → StarterPlayerScripts → Client |
 
 Der Code wird mit [Rojo](https://rojo.space) nach Roblox Studio synchronisiert.
-Karte, Modelle und Teile werden direkt in Studio gebaut.
+Karte, Modelle und Teile baut der Code beim Serverstart selbst (`src/server/MapSetup.server.luau` und andere).
+
+Tests ohne Studio: siehe `tests/README.md`. Studio hat eigene Spielstände (`GameConfig.DataStore.StudioEigenerSpeicher`),
+Tests dort verändern also keine echten.
 
 ## Starten
 

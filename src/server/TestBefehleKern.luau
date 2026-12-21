@@ -839,13 +839,16 @@ neu({
 	Gefaehrlich = true,
 	Ausfuehren = function(spieler)
 		local name = GameConfig.speicherName(GameConfig.DataStore.Name)
+		-- Zuerst das Speichern ausschalten, sonst schreibt ein laufendes Speichern den Stand gleich wieder hin
+		local vorher = spieler:GetAttribute("TestNichtSpeichern")
+		spieler:SetAttribute("TestNichtSpeichern", true)
 		local ok, fehler = pcall(function()
 			DataStoreService:GetDataStore(name):RemoveAsync("Spieler_" .. spieler.UserId)
 		end)
 		if not ok then
+			spieler:SetAttribute("TestNichtSpeichern", vorher)
 			return "Löschen ging nicht: " .. tostring(fehler)
 		end
-		spieler:SetAttribute("TestNichtSpeichern", true) -- beim Verlassen nicht gleich wieder speichern
 		task.delay(1, function()
 			if spieler.Parent then
 				spieler:Kick("Test-Modus: Spielstand gelöscht. Starte das Spiel neu, dann fängst du ganz von vorne an.")

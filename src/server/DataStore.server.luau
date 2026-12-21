@@ -167,6 +167,11 @@ local function spielstandSammeln(spieler)
 	return stand
 end
 
+-- Ist der Spieler noch da, und fährt der Server nicht gerade herunter?
+local function istDa(spieler)
+	return spieler.Parent ~= nil and not weg[spieler] and not fertig[spieler]
+end
+
 ----------------------------------------------------------------------
 -- Zugriff auf den Roblox-Speicher
 ----------------------------------------------------------------------
@@ -240,6 +245,9 @@ local function speichern(spieler, stand, letztes)
 	laufendeSpeicherungen += 1
 	local ok, fehler = aendern(schluessel(spieler), function(alt)
 		uebernommen = false
+		if spieler:GetAttribute("TestNichtSpeichern") then
+			return nil -- inzwischen im Test-Modus ausgeschaltet oder gelöscht
+		end
 		local sperre = type(alt) == "table" and alt.Sperre
 		if type(sperre) == "table" then
 			if sperre.Sitzung ~= sitzung.Kennung then
@@ -325,13 +333,15 @@ end
 local function holen(spieler, sitzung)
 	local start = os.clock()
 	local gemeldet = false
+	local nachgeschaut = false
 	while true do
 		local trotzdem = os.clock() - start >= Einstellungen.SperreWartenSekunden
-		local gesperrt, stand = false, nil
+		local gesperrt, stand, ohneSperre = false, nil, false
 		local ok, fehler = aendern(schluessel(spieler), function(alt)
 			gesperrt, stand = false, nil
 			local daten = if type(alt) == "table" then alt else {}
 			local sperre = daten.Sperre
+			ohneSperre = next(daten) ~= nil and type(sperre) ~= "table"
 			if type(sperre) == "table" and sperre.Sitzung ~= sitzung.Kennung and not sperre.Frei and not trotzdem then
 				gesperrt = true
 				return nil
@@ -346,6 +356,16 @@ local function holen(spieler, sitzung)
 		if not ok then
 			return false, fehler
 		end
+		if not gesperrt and ohneSperre and not nachgeschaut then
+			-- Spielstand von einer alten Spielversion (bis Version 10), die noch keine Sperre kennt.
+			-- Vielleicht speichert dort gerade noch ein alter Server: kurz warten und noch einmal lesen.
+			nachgeschaut = true
+			task.wait(4)
+			if not istDa(spieler) then
+				return false, "Spieler ist schon weg"
+			end
+			continue
+		end
 		if not gesperrt then
 			return true, stand
 		end
@@ -358,10 +378,6 @@ local function holen(spieler, sitzung)
 			return false, "Spieler ist schon weg"
 		end
 	end
-end
-
-local function istDa(spieler)
-	return spieler.Parent ~= nil and not weg[spieler]
 end
 
 -- Den geladenen Spielstand ins Spiel übertragen. Bricht hier etwas ab, wird später nichts gespeichert.

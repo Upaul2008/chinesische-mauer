@@ -12,7 +12,10 @@ Für das Spielen in Roblox Studio braucht man diesen Ordner nicht (Rojo lädt nu
 lune run tests/start            # Server + Spieler starten, 2 Minuten laufen lassen, alle Tasten drücken
 lune run tests/start 60 --handy # dasselbe als Handy/Tablet (Touch statt Tastatur), 60 Sekunden
 lune run tests/spielablauf      # Abbau -> Werkstatt -> Mauer -> Gold, Mitarbeiter + Fabrik,
-                                # Speichern/Laden, Fabrik (Kapazität, Ausbau, Module), Rebirth (49 Prüfungen)
+                                # Speichern/Laden, Fabrik (Kapazität, Ausbau, Module), Rebirth (73 Prüfungen, ~5 Minuten)
+lune run tests/speichern        # Spielstände: alte laden vollständig, Störungen, zwei Server gleichzeitig,
+                                # Kasino-Gold beim Verlassen und Herunterfahren (~25 Sekunden)
+lune run tests/sicherheit       # falsche Eingaben vom Client (NaN, fremde Grube, ...) richten nichts an
 lune run tests/grabmaschine     # Grabmaschine als Fahrzeug: holen (X), einsteigen, graben,
                                 # aussteigen, wegpacken (19 Prüfungen)
 lune run tests/fahrzeuge        # Wagen: Händler, Upgrades, Kollision, Festmachen, Beladen, Postkutsche,
@@ -54,7 +57,8 @@ Terrain kennt nur ganze 4er-Würfel.
 
 - `mock.luau` – die Roblox-Attrappe (Instanzen, Dienste, Terrain, Raycast, Uhr)
 - `welt.luau` – lädt `src/` wie Rojo und startet Server und Spieler
-- `start.luau`, `spielablauf.luau` – die Tests
+- `start.luau`, `spielablauf.luau`, `speichern.luau`, `sicherheit.luau` ... – die Tests
+  (`M.speicherStoerung` in der Attrappe lässt den Speicher für einen Test ausfallen)
 - `wirtschaft.luau` – der Wirtschafts-Simulator
 - `bericht.luau` – fasst Fehler und Warnungen zusammen
 - `roblox_api.json` – Klassen und Eigenschaften von Roblox, erzeugt mit

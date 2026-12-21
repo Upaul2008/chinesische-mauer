@@ -188,6 +188,49 @@ haengt = false
 M.laufen(30)
 pruefe("Schnelles Wiederkommen lädt den neuen Stand", gold(e2).Value == 654, gold(e2).Value)
 
+-- Alter Server (Version 10, ohne Sperre) speichert erst, nachdem hier schon geladen wird
+schreiben(43, alterStand(100))
+local spaet = kommt("Spaet", 43, 2)
+schreiben(43, alterStand(900))
+M.laufen(8)
+pruefe("Spätes Speichern eines alten Servers geht nicht verloren", gold(spaet).Value == 900, gold(spaet).Value)
+pruefe("Danach ist das Laden fertig gemeldet", spaet:GetAttribute("SpielstandLaedt") == nil)
+
+-- Rebirth speichert sofort, mit leerer Werkstatt und ohne altes Gold
+M.ausfuehren("server", function()
+	gold(spaet).Value = 0
+	modul("Fortschritt").rebirth(spaet, 0)
+	gold(spaet).Value = 77 -- Startgold kommt erst nach dem Rebirth-Ereignis
+end)
+M.laufen(1)
+pruefe("Rebirth wird sofort gespeichert, mit Startgold", lesen(43).Rebirths == 3 and lesen(43).Gold == 77, lesen(43).Gold)
+
+-- Löschen, während ein Autosave noch auf seine Wiederholung wartet
+local loeschFehler = 0
+M.speicherStoerung = function(art, name, key)
+	if art == "UpdateAsync" and name == speicherName and key == "Spieler_43" and loeschFehler == 0 then
+		loeschFehler = 1
+		return true
+	end
+	return false
+end
+for _ = 1, 300 do
+	M.laufen(0.5)
+	if loeschFehler == 1 then
+		break
+	end
+end
+M.ausfuehren("server", function()
+	for _, befehl in modul("TestBefehle").alle() do
+		if befehl.Id == "SpielstandLoeschen" then
+			befehl.Ausfuehren(spaet)
+		end
+	end
+end)
+M.laufen(10)
+pruefe("Gelöschter Spielstand kommt nicht zurück", loeschFehler == 1 and lesen(43) == nil)
+M.speicherStoerung = nil
+
 -- Schnell gehen, bevor alles geladen ist
 schreiben(42, alterStand(42))
 local f = kommt("Kurz", 42, 0)
@@ -259,8 +302,12 @@ pruefe("Im echten Spiel heißt der Speicher weiter Spielstand_v2", echterName ==
 pruefe("Studio benutzt einen anderen Speicher", studioName ~= echterName, studioName)
 
 print("\n7. Server fährt herunter, während ein Kasino-Gewinn noch aussteht")
+schreiben(61, alterStand(61))
 kasinoRunde(6, function()
-	M.herunterfahren(5)
+	local mitten = kommt("Mitten", 61, 0) -- lädt noch, während der Server schon herunterfährt
+	M.herunterfahren(8)
+	pruefe("Wer noch lädt, behält seinen Stand", lesen(61).Gold == 61 and lesen(61).Mauer.Abschnitte == 2, lesen(61).Gold)
+	pruefe("... und er bleibt nicht gesperrt", lesen(61).Sperre ~= nil and lesen(61).Sperre.Frei == true)
 end)
 
 print()
