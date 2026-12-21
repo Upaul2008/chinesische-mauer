@@ -18,6 +18,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Pruefen = require(ReplicatedStorage.Shared.Pruefen)
 local Fortschritt = require(script.Parent.Fortschritt)
 local GrubeBau = require(script.Parent.Grube)
 
@@ -60,6 +61,10 @@ local function zaunVorbereiten(teil)
 		-- Jeder schaltet nur die Steinbrüche auf seiner eigenen Parzelle frei
 		if teil:GetAttribute("Parzelle") and teil:GetAttribute("Parzelle") ~= GameConfig.parzelleVon(spieler) then
 			meldung(spieler, "Das ist nicht deine Parzelle. Deine Steinbrüche stehen hinter der Fahne mit deinem Namen.")
+			return
+		end
+		if not Pruefen.spielstandBereit(spieler) then
+			meldung(spieler, Pruefen.LAEDT_TEXT)
 			return
 		end
 		local ok, text = Fortschritt.steinbruchKaufen(spieler, teil:GetAttribute("SteinbruchId"))
@@ -113,6 +118,11 @@ leiterEvent.OnServerEvent:Connect(function(spieler)
 	local grube = GrubeBau.finden(wurzel.Position)
 	if not grube then
 		meldung(spieler, "Leitern kannst du nur unten in einer Grube aufstellen.")
+		return
+	end
+	-- Die Leiter räumt den Stein über sich weg. In fremden Gruben darf man das nicht.
+	if grube.Parzelle ~= GameConfig.parzelleVon(spieler) then
+		meldung(spieler, "Das ist nicht deine Grube. Nimm die festen Leitern an den Ecken.")
 		return
 	end
 	-- Die Füße stehen etwa 3 Studs unter der Mitte der Figur

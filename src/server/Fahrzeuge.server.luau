@@ -25,6 +25,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Pruefen = require(ReplicatedStorage.Shared.Pruefen)
+local Bremse = require(script.Parent.Bremse)
 local FahrzeugModelle = require(script.Parent.FahrzeugModelle)
 local FahrzeugBesitz = require(script.Parent.FahrzeugBesitz)
 local Fortschritt = require(script.Parent.Fortschritt)
@@ -923,12 +925,20 @@ end
 
 local letzteAktion = {}
 
+local darfFragen = Bremse.neu(2, 10) -- "Schick mir meine Daten"
+
 aktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 	if type(aktion) ~= "string" or (id ~= nil and type(id) ~= "string") then
 		return
 	end
 	if aktion == "Daten" then
-		datenSenden(spieler, false)
+		if darfFragen(spieler) then
+			datenSenden(spieler, false)
+		end
+		return
+	end
+	if not Pruefen.spielstandBereit(spieler) then
+		meldung(spieler, Pruefen.LAEDT_TEXT)
 		return
 	end
 	local jetzt = os.clock()

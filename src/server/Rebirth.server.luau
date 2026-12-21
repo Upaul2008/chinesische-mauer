@@ -35,6 +35,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Pruefen = require(ReplicatedStorage.Shared.Pruefen)
+local Bremse = require(script.Parent.Bremse)
 local BauHelfer = require(script.Parent.BauHelfer)
 local Fortschritt = require(script.Parent.Fortschritt)
 local MauerSlots = require(script.Parent.MauerSlots)
@@ -283,7 +285,7 @@ local function zahlText(wert)
 end
 
 bestaetigenEvent.OnServerEvent:Connect(function(spieler)
-	if laeuft[spieler] or not amAltar(spieler) then
+	if laeuft[spieler] or not amAltar(spieler) or not Pruefen.spielstandBereit(spieler) then
 		return
 	end
 	local b = bedingungen(spieler)
@@ -318,8 +320,10 @@ bestaetigenEvent.OnServerEvent:Connect(function(spieler)
 	laeuft[spieler] = nil
 end)
 
+local darfAktion = Bremse.neu(5, 10)
+
 aktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
-	if laeuft[spieler] or not amAltar(spieler) or type(aktion) ~= "string" then
+	if laeuft[spieler] or not amAltar(spieler) or type(aktion) ~= "string" or not Pruefen.spielstandBereit(spieler) or not darfAktion(spieler) then
 		return
 	end
 

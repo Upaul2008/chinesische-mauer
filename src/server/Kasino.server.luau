@@ -24,7 +24,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Pruefen = require(ReplicatedStorage.Shared.Pruefen)
 local Bestenliste = require(script.Parent.Bestenliste)
+local Fortschritt = require(script.Parent.Fortschritt)
+local KasinoKasse = require(script.Parent.KasinoKasse) -- Gewinne, die noch auf die Animation warten
 
 local K = GameConfig.Kasino
 local zufall = Random.new()
@@ -170,9 +173,6 @@ end
 ----------------------------------------------------------------------
 
 local beschaeftigtBis = {} -- [spieler] = os.clock(), bis dahin läuft noch ein Spiel
-local offeneGewinne = {} -- [spieler] = Gold, das nach der Animation noch kommt
-
-local gewinnZaehlen -- kommt weiter unten
 
 local function goldVon(spieler)
 	local leaderstats = spieler:FindFirstChild("leaderstats")
@@ -185,30 +185,13 @@ local function einsatzAbziehen(spieler, gold, einsatz)
 	Statistik.zaehlen(spieler, "KasinoEinsatz", einsatz)
 end
 
-gewinnZaehlen = function(spieler, gewinn)
-	Statistik.zaehlen(spieler, "KasinoGewinn", gewinn)
-end
-
 local function spaeterAuszahlen(spieler, gewinn, dauer)
 	if gewinn <= 0 then
 		return
 	end
-	offeneGewinne[spieler] = (offeneGewinne[spieler] or 0) + gewinn
-	task.delay(dauer, function()
-		local offen = offeneGewinne[spieler]
-		if not offen then
-			return -- schon ausgezahlt (Spieler hat das Spiel verlassen)
-		end
-		offeneGewinne[spieler] = math.max(0, offen - gewinn)
-		if offeneGewinne[spieler] == 0 then
-			offeneGewinne[spieler] = nil
-		end
-		local g = goldVon(spieler)
-		if g then
-			g.Value += gewinn
-			gewinnZaehlen(spieler, gewinn)
-		end
-	end)
+	KasinoKasse.dazu(spieler, gewinn)
+	-- Ist der Spieler vorher gegangen, hat KasinoKasse.abschliessen schon alles ausgezahlt
+	task.delay(dauer, KasinoKasse.auszahlen, spieler, gewinn)
 end
 
 ----------------------------------------------------------------------
@@ -386,6 +369,11 @@ spielenEvent.OnServerEvent:Connect(function(spieler, spiel, einsatz, wahl)
 	if type(spiel) ~= "string" or type(einsatz) ~= "number" then
 		return
 	end
+	if not Pruefen.spielstandBereit(spieler) then
+		meldung(spieler, Pruefen.LAEDT_TEXT)
+		ergebnisEvent:FireClient(spieler, { Spiel = spiel, Abgelehnt = true })
+		return
+	end
 	local jetzt = os.clock()
 	if spiel == "Blackjack" and wahl == "Zustand" then
 		blackjack(spieler, einsatz, wahl)
@@ -442,18 +430,29 @@ spielenEvent.OnServerEvent:Connect(function(spieler, spiel, einsatz, wahl)
 	Bestenliste.kasinoGewinn(spieler, gewinn - einsatz)
 end)
 
--- Wer mitten im Spiel geht, bekommt seinen Gewinn sofort (damit er mitgespeichert wird)
+-- Wer mitten in einer Blackjack-Runde geht, "hält" automatisch: Die Bank spielt zu Ende.
+-- (Den Einsatz einfach zurückgeben geht nicht, sonst würde man bei schlechten Karten immer gehen.)
+KasinoKasse.rundeBeenden = function(spieler)
+	local runde = runden[spieler]
+	if runde and not runde.Fertig then
+		bjBeenden(spieler, runde, true)
+	end
+end
+
+-- Rebirth oder Prestige: Einsätze und Gewinne von vorher zählen nicht mehr
+-- (sonst könnte man Gold in einer offenen Runde durch den Rebirth retten)
+Fortschritt.RebirthPassiert.Event:Connect(function(spieler)
+	runden[spieler] = nil
+	KasinoKasse.verwerfen(spieler)
+end)
+
+-- Wer mitten im Spiel geht, bekommt seinen Gewinn sofort (DataStore.server.luau ruft das vor dem
+-- Speichern auch auf, wer zuerst dran ist, ist egal)
 Players.PlayerRemoving:Connect(function(spieler)
-	local offen = offeneGewinne[spieler]
-	offeneGewinne[spieler] = nil
+	KasinoKasse.abschliessen(spieler)
 	beschaeftigtBis[spieler] = nil
 	letzteAktion[spieler] = nil
-	runden[spieler] = nil -- eine angefangene Blackjack-Runde ist verloren
-	local gold = offen and goldVon(spieler)
-	if gold then
-		gold.Value += offen
-		Statistik.zaehlen(spieler, "KasinoGewinn", offen)
-	end
+	runden[spieler] = nil
 end)
 
 print("[Server] Kasino bereit")

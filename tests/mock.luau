@@ -2719,6 +2719,14 @@ impl.Player = {
 
 -- DataStore (im Speicher, bleibt zwischen zwei "Server-Starts" in einem Test erhalten)
 M.datenspeicher = {} -- [name] = { [schlüssel] = json }
+-- Störung im Speicher für Tests: function(art, name, schlüssel) -> true = dieser Zugriff schlägt fehl.
+-- art = "GetAsync", "SetAsync", "UpdateAsync". Nach dem Test wieder auf nil setzen.
+M.speicherStoerung = nil
+local function stoeren(self, art, key)
+	if M.speicherStoerung and M.speicherStoerung(art, S[self].extra.name, key) then
+		error("502: API Services rejected request (Störung im Test)", 3)
+	end
+end
 local function speicherbar(x, pfad)
 	local t = type(x)
 	if t == "nil" or t == "boolean" or t == "string" then
@@ -2774,6 +2782,7 @@ impl.DataStoreService = {
 impl.GlobalDataStore = {
 	GetAsync = function(self, key)
 		warten(0.05)
+		stoeren(self, "GetAsync", key)
 		local s = M.datenspeicher[S[self].extra.name][key]
 		if s == nil then
 			return nil
@@ -2787,11 +2796,13 @@ impl.GlobalDataStore = {
 			error("DataStore: Wert zu groß", 2)
 		end
 		warten(0.05)
+		stoeren(self, "SetAsync", key)
 		M.datenspeicher[S[self].extra.name][key] = s
 		return "v1"
 	end,
 	UpdateAsync = function(self, key, f)
 		warten(0.05)
+		stoeren(self, "UpdateAsync", key)
 		local alt = M.datenspeicher[S[self].extra.name][key]
 		local neu = f(if alt then serde.decode("json", alt) else nil)
 		if neu ~= nil then

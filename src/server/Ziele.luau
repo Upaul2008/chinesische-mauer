@@ -20,6 +20,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Pruefen = require(ReplicatedStorage.Shared.Pruefen)
 local ZieleConfig = require(ReplicatedStorage.Shared.ZieleConfig)
 local Statistik = require(script.Parent.Statistik)
 local Fortschritt = require(script.Parent.Fortschritt)
@@ -433,9 +434,13 @@ end
 ----------------------------------------------------------------------
 
 -- Lädt DataStore nichts (z. B. Speichern in Studio aus oder Laden fehlgeschlagen),
--- fangen die Ziele nach kurzer Zeit leer an.
+-- fangen die Ziele leer an. Solange der Spielstand noch lädt, wird gewartet: Sonst könnte man
+-- die tägliche Belohnung abholen und nach dem Laden gleich noch einmal.
 local function spielerKommt(spieler)
 	task.delay(12, function()
+		while spieler.Parent and not Pruefen.spielstandBereit(spieler) do
+			task.wait(1)
+		end
 		if spieler.Parent and not zustand[spieler] then
 			Ziele.laden(spieler, nil)
 		end

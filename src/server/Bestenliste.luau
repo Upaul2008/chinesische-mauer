@@ -96,7 +96,7 @@ local function speicherOeffnen()
 	end
 	local ok, fehler = pcall(function()
 		for _, liste in B.Listen do
-			local name = "Bestenliste_" .. liste.Id .. "_v" .. einstellungen.Version
+			local name = GameConfig.speicherName("Bestenliste_" .. liste.Id)
 			speicher[liste.Id] = DataStoreService:GetOrderedDataStore(name)
 		end
 	end)

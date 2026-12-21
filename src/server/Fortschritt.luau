@@ -28,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Pruefen = require(ReplicatedStorage.Shared.Pruefen)
 local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
 local WerkzeugModelle = require(script.Parent.WerkzeugModelle)
 local Grabmaschine = require(script.Parent.Grabmaschine) -- die fahrbare Grabmaschine
@@ -606,10 +607,10 @@ end
 -- Dynamit kaufen (anzahl Stangen)
 function Fortschritt.dynamitKaufen(spieler, anzahl)
 	local gold = spieler:FindFirstChild("leaderstats") and spieler.leaderstats:FindFirstChild("Gold")
-	if not gold or type(anzahl) ~= "number" or anzahl < 1 or anzahl > 100 then
+	anzahl = Pruefen.ganzeZahl(anzahl, 1, 100)
+	if not gold or not anzahl then
 		return false, nil
 	end
-	anzahl = math.floor(anzahl)
 	local preis = GameConfig.Dynamit.Preis * anzahl
 	if gold.Value < preis then
 		return false, "Zu wenig Gold! " .. anzahl .. " Dynamit kosten " .. preis .. " Gold."

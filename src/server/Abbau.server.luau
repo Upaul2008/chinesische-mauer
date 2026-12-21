@@ -186,9 +186,16 @@ local function fundAuswuerfeln()
 	return GameConfig.Funde[1]
 end
 
+local FUND_REICHWEITE = 28 -- Klick-Reichweite aus FundModelle.luau (20) plus Spielraum fürs Netz
+
 local function fundAufheben(spieler, modell, fund)
 	if not modell.Parent then
 		return -- jemand anderes war schneller
+	end
+	-- Klicks prüft Roblox nicht selbst: Steht der Spieler wirklich in der Nähe?
+	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
+	if not wurzel or not ((modell:GetPivot().Position - wurzel.Position).Magnitude <= FUND_REICHWEITE) then
+		return
 	end
 	local inventar = spieler:FindFirstChild("Inventar")
 	local funde = inventar and inventar:FindFirstChild("Funde")
@@ -441,7 +448,7 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 		return
 	end
 	local reichweite = spieler:GetAttribute("Reichweite") or Abbau.Reichweite
-	if (wurzel.Position - punkt).Magnitude > reichweite + 4 then
+	if not ((wurzel.Position - punkt).Magnitude <= reichweite + 4) then -- so herum fällt auch NaN durch
 		meldung(spieler, "Zu weit weg! Geh näher ran.")
 		return
 	end
@@ -530,7 +537,7 @@ dynamitEvent.OnServerEvent:Connect(function(spieler, punkt)
 		return
 	end
 	local wurzel = spieler.Character and spieler.Character:FindFirstChild("HumanoidRootPart")
-	if not wurzel or (wurzel.Position - punkt).Magnitude > Dynamit.Wurfweite + 4 then
+	if not wurzel or not ((wurzel.Position - punkt).Magnitude <= Dynamit.Wurfweite + 4) then
 		meldung(spieler, "So weit kannst du nicht werfen.")
 		return
 	end

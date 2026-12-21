@@ -41,6 +41,8 @@ local TweenService = game:GetService("TweenService")
 local CollectionService = game:GetService("CollectionService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Pruefen = require(ReplicatedStorage.Shared.Pruefen)
+local Bremse = require(script.Parent.Bremse)
 local Automatik = require(script.Parent.Automatik)
 local Fortschritt = require(script.Parent.Fortschritt)
 local BauHelfer = require(script.Parent.BauHelfer)
@@ -967,8 +969,10 @@ local function warenPosition(x, z, ware)
 	return CFrame.new(p.X, BODEN + BAND_HOEHE + hoehe, p.Z)
 end
 
+-- Anzahl = so viele Ziegel werden es (das Glücksmodul verdoppelt), Roh = so viele Steine kamen hinein.
+-- Kommt eine Palette zurück ins Fabriklager, zählt nur Roh. Sonst könnte man Steine endlos verdoppeln.
 local function paletteErzeugen(f, art, anzahl)
-	local ware = { Art = art, Anzahl = anzahl, Zustand = "Stein", Bereit = 0, Parzelle = f.Parzelle }
+	local ware = { Art = art, Anzahl = anzahl, Roh = anzahl, Zustand = "Stein", Bereit = 0, Parzelle = f.Parzelle }
 	local t = deko(teil("Palette", Vector3.new(1, 1, 1), warenPosition(0, F.Reihe, ware), Color3.new(), nil, f.Paletten))
 	local zahl = schild("", Color3.new(1, 1, 1), t, UDim2.fromOffset(120, 20))
 	zahl.Parent.StudsOffsetWorldSpace = Vector3.new(0, 1.2, 0)
@@ -1001,7 +1005,7 @@ local function steineAufBand(f)
 		for z = 1, F.Tiefe do
 			local feld = zelle(f, x, z)
 			if feld and feld.Ware then
-				Automatik.dazu(summe, feld.Ware.Art, feld.Ware.Anzahl)
+				Automatik.dazu(summe, feld.Ware.Art, feld.Ware.Roh)
 			end
 		end
 	end
@@ -1121,7 +1125,7 @@ local function rasterSchritt(spieler, f)
 						Automatik.dazu(d.Ziegellager, GameConfig.ziegelName(ware.Art, zustand.Veredelung), ware.Anzahl * GameConfig.ziegelProStein(ware.Art))
 					else
 						-- Unfertig: zurück ins Fabriklager
-						Automatik.dazu(d.Fabriklager, ware.Art, ware.Anzahl)
+						Automatik.dazu(d.Fabriklager, ware.Art, ware.Roh)
 						if not f.Hinweis then
 							f.Hinweis = true
 							Automatik.meldung(spieler, "Unfertige Steine in der Ziegelkiste! Ofen, Presse und Kühler müssen in der richtigen Reihenfolge stehen.")
@@ -1298,7 +1302,7 @@ end
 -- Ware auf einem Feld zurück ins Fabriklager (z. B. wenn die Maschine abgebaut wird)
 local function wareZurueck(d, feld)
 	if feld and feld.Ware then
-		Automatik.dazu(d.Fabriklager, feld.Ware.Art, feld.Ware.Anzahl)
+		Automatik.dazu(d.Fabriklager, feld.Ware.Art, feld.Ware.Roh)
 		feld.Ware.Teil:Destroy()
 		feld.Ware = nil
 	end
@@ -1350,7 +1354,7 @@ AKTIONEN.MaschineKaufen = function(spieler, d, typ, anzahl)
 		Automatik.meldung(spieler, gesperrt)
 		return
 	end
-	anzahl = if type(anzahl) == "number" then math.clamp(math.floor(anzahl), 1, 10) else 1
+	anzahl = if Pruefen.istZahl(anzahl) then math.clamp(math.floor(anzahl), 1, 10) else 1
 	local gold = geld(spieler)
 	local preis = maschine.Preis * anzahl
 	if not gold or gold.Value < preis then
@@ -1371,7 +1375,7 @@ AKTIONEN.ModulKaufen = function(spieler, d, id, anzahl)
 		Automatik.meldung(spieler, modul.Name .. " gibt es erst ab Level " .. modul.AbLevel .. ".")
 		return
 	end
-	anzahl = if type(anzahl) == "number" then math.clamp(math.floor(anzahl), 1, 10) else 1
+	anzahl = if Pruefen.istZahl(anzahl) then math.clamp(math.floor(anzahl), 1, 10) else 1
 	local gold = geld(spieler)
 	local preis = modul.Preis * anzahl
 	if not gold or gold.Value < preis then
@@ -1449,7 +1453,7 @@ end
 
 AKTIONEN.Platzieren = function(spieler, d, typ, x, z, r)
 	local maschine = type(typ) == "string" and GameConfig.maschine(typ)
-	if not maschine or not d.Fabrik.Gekauft or type(x) ~= "number" or type(z) ~= "number" or type(r) ~= "number" then
+	if not maschine or not d.Fabrik.Gekauft or not Pruefen.istZahl(x) or not Pruefen.istZahl(z) or not Pruefen.istZahl(r) then
 		return
 	end
 	local f = fabrikHolen(spieler)
@@ -1538,10 +1542,20 @@ AKTIONEN.RohsteineNehmen = function(spieler, d)
 	Automatik.meldung(spieler, if n > 0 then "+" .. n .. " Steine aus dem Fabriklager" else "Nichts genommen (Rucksack voll oder Lager leer).")
 end
 
+-- Der Baumodus stellt viele Maschinen auf einmal auf (höchstens die ganze Halle), darum der große Vorrat
+local darfAktion = Bremse.neu(30, F.Breite * F.Tiefe + 30)
+
 Automatik.AktionEvent.OnServerEvent:Connect(function(spieler, aktion, ...)
 	local handlung = type(aktion) == "string" and AKTIONEN[aktion]
 	if not handlung then
 		return -- gehört zum Arbeiterlager
+	end
+	if not darfAktion(spieler) then
+		return
+	end
+	if not Pruefen.spielstandBereit(spieler) then
+		Automatik.meldung(spieler, Pruefen.LAEDT_TEXT)
+		return
 	end
 	if not UEBERALL[aktion] and not inDerHalle(spieler) then
 		Automatik.meldung(spieler, "Geh in deine eigene Fabrik (die Halle auf Höhe deiner Parzelle).")

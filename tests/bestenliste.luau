@@ -149,7 +149,7 @@ server(function()
 	Statistik.zaehlen(bernd, "GoldVerdient", 99999)
 end)
 M.laufen(GameConfig.Bestenliste.SchreibenSekunden + GameConfig.Bestenliste.LesenSekunden + 10)
-local goldSpeicher = M.datenspeicher["ordered_Bestenliste_Gold_v" .. GameConfig.DataStore.Version] or {}
+local goldSpeicher = M.datenspeicher["ordered_" .. GameConfig.speicherName("Bestenliste_Gold")] or {}
 pruefe("Gold von Anna im Speicher", goldSpeicher["1001"] == "12345", goldSpeicher["1001"])
 pruefe("Gold von Bernd im Speicher", goldSpeicher["1002"] == "99999", goldSpeicher["1002"])
 local text = tafelTexte(tafeln.Gold)
@@ -158,7 +158,7 @@ pruefe("Bernd steht vor Anna", a and b and a < b)
 pruefe("Fußzeile: alle Server", text:find("Alle Server", 1, true) ~= nil, text:sub(-80))
 
 -- Wert wird nie kleiner: kleinerer Wert überschreibt nichts
-M.datenspeicher["ordered_Bestenliste_Gold_v" .. GameConfig.DataStore.Version]["1001"] = "50000000"
+M.datenspeicher["ordered_" .. GameConfig.speicherName("Bestenliste_Gold")]["1001"] = "50000000"
 server(function()
 	Statistik.zaehlen(anna, "GoldVerdient", 1)
 	Bestenliste.jetztAktualisieren()
@@ -175,7 +175,7 @@ server(function()
 end)
 M.spielerWeg(bernd)
 M.laufen(3)
-local mauerSpeicher = M.datenspeicher["ordered_Bestenliste_Mauer_v" .. GameConfig.DataStore.Version] or {}
+local mauerSpeicher = M.datenspeicher["ordered_" .. GameConfig.speicherName("Bestenliste_Mauer")] or {}
 pruefe("Mauer von Bernd beim Verlassen gespeichert", tonumber(mauerSpeicher["1002"] or "0") > 0, mauerSpeicher["1002"])
 
 print(if fehler == 0 then "Alle Prüfungen OK" else fehler .. " Prüfungen fehlgeschlagen")

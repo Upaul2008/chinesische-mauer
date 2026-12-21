@@ -26,6 +26,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Pruefen = require(ReplicatedStorage.Shared.Pruefen)
+local Bremse = require(script.Parent.Bremse)
 local Statistik = require(script.Parent.Statistik) -- zählt mit für Aufträge und Erfolge
 local Fortschritt = require(script.Parent.Fortschritt)
 
@@ -162,9 +164,13 @@ end
 
 local letzteAktion = {} -- [spieler] = Zeit, gegen Doppelklicks
 
+local darfFragen = Bremse.neu(2, 10) -- "Schick mir meine Daten"
+
 ladenAktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 	if aktion == "Daten" then
-		Fortschritt.senden(spieler)
+		if darfFragen(spieler) then
+			Fortschritt.senden(spieler)
+		end
 		return
 	end
 	if type(aktion) ~= "string" or (id ~= nil and type(id) ~= "string") then
@@ -175,6 +181,11 @@ ladenAktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 		return
 	end
 	letzteAktion[spieler] = jetzt
+
+	if not Pruefen.spielstandBereit(spieler) then
+		meldung(spieler, Pruefen.LAEDT_TEXT)
+		return
+	end
 
 	local ok, text
 	if aktion == "Wegpacken" then
@@ -210,6 +221,10 @@ ladenAktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 		if not amLaden(spieler, "Upgrades") then
 			meldung(spieler, "Geh näher an den Upgrades-Laden.")
 			return
+		end
+		local upgrade = GameConfig.upgrade(id or "")
+		if not upgrade or upgrade.Station then
+			return -- Werkstatt-, Wagen-, Lager- und Fabrik-Upgrades gibt es nur an ihrer Station
 		end
 		ok, text = Fortschritt.upgradeKaufen(spieler, id)
 	elseif aktion == "Verkaufen" then

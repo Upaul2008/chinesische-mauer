@@ -1137,7 +1137,22 @@ GameConfig.DataStore = {
 	Version = 2, -- Version hochzählen = alle fangen mit einem leeren Spielstand neu an (alte Daten bleiben liegen)
 	AutoSpeichernSekunden = 120, -- alle so viele Sekunden zwischendurch speichern (0 = nur beim Verlassen)
 	InStudioSpeichern = true, -- false = in Studio nichts laden und speichern (jeder Test startet leer)
+	-- true = Studio hat eigene Spielstände und Bestenlisten. Tests in Studio können dann keine echten
+	-- Spielstände mehr verändern. false = Studio benutzt die echten Daten (nur wenn man sie wirklich braucht!)
+	StudioEigenerSpeicher = true,
+	VersucheProZugriff = 5, -- so oft wird ein Speicherzugriff probiert, wenn Roblox gerade gestört ist
+	-- Ein Spielstand gehört immer nur einem Server gleichzeitig. Ist er noch auf einem anderen Server
+	-- offen, wartet das Laden höchstens so lange und übernimmt ihn dann (der andere ist wohl abgestürzt).
+	SperreWartenSekunden = 40,
 }
+
+-- Name eines Speichers bei Roblox, z. B. speicherName("Spielstand") -> "Spielstand_v2"
+-- (in Studio "Spielstand_v2_Studio", siehe StudioEigenerSpeicher)
+function GameConfig.speicherName(basis)
+	local e = GameConfig.DataStore
+	local studio = e.StudioEigenerSpeicher and game:GetService("RunService"):IsStudio()
+	return basis .. "_v" .. e.Version .. (if studio then "_Studio" else "")
+end
 
 -- Bestenlisten über alle Server (siehe src/server/Bestenliste.luau).
 -- Ehrentafeln stehen auf dem Stadtplatz vor der Werkstatt und im Kasino.

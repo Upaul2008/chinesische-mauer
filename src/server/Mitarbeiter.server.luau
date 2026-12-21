@@ -23,6 +23,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Pruefen = require(ReplicatedStorage.Shared.Pruefen)
 local Automatik = require(script.Parent.Automatik)
 local Fortschritt = require(script.Parent.Fortschritt)
 local BauHelfer = require(script.Parent.BauHelfer)
@@ -772,11 +773,15 @@ end
 
 Automatik.AktionEvent.OnServerEvent:Connect(function(spieler, aktion, extra)
 	if aktion == "Daten" then
-		Automatik.senden(spieler)
+		Automatik.geaendert(spieler) -- wird gesammelt und höchstens alle 0,4 Sekunden geschickt
 		return
 	end
 	if aktion ~= "Einstellen" and aktion ~= "LagerUpgrade" then
 		return -- andere Aktionen gehören zur Fabrik
+	end
+	if not Pruefen.spielstandBereit(spieler) then
+		Automatik.meldung(spieler, Pruefen.LAEDT_TEXT)
+		return
 	end
 	local L = lagerVon(spieler)
 	if not L then

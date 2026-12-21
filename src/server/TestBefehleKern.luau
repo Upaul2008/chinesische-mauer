@@ -838,8 +838,7 @@ neu({
 	Text = "Löscht deinen gespeicherten Spielstand und wirft dich aus dem Spiel. Danach startest du wie ein neuer Spieler.",
 	Gefaehrlich = true,
 	Ausfuehren = function(spieler)
-		local einstellungen = GameConfig.DataStore
-		local name = einstellungen.Name .. "_v" .. einstellungen.Version
+		local name = GameConfig.speicherName(GameConfig.DataStore.Name)
 		local ok, fehler = pcall(function()
 			DataStoreService:GetDataStore(name):RemoveAsync("Spieler_" .. spieler.UserId)
 		end)

@@ -36,6 +36,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Pruefen = require(ReplicatedStorage.Shared.Pruefen)
 local Fortschritt = require(script.Parent.Fortschritt)
 local Statistik = require(script.Parent.Statistik)
 local Verarbeitung = GameConfig.Verarbeitung
@@ -348,6 +349,10 @@ werkbankAktionEvent.OnServerEvent:Connect(function(spieler, aktion, extra)
 		return
 	end
 	if aktion == "Upgrade" then
+		if not Pruefen.spielstandBereit(spieler) then
+			meldung(spieler, Pruefen.LAEDT_TEXT)
+			return
+		end
 		if type(extra) == "string" then
 			upgradeKaufen(spieler, extra)
 		end
