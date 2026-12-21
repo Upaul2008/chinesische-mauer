@@ -41,6 +41,33 @@ local function schlagAbspielen(figur, art, abklingzeit)
 	return tempo
 end
 
+-- Die Figur schaut dorthin, wo sie zuschlägt (nur im Stehen, beim Laufen lenkt der Spieler selbst)
+local function zumPunktDrehen(punkt)
+	local figur = spieler.Character
+	local wurzel = figur and figur:FindFirstChild("HumanoidRootPart")
+	local humanoid = figur and figur:FindFirstChildOfClass("Humanoid")
+	if typeof(punkt) ~= "Vector3" or not wurzel or not humanoid or humanoid.SeatPart or humanoid.MoveDirection.Magnitude > 0.1 then
+		return
+	end
+	local ort = wurzel.Position
+	local ziel = Vector3.new(punkt.X, ort.Y, punkt.Z)
+	if (ziel - ort).Magnitude < 1 then
+		return
+	end
+	local start, ende = wurzel.CFrame.Rotation, CFrame.lookAt(ort, ziel).Rotation
+	local beginn = os.clock()
+	task.spawn(function()
+		while wurzel.Parent and humanoid.MoveDirection.Magnitude < 0.1 do
+			local t = math.min(1, (os.clock() - beginn) / 0.12)
+			wurzel.CFrame = CFrame.new(wurzel.Position) * start:Lerp(ende, t)
+			if t >= 1 then
+				break
+			end
+			RunService.Heartbeat:Wait()
+		end
+	end)
+end
+
 -- Haltung beim Bohren: beide Hände am Gerät, leicht vorgebeugt, alles zittert weich
 local function bohrHaltung(jetzt)
 	local a, b = math.noise(jetzt * 22, 0) * 2, math.noise(0, jetzt * 26) * 2
@@ -207,6 +234,7 @@ spieler:GetAttributeChangedSignal("LetzterSchlag"):Connect(function()
 	if art == "Bohrer" or art == "Maschine" then
 		return -- die laufen dauernd (siehe oben)
 	end
+	zumPunktDrehen(punkt)
 	local tempo = schlagAbspielen(spieler.Character, art, spieler:GetAttribute("Abklingzeit"))
 	if typeof(punkt) == "Vector3" then
 		if art == "Spitzhacke" then

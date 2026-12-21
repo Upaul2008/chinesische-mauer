@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local MeilensteinConfig = require(ReplicatedStorage.Shared.MeilensteinConfig)
 local BauHelfer = require(script.Parent.BauHelfer)
+local Baeume = require(script.Parent.Baeume)
 
 local S = GameConfig.MauerStrecke
 local ABSCHNITT_LAENGE = S.LaengeInZiegeln * GameConfig.ZiegelGroesse.Z
@@ -121,32 +122,13 @@ end
 
 local STAMM = Color3.fromRGB(100, 70, 45)
 
-local function laubbaum(ort, zufall, eltern)
-	local m = modell("Baum", eltern)
-	local hoehe = zufall:NextNumber(6, 11)
-	zylinder("Stamm", hoehe, 1.4, ort, STAMM, Enum.Material.Wood, m).CanCollide = true
-	local groesse = zufall:NextNumber(7, 11)
-	local gruen = ({ Color3.fromRGB(60, 120, 50), Color3.fromRGB(80, 140, 60), Color3.fromRGB(45, 100, 45) })[zufall:NextInteger(1, 3)]
-	local krone = teil("Krone", Vector3.new(groesse, groesse, groesse), ort + Vector3.new(0, hoehe + 1, 0), gruen, Enum.Material.Grass, m)
-	krone.Shape = Enum.PartType.Ball
+local function laubbaum(ort, _zufall, eltern)
+	Baeume.laubbaum(ort, eltern)
 end
 
--- Tanne/Kiefer aus drei immer kleineren Stufen. schnee = weiße Spitzen
-local function nadelbaum(ort, zufall, eltern, schnee)
-	local m = modell("Nadelbaum", eltern)
-	local hoehe = zufall:NextNumber(10, 16)
-	zylinder("Stamm", hoehe * 0.4, 1.2, ort, STAMM, Enum.Material.Wood, m).CanCollide = true
-	local gruen = Color3.fromRGB(40, 85, 50)
-	for stufe = 0, 2 do
-		local breite = (3 - stufe) * hoehe * 0.16
-		local y = hoehe * 0.3 + stufe * hoehe * 0.22
-		local ebene = teil("Zweige", Vector3.new(breite, hoehe * 0.26, breite), ort + Vector3.new(0, y + hoehe * 0.13, 0), gruen, Enum.Material.Grass, m)
-		ebene.Orientation = Vector3.new(0, zufall:NextNumber(0, 90), 0)
-		if schnee then
-			local kappe = teil("Schnee", Vector3.new(breite * 0.8, 0.6, breite * 0.8), ebene.Position + Vector3.new(0, hoehe * 0.13 + 0.2, 0), Color3.fromRGB(245, 248, 255), Enum.Material.Snow, m)
-			kappe.Orientation = ebene.Orientation
-		end
-	end
+-- Tanne. schnee = weiße Kappen
+local function nadelbaum(ort, _zufall, eltern, schnee)
+	Baeume.nadelbaum(ort, eltern, schnee)
 end
 
 local function fels(ort, zufall, eltern, farbe)

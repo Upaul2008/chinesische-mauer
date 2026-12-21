@@ -694,12 +694,17 @@ function Deko.kirschbaum(boden, eltern, farbe)
 		teil("Ast", Vector3.new(0.8, h * 0.45, 0.8), oben * CFrame.Angles(math.rad(ast * 0.3), 0, math.rad(ast)) * CFrame.new(0, h * 0.2, 0), Color3.fromRGB(85, 55, 45), Enum.Material.Wood, m)
 	end
 	farbe = farbe or F.Bluete
-	for i = 1, 4 do
-		local w = i * 1.7
-		local g = zufall:NextNumber(4.5, 6.5)
-		local p = (oben * CFrame.new(math.cos(w) * 2.6, h * 0.25 + zufall:NextNumber(-0.5, 1.5), math.sin(w) * 2.6)).Position
-		local wolke = kugel("Blueten", g, p, farbe:Lerp(Color3.new(1, 1, 1), zufall:NextNumber(0, 0.3)), Enum.Material.LeafyGrass, m)
+	-- Blütenwolken: unten größer und kräftiger, oben kleiner und heller (wirkt wie von der Sonne beschienen)
+	for i = 1, 9 do
+		local w = i * 2.4 -- goldener Winkel: gleichmäßig rundherum
+		local hoch = (i - 1) / 8
+		local g = zufall:NextNumber(3.6, 4.8) * (1.1 - hoch * 0.35)
+		local weit = 3.3 * (1 - hoch * 0.75)
+		local p = (oben * CFrame.new(math.cos(w) * weit, h * 0.16 + hoch * 3.6 + zufall:NextNumber(-0.3, 0.3), math.sin(w) * weit)).Position
+		local ton = farbe:Lerp(Color3.new(1, 1, 1), 0.08 + hoch * 0.4)
+		local wolke = kugel("Blueten", g, p, ton, Enum.Material.Fabric, m)
 		wolke.CanCollide = false
+		wolke.CastShadow = i % 2 == 1
 	end
 	return m
 end

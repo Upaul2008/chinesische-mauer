@@ -16,6 +16,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Zonen = GameConfig.Zonen
 
 local BauHelfer = require(script.Parent.BauHelfer)
+local Baeume = require(script.Parent.Baeume)
 local Stadt = require(script.Parent.Stadt)
 local Grube = require(script.Parent.Grube)
 local Werkstatt = require(script.Parent.Werkstatt)
@@ -514,40 +515,6 @@ local blattFarben = {
 	Color3.fromRGB(45, 100, 45),
 	Color3.fromRGB(110, 150, 60),
 }
-local stammFarbe = Color3.fromRGB(100, 70, 45)
-
--- Laubbaum: runder Stamm mit 1 bis 3 Blätterkugeln
-local function laubbaum(ort, eltern)
-	local baum = Instance.new("Model")
-	baum.Name = "Laubbaum"
-	baum.Parent = eltern
-	local stammHoehe = zufall:NextNumber(6, 12)
-	local stamm = neuesTeil("Stamm", Vector3.new(stammHoehe, 1.5, 1.5), ort + Vector3.new(0, stammHoehe / 2, 0), stammFarbe, Enum.Material.Wood, baum)
-	stamm.Shape = Enum.PartType.Cylinder
-	stamm.Orientation = Vector3.new(0, 0, 90) -- Zylinder stehen in Roblox sonst quer
-	local farbe = zufallsAuswahl(blattFarben)
-	for _ = 1, zufall:NextInteger(1, 3) do
-		local groesse = zufall:NextNumber(6, 10)
-		local versatz = Vector3.new(zufall:NextNumber(-2, 2), zufall:NextNumber(-1, 2), zufall:NextNumber(-2, 2))
-		local krone = neuesTeil("Krone", Vector3.new(groesse, groesse, groesse), ort + Vector3.new(0, stammHoehe + 1, 0) + versatz, farbe, Enum.Material.Grass, baum)
-		krone.Shape = Enum.PartType.Ball
-	end
-end
-
--- Nadelbaum: Stamm mit drei immer kleineren Blöcken übereinander (wie eine Tanne)
-local function nadelbaum(ort, eltern)
-	local baum = Instance.new("Model")
-	baum.Name = "Nadelbaum"
-	baum.Parent = eltern
-	neuesTeil("Stamm", Vector3.new(1.2, 4, 1.2), ort + Vector3.new(0, 2, 0), stammFarbe, Enum.Material.Wood, baum)
-	local farbe = Color3.fromRGB(35, 80, 45)
-	local drehung = zufall:NextNumber(0, 90)
-	for stufe = 1, 3 do
-		local breite = 8 - stufe * 2
-		local ebene = neuesTeil("Nadeln", Vector3.new(breite, 3.5, breite), ort + Vector3.new(0, 3 + stufe * 3, 0), farbe, Enum.Material.Grass, baum)
-		ebene.Orientation = Vector3.new(0, drehung + stufe * 20, 0)
-	end
-end
 
 -- Busch: zwei flache Kugeln. Man kann (und fährt) durch Büsche hindurch, wie bei der übrigen Deko.
 local function busch(ort, eltern)
@@ -585,9 +552,9 @@ for _ = 1, GameConfig.AnzahlBaeume do
 	if ort then
 		-- etwa jeder dritte Baum ist ein Nadelbaum
 		if zufall:NextNumber() < 0.35 then
-			nadelbaum(ort, baumOrdner)
+			Baeume.nadelbaum(ort, baumOrdner)
 		else
-			laubbaum(ort, baumOrdner)
+			Baeume.laubbaum(ort, baumOrdner)
 		end
 	end
 end

@@ -62,7 +62,6 @@ leuchten.Parent = Lighting
 Lighting.GlobalShadows = true
 Lighting.ShadowSoftness = 0.25
 -- Der Himmel spiegelt sich in Gold, Glas und Wasser und färbt die Schatten
-Lighting.EnvironmentDiffuseScale = 0.6
 Lighting.EnvironmentSpecularScale = 0.9
 
 local sonnenstrahlen = Instance.new("SunRaysEffect")
@@ -89,8 +88,8 @@ local TAG = {
 }
 local NACHT = {
 	Helligkeit = 0.8,
-	Umgebung = farbe(50, 52, 75),
-	Draussen = farbe(70, 75, 110),
+	Umgebung = farbe(66, 72, 104),
+	Draussen = farbe(86, 96, 142),
 	Atmo = farbe(60, 70, 100),
 	Abfall = farbe(25, 30, 50),
 }
@@ -103,8 +102,22 @@ local GOLD = {
 }
 -- Wie "golden" ist es gerade? 0 = gar nicht, 1 = mitten im Sonnenauf- oder -untergang
 local function goldWert(uhr)
-	local abstand = math.min(math.abs(uhr - 6.4), math.abs(uhr - 17.6))
-	return math.clamp(1 - abstand / 1.7, 0, 1) ^ 1.2
+	local abstand = math.min(math.abs(uhr - 6.35), math.abs(uhr - 17.65))
+	return math.clamp(1 - abstand / 1.5, 0, 1) ^ 1.2
+end
+
+-- Bei Roblox geht die Sonne um Punkt 18 Uhr unter, dann ist es sofort dunkel. Damit man etwas vom
+-- Abendrot hat, bleibt die Sonne in der Dämmerung etwas länger am Horizont stehen.
+-- { Uhrzeit im Spiel, Stand der Sonne }, dazwischen gleichmäßig
+local SONNE = { { 0, 0 }, { 4.5, 4.5 }, { 5.4, 6.15 }, { 7.2, 7.2 }, { 16.8, 16.8 }, { 18.7, 17.85 }, { 19.6, 19.6 }, { 24, 24 } }
+local function sonnenZeit(uhr)
+	for i = 1, #SONNE - 1 do
+		local a, b = SONNE[i], SONNE[i + 1]
+		if uhr <= b[1] then
+			return mischen(a[2], b[2], (uhr - a[1]) / (b[1] - a[1]))
+		end
+	end
+	return uhr
 end
 
 local SCHLECHT = farbe(95, 100, 110) -- so grau wird das Licht bei Regen
@@ -467,12 +480,14 @@ RunService.RenderStepped:Connect(function(dt)
 		blitzen()
 	end
 
-	Lighting.ClockTime = uhr
+	local sonne = sonnenZeit(uhr)
+	Lighting.ClockTime = sonne
+	Lighting.EnvironmentDiffuseScale = 0.5 * (1 - nacht) -- nachts ist der Himmel schwarz und würde alles verdunkeln
 	Lighting.Brightness = mischen(TAG.Helligkeit, NACHT.Helligkeit, nacht) * hell + blitz * 6
 	Lighting.Ambient = TAG.Umgebung:Lerp(NACHT.Umgebung, nacht):Lerp(SCHLECHT, schlecht * 0.3)
 	Lighting.OutdoorAmbient = TAG.Draussen:Lerp(NACHT.Draussen, nacht):Lerp(SCHLECHT, schlecht * 0.4):Lerp(farbe(230, 235, 255), blitz * 0.8)
 	Lighting.ExposureCompensation = blitz * 1.2
-	local gold = goldWert(uhr) * math.clamp(hell * 1.6 - 0.6, 0, 1) -- bei schlechtem Wetter kein Abendrot
+	local gold = goldWert(sonne) * math.clamp(hell * 1.6 - 0.6, 0, 1) -- bei schlechtem Wetter kein Abendrot
 	Lighting.ColorShift_Top = Color3.new(0, 0, 0):Lerp(GOLD.Sonne, gold * 0.55)
 	sonnenstrahlen.Intensity = (0.05 + gold * 0.12) * (1 - nacht) * hell * (1 - aktuell.Wolken * 0.6)
 

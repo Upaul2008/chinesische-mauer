@@ -283,10 +283,17 @@ RunService.RenderStepped:Connect(function(dt)
 			continue
 		end
 		if not p or (p - ort).Magnitude > 48 or p.Y < math.max(0.2, ort.Y - 14) then
-			p = ort + Vector3.new(math.random(-38, 30), math.random(4, 18), math.random(-34, 30))
+			-- nicht direkt vor der Kamera, sonst sieht ein Blütenblatt riesig aus
+			local w, weit = math.random() * 6.28, math.random(16, 40)
+			p = ort + Vector3.new(math.cos(w) * weit - 6, math.random(2, 16), math.sin(w) * weit - 3)
 		end
 		p += Vector3.new(2.2 * wind + math.sin(jetzt * 1.7 + b.Phase) * 1.4, -1.3, 0.9 * wind + math.cos(jetzt * 1.3 + b.Phase) * 1.4) * dt
 		b.Ort = p
+		if (p - ort).Magnitude < 9 then
+			b.Ort = nil
+			stellen(b.Teil, VERSTECK)
+			continue
+		end
 		stellen(b.Teil, CFrame.new(p) * CFrame.Angles(jetzt * 1.6 + b.Phase, b.Phase, math.sin(jetzt * 2.3 + b.Phase) * 0.9))
 	end
 
