@@ -1165,7 +1165,9 @@ GameConfig.Bestenliste = {
 	Listen = {
 		{ Id = "Gold", Titel = "Reichste Baumeister", Untertitel = "Verdientes Gold insgesamt", Einheit = "Gold", Zeichen = "金" },
 		{ Id = "Mauer", Titel = "Längste Mauer", Untertitel = "Gebaute Mauer insgesamt (alle Rebirths)", Einheit = "m", Zeichen = "城" },
-		{ Id = "Kasino", Titel = "Glückspilze", Untertitel = "Größter Gewinn in einem Kasino-Spiel", Einheit = "Gold", Zeichen = "福" },
+		-- Hängt im Kasino. "Kasino" gibt es nur, wenn GameConfig.Kasino.Spielbar an ist, sonst "Steine".
+		{ Id = "Kasino", Titel = "Glückspilze", Untertitel = "Größter Gewinn in einem Kasino-Spiel", Einheit = "Gold", Zeichen = "福", KasinoSpielbar = true },
+		{ Id = "Steine", Titel = "Fleißigste Bergleute", Untertitel = "Abgebaute Steine insgesamt", Einheit = "Steine", Zeichen = "石", KasinoSpielbar = false },
 	},
 	-- Stadtplatz: Versatz von der Mitte der Werkstatt (GameConfig.Zonen.Verarbeitung), Schrift nach Süden
 	Stadtplatz = {
@@ -1520,6 +1522,10 @@ GameConfig.Tags = {
 --                 Man tippt seinen Einsatz selbst ein und darf so viel setzen, wie man Gold hat.
 --   Schnellwahl = diese Knöpfe stehen neben dem Eingabefeld (dazu "Hälfte", "x2" und "Alles")
 GameConfig.Kasino = {
+	-- Kann man die Spiele spielen? Roblox verbietet spielbares Glücksspiel, auch wenn es nur um Gold aus dem
+	-- Spiel geht (Community Standards, gelesen im Dezember 2026). Darum muss das im veröffentlichten Spiel
+	-- false bleiben. Das Kasino ist dann nur Kulisse zum Anschauen (dafür gilt bei Roblox: ab 13 Jahren).
+	Spielbar = false,
 	MinEinsatz = 10,
 	Schnellwahl = { 10, 100, 1000 },
 	Reichweite = 14, -- so nah (in Studs) muss man am Automaten, Rad oder Tisch stehen
@@ -1593,6 +1599,17 @@ function GameConfig.kasinoEinsatzGueltig(einsatz)
 		and einsatz < math.huge
 		and einsatz == math.floor(einsatz)
 		and einsatz >= GameConfig.Kasino.MinEinsatz
+end
+
+-- Welche Bestenlisten gibt es gerade?
+function GameConfig.bestenListen()
+	local listen = {}
+	for _, liste in GameConfig.Bestenliste.Listen do
+		if liste.KasinoSpielbar == nil or liste.KasinoSpielbar == GameConfig.Kasino.Spielbar then
+			table.insert(listen, liste)
+		end
+	end
+	return listen
 end
 
 -- Ist diese Roulette-Zahl rot?

@@ -14,6 +14,9 @@
 --
 -- Gespielt wird nur mit Gold aus dem Spiel. Die Regeln und Gewinne stehen in GameConfig.Kasino.
 --
+-- Ist GameConfig.Kasino.Spielbar aus, gibt es keine Knöpfe an den Tischen, und der Server nimmt
+-- keinen Einsatz an. Dann ist das Kasino nur Kulisse.
+--
 -- Statistik (für Bestenlisten und Erfolge, gespeichert im Spielstand):
 --   KasinoEinsatz  so viel Gold hat der Spieler insgesamt gesetzt
 --   KasinoGewinn   so viel Gold hat er insgesamt ausgezahlt bekommen (Einsatz inklusive)
@@ -71,7 +74,7 @@ end
 
 local function platzVorbereiten(platz)
 	local spiel = platz:GetAttribute("Spiel")
-	if not K[spiel] or not platz:IsA("BasePart") or platz:FindFirstChild("Spielen") then
+	if not K.Spielbar or not K[spiel] or not platz:IsA("BasePart") or platz:FindFirstChild("Spielen") then
 		return
 	end
 	local prompt = Instance.new("ProximityPrompt")
@@ -367,6 +370,9 @@ local letzteAktion = {} -- [spieler] = Zeit, gegen Doppelklicks
 
 spielenEvent.OnServerEvent:Connect(function(spieler, spiel, einsatz, wahl)
 	if type(spiel) ~= "string" or type(einsatz) ~= "number" then
+		return
+	end
+	if not K.Spielbar then
 		return
 	end
 	if not Pruefen.spielstandBereit(spieler) then

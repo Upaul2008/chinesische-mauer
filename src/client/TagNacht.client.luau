@@ -54,18 +54,36 @@ farbKorrektur.Parent = Lighting
 
 local leuchten = Instance.new("BloomEffect")
 leuchten.Name = "WetterLeuchten"
-leuchten.Threshold = 2.2 -- erst sehr helle Stellen leuchten nach (sonst blendet Neon)
-leuchten.Size = 24
-leuchten.Intensity = 0.12
+leuchten.Threshold = 1.9 -- erst sehr helle Stellen leuchten nach (sonst blendet Neon)
+leuchten.Size = 30
+leuchten.Intensity = 0.2
 leuchten.Parent = Lighting
 
 Lighting.GlobalShadows = true
+Lighting.ShadowSoftness = 0.25
+-- Der Himmel spiegelt sich in Gold, Glas und Wasser und färbt die Schatten
+Lighting.EnvironmentDiffuseScale = 0.6
+Lighting.EnvironmentSpecularScale = 0.9
+
+local sonnenstrahlen = Instance.new("SunRaysEffect")
+sonnenstrahlen.Name = "WetterSonnenstrahlen"
+sonnenstrahlen.Intensity = 0
+sonnenstrahlen.Spread = 0.75
+sonnenstrahlen.Parent = Lighting
+
+-- Klares, leicht grünliches Flusswasser mit kleinen Wellen
+local gelaende = workspace.Terrain
+gelaende.WaterColor = farbe(48, 112, 118)
+gelaende.WaterTransparency = 0.55
+gelaende.WaterReflectance = 0.7
+gelaende.WaterWaveSize = 0.12
+gelaende.WaterWaveSpeed = 9
 
 -- Tag- und Nachtwerte für das Licht
 local TAG = {
 	Helligkeit = 2.0,
-	Umgebung = farbe(100, 100, 100), -- Lighting.Ambient (in Innenräumen und Schatten)
-	Draussen = farbe(118, 118, 118), -- Lighting.OutdoorAmbient
+	Umgebung = farbe(88, 88, 92), -- Lighting.Ambient (in Innenräumen und Schatten)
+	Draussen = farbe(104, 108, 118), -- Lighting.OutdoorAmbient
 	Atmo = farbe(199, 205, 215),
 	Abfall = farbe(106, 112, 125),
 }
@@ -76,6 +94,19 @@ local NACHT = {
 	Atmo = farbe(60, 70, 100),
 	Abfall = farbe(25, 30, 50),
 }
+-- Goldene Stunde: morgens und abends warmes, tiefes Licht
+local GOLD = {
+	Sonne = farbe(255, 176, 96),
+	Atmo = farbe(255, 196, 142),
+	Abfall = farbe(196, 98, 66),
+	Ton = farbe(255, 236, 214),
+}
+-- Wie "golden" ist es gerade? 0 = gar nicht, 1 = mitten im Sonnenauf- oder -untergang
+local function goldWert(uhr)
+	local abstand = math.min(math.abs(uhr - 6.4), math.abs(uhr - 17.6))
+	return math.clamp(1 - abstand / 1.7, 0, 1) ^ 1.2
+end
+
 local SCHLECHT = farbe(95, 100, 110) -- so grau wird das Licht bei Regen
 
 ----------------------------------------------------------------------
@@ -441,20 +472,24 @@ RunService.RenderStepped:Connect(function(dt)
 	Lighting.Ambient = TAG.Umgebung:Lerp(NACHT.Umgebung, nacht):Lerp(SCHLECHT, schlecht * 0.3)
 	Lighting.OutdoorAmbient = TAG.Draussen:Lerp(NACHT.Draussen, nacht):Lerp(SCHLECHT, schlecht * 0.4):Lerp(farbe(230, 235, 255), blitz * 0.8)
 	Lighting.ExposureCompensation = blitz * 1.2
+	local gold = goldWert(uhr) * math.clamp(hell * 1.6 - 0.6, 0, 1) -- bei schlechtem Wetter kein Abendrot
+	Lighting.ColorShift_Top = Color3.new(0, 0, 0):Lerp(GOLD.Sonne, gold * 0.55)
+	sonnenstrahlen.Intensity = (0.05 + gold * 0.12) * (1 - nacht) * hell * (1 - aktuell.Wolken * 0.6)
 
 	atmosphaere.Density = 0.28 + aktuell.Dunst * 0.32 + aktuell.Regen * 0.05
 	atmosphaere.Haze = aktuell.Dunst * 2.6 + aktuell.Regen * 0.8
-	atmosphaere.Color = TAG.Atmo:Lerp(NACHT.Atmo, nacht):Lerp(SCHLECHT, schlecht * 0.6)
-	atmosphaere.Decay = TAG.Abfall:Lerp(NACHT.Abfall, nacht)
-	atmosphaere.Glare = (1 - aktuell.Wolken) * 0.4
+	atmosphaere.Color = TAG.Atmo:Lerp(NACHT.Atmo, nacht):Lerp(GOLD.Atmo, gold * 0.8):Lerp(SCHLECHT, schlecht * 0.6)
+	atmosphaere.Decay = TAG.Abfall:Lerp(NACHT.Abfall, nacht):Lerp(GOLD.Abfall, gold * 0.75)
+	atmosphaere.Glare = (1 - aktuell.Wolken) * (0.4 + gold * 1.2)
 	atmosphaere.Offset = 0.25
 
 	wolken.Cover = math.clamp(aktuell.Wolken, 0, 1)
 	wolken.Density = 0.45 + aktuell.WolkenDunkel * 0.5
 	wolken.Color = farbe(255, 255, 255):Lerp(farbe(100, 105, 115), aktuell.WolkenDunkel)
 
-	farbKorrektur.Saturation = -0.3 * aktuell.Regen - 0.1 * nacht
-	farbKorrektur.TintColor = farbe(255, 255, 255):Lerp(farbe(215, 225, 255), nacht * 0.6)
+	farbKorrektur.Saturation = 0.1 * hell - 0.3 * aktuell.Regen - 0.12 * nacht
+	farbKorrektur.Contrast = 0.07 * hell
+	farbKorrektur.TintColor = farbe(255, 255, 255):Lerp(farbe(215, 225, 255), nacht * 0.6):Lerp(GOLD.Ton, gold * 0.7)
 
 	-- Regentropfen folgen der Kamera
 	regenPlatte.CFrame = CFrame.new(kamera.CFrame.Position + Vector3.new(0, 45, 0))

@@ -423,6 +423,8 @@ local function darfGraben(spieler, grube, mitWerkzeug)
 	return true
 end
 
+local letzteSchlagZahl = setmetatable({}, { __mode = "k" }) -- [spieler] = Zeit
+
 steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 	-- 1. Liegt die Stelle wirklich in einer Grube? (Der Client könnte irgendwas schicken.)
 	local grube = typeof(punkt) == "Vector3" and GrubeBau.finden(punkt)
@@ -473,6 +475,12 @@ steinAbbauenEvent.OnServerEvent:Connect(function(spieler, punkt)
 		return
 	end
 	letzterSchlag[spieler] = jetzt
+	-- Für die Mitspieler: "schlägt gerade zu" (WerkzeugAnimation.client.luau). Beim Bohrer reicht es
+	-- ein paar Mal pro Sekunde.
+	if jetzt - (letzteSchlagZahl[spieler] or 0) > 0.2 then
+		letzteSchlagZahl[spieler] = jetzt
+		spieler:SetAttribute("SchlagZahl", ((spieler:GetAttribute("SchlagZahl") or 0) + 1) % 1000)
+	end
 
 	-- Kuhle graben. Den Radius bestimmt das Werkzeug in der Hand (siehe Fortschritt.luau).
 	local radius = spieler:GetAttribute("Radius") or Abbau.Radius

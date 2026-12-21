@@ -63,6 +63,7 @@ gui.ResetOnSpawn = false
 gui.Parent = spieler:WaitForChild("PlayerGui")
 
 local fenster = Instance.new("Frame")
+fenster.Name = "Fenster"
 fenster.AnchorPoint = Vector2.new(0.5, 0.5)
 fenster.Position = UDim2.fromScale(0.5, 0.5)
 fenster.Size = UDim2.fromOffset(480, 0)

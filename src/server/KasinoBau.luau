@@ -494,6 +494,16 @@ function KasinoBau.bauen(modell, basis, info, maxBreite, maxTiefe)
 	-- Rechts vorne an der Wand: die Regeln
 	local k = GameConfig.Kasino
 	local tafel = teil("Regeln", Vector3.new(0.2, 5, 7), basis, CFrame.new(halb - 1.2, 4.5, 4.5), SCHWARZ, Enum.Material.SmoothPlastic, modell)
+	if not k.Spielbar then
+		aufschrift(
+			tafel,
+			"NUR ZUM ANSCHAUEN\n\nAn diesen Tischen wird nicht mehr gespielt.\nSchau dich gern um!\n\nDein Gold steckst du besser in die Mauer.",
+			Color3.fromRGB(255, 230, 170),
+			Enum.Font.GothamMedium,
+			Enum.NormalId.Left
+		)
+		return
+	end
 	aufschrift(
 		tafel,
 		"KASINO-REGELN\n\nNur mit Gold aus dem Spiel, nie mit Robux.\n"

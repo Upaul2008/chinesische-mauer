@@ -544,6 +544,7 @@ if type(GameConfig.Bestenliste) == "table" and server:FindFirstChild("Bestenlist
 			return if an then "Bestenlisten aktualisiert." else "Kein Speicher: die Tafeln zeigen nur diesen Server."
 		end,
 	})
+	if GameConfig.Kasino.Spielbar then
 	neu({
 		Id = "BestenlisteKasino",
 		Kategorie = "Spielstand",
@@ -555,6 +556,7 @@ if type(GameConfig.Bestenliste) == "table" and server:FindFirstChild("Bestenlist
 			return "Kasino-Rekord: " .. TestBefehle.zahlText(Bestenliste.wert(spieler, "Kasino")) .. " Gold"
 		end,
 	})
+	end
 end
 
 return true

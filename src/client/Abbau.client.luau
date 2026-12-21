@@ -20,6 +20,8 @@ local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -323,7 +325,7 @@ local function zielInReichweite()
 end
 
 -- Jedes Bild: Vorschau-Kugel an die Mausposition setzen
-game:GetService("RunService").RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function()
 	local punkt = zielInReichweite()
 	if punkt then
 		local d = aktuellerRadius() * 2 * (if kugelPulsiert then 1.3 else 1)
@@ -347,11 +349,12 @@ end
 
 -- Steinsplitter fliegen in alle Richtungen und hüpfen über den Boden
 local function splitter(punkt, material, farbe)
-	for _ = 1, 10 do
-		local stueck = Instance.new("Part")
-		local groesse = math.random(3, 8) / 10
-		stueck.Size = Vector3.new(groesse, groesse, groesse)
-		stueck.Color = farbe
+	for i = 1, 11 do
+		-- Keile und Blöcke gemischt, jeder anders groß und etwas anders gefärbt
+		local stueck = Instance.new(if i % 2 == 0 then "WedgePart" else "Part")
+		local groesse = if i <= 3 then math.random(6, 10) / 10 else math.random(2, 5) / 10
+		stueck.Size = Vector3.new(groesse, groesse * math.random(6, 10) / 10, groesse * math.random(7, 13) / 10)
+		stueck.Color = farbe:Lerp(if i % 3 == 0 then Color3.new(1, 1, 1) else Color3.new(0, 0, 0), math.random() * 0.22)
 		stueck.Material = if material == Enum.Material.Air then Enum.Material.Rock else material
 		stueck.CanQuery = false
 		stueck.CanTouch = false
@@ -359,7 +362,9 @@ local function splitter(punkt, material, farbe)
 		stueck.AssemblyLinearVelocity = Vector3.new(math.random(-14, 14), math.random(15, 28), math.random(-14, 14))
 		stueck.AssemblyAngularVelocity = Vector3.new(math.random(-10, 10), math.random(-10, 10), math.random(-10, 10))
 		stueck.Parent = workspace
-		Debris:AddItem(stueck, 1.5) -- nach 1,5 Sekunden wieder weg
+		-- schrumpfen am Ende weg, statt plötzlich zu verschwinden
+		TweenService:Create(stueck, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 1.1), { Size = Vector3.one * 0.05 }):Play()
+		Debris:AddItem(stueck, 1.5)
 	end
 end
 
@@ -389,18 +394,30 @@ local function staubwolke(punkt, farbe)
 	Debris:AddItem(halter, 2)
 end
 
+local stossNummer = 0
+
 -- Kamera wackelt kurz, wie bei einem kräftigen Schlag
 local function kameraWackeln()
 	local menschlein = spieler.Character and spieler.Character:FindFirstChildOfClass("Humanoid")
 	if not menschlein then
 		return
 	end
+	-- Ein kurzer Stoß nach unten, der weich ausschwingt
+	stossNummer += 1
+	local nummer = stossNummer
+	local seite = if math.random() < 0.5 then -1 else 1
 	task.spawn(function()
-		for staerke = 0.5, 0.1, -0.1 do
-			menschlein.CameraOffset = Vector3.new(math.random(-10, 10) / 10, math.random(-10, 10) / 10, 0) * staerke
-			task.wait(0.03)
+		local start = os.clock()
+		while nummer == stossNummer do
+			local t = os.clock() - start
+			if t > 0.32 then
+				menschlein.CameraOffset = Vector3.zero
+				break
+			end
+			local kraft = math.exp(-t * 13) * math.cos(t * 42)
+			menschlein.CameraOffset = Vector3.new(seite * 0.12, -0.32, 0) * kraft
+			RunService.RenderStepped:Wait()
 		end
-		menschlein.CameraOffset = Vector3.zero
 	end)
 end
 

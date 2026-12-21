@@ -1,6 +1,7 @@
 -- Bestenliste: wer ist der beste Baumeister? Drei Listen über ALLE Server hinweg:
 --   Gold    verdientes Gold insgesamt (Statistik "GoldVerdient", wird beim Rebirth nicht weniger)
 --   Mauer   gebaute Mauer insgesamt in Metern (aus Statistik "Gesetzt", zählt über alle Rebirths)
+--   Steine  abgebaute Steine insgesamt (hängt im Kasino, solange dort nicht gespielt werden kann)
 --   Kasino  der größte Gewinn bei einem einzigen Kasino-Spiel (Auszahlung minus Einsatz)
 -- Die Einstellungen (Titel, wie viele Plätze, wie oft gelesen und geschrieben wird) stehen in
 -- GameConfig.Bestenliste.
@@ -54,6 +55,9 @@ local WERTE = {
 	Mauer = function(spieler)
 		return Statistik.wert(spieler, "Gesetzt") * METER_PRO_ZIEGEL
 	end,
+	Steine = function(spieler)
+		return Statistik.wert(spieler, "Steine")
+	end,
 	Kasino = function(spieler)
 		return kasinoRekord[spieler] or 0
 	end,
@@ -95,7 +99,7 @@ local function speicherOeffnen()
 		return
 	end
 	local ok, fehler = pcall(function()
-		for _, liste in B.Listen do
+		for _, liste in GameConfig.bestenListen() do
 			local name = GameConfig.speicherName("Bestenliste_" .. liste.Id)
 			speicher[liste.Id] = DataStoreService:GetOrderedDataStore(name)
 		end
@@ -123,7 +127,7 @@ local function schreiben(spieler)
 		geschrieben[spieler] = alt
 	end
 	local schluessel = tostring(spieler.UserId)
-	for _, liste in B.Listen do
+	for _, liste in GameConfig.bestenListen() do
 		local wert = Bestenliste.wert(spieler, liste.Id)
 		local ds = speicher[liste.Id]
 		if ds and wert > 0 and wert > (alt[liste.Id] or 0) then
@@ -153,7 +157,7 @@ local function lesen()
 		return
 	end
 	local allesOk = true
-	for _, liste in B.Listen do
+	for _, liste in GameConfig.bestenListen() do
 		local ds = speicher[liste.Id]
 		local ok, ergebnis = pcall(function()
 			return ds:GetSortedAsync(false, B.Plaetze):GetCurrentPage()
@@ -275,7 +279,7 @@ end
 local tafeln = {} -- { { Liste = listeId, Zeilen = { {Platz, Name, Wert}, ... }, Fuss = TextLabel } }
 
 local function listeInfo(listeId)
-	for _, liste in B.Listen do
+	for _, liste in GameConfig.bestenListen() do
 		if liste.Id == listeId then
 			return liste
 		end
@@ -483,7 +487,7 @@ local function tafelnAufstellen()
 			tiefe = eingang:PointToObjectSpace(rueckwand.Position).Z - rueckwand.Size.Z / 2
 		end
 		local cf = eingang * CFrame.new(k.X, 0, tiefe - k.WandAbstand)
-		Bestenliste.tafel(cf, "Kasino", ordner, { wand = true, breite = 8, hoehe = 8.5, unten = 1.6 })
+		Bestenliste.tafel(cf, if GameConfig.Kasino.Spielbar then "Kasino" else "Steine", ordner, { wand = true, breite = 8, hoehe = 8.5, unten = 1.6 })
 		tafelnAuffrischen()
 	end)
 end

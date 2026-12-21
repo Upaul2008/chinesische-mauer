@@ -148,6 +148,18 @@ M.laufen(1)
 Kasse.auszahlen(s, 5000)
 pruefe("Kasino-Gold überlebt den Rebirth nicht", gold.Value == 0, gold.Value)
 
+-- Kasino abgeschaltet: keine Knöpfe, kein Einsatz
+local knoepfe, tisch = 0, nil
+for _, platz in game:GetService("CollectionService"):GetTagged(GameConfig.Tags.Kasino) do
+	knoepfe += if platz:FindFirstChild("Spielen") then 1 else 0
+	tisch = if platz:GetAttribute("Spiel") == "Muenze" then platz else tisch
+end
+hin(tisch.Position + Vector3.new(0, 0, 2))
+gold.Value = 5000
+senden(R.KasinoSpielen, "Muenze", 1000, "Kopf")
+senden(R.KasinoSpielen, "Blackjack", 1000, "Austeilen")
+pruefe("Kasino ist aus: keine Knöpfe und kein Einsatz", GameConfig.Kasino.Spielbar == false and knoepfe == 0 and gold.Value == 5000, gold.Value)
+
 print("\n5. Solange der Spielstand lädt, geht kein Kauf")
 s:SetAttribute("SpielstandLaedt", true)
 zumLaden("Upgrades")

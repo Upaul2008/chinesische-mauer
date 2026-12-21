@@ -8,9 +8,8 @@
 --   Grabmaschine:    Solange du bohrst: Kabine wackelt, Funken am Bohrer, Rauch aus dem Auspuff
 --   Dynamit:         Ausholen und werfen, die Stange fliegt im Bogen zur Stelle
 --
--- Wie das geht: Wir drehen das Schultergelenk (Motor6D "RightShoulder") ein Stück weiter,
--- als die normale Roblox-Animation es tut. Dafür braucht man keine hochgeladenen
--- Animationen. Das sieht nur der Spieler selbst (das Spiel ist für einen Spieler).
+-- Die Körperbewegungen selbst stehen in FigurBewegung.luau. Auch die Figuren der Mitspieler bewegen
+-- sich: Der Server zählt bei jedem Schlag das Attribut "SchlagZahl" am Spieler hoch.
 --
 -- Abbau.client.luau sagt uns Bescheid, indem es die Attribute "LetzterSchlag", "SchlagPunkt",
 -- "LetzterWurf" und "DynamitWurf" am Spieler setzt.
@@ -21,142 +20,38 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local FigurBewegung = require(script.Parent.FigurBewegung)
 
 local spieler = Players.LocalPlayer
 
-----------------------------------------------------------------------
--- Die Bewegungen: Liste von { Zeit in Sekunden, Drehung/Verschiebung der Schulter }
--- Die Schulter dreht sich um X: positiv = Arm nach vorne/oben, negativ = nach hinten/unten.
-----------------------------------------------------------------------
-
 local rad = math.rad
-local function dreh(x, y, z, vor)
-	return CFrame.new(0, 0, -(vor or 0)) * CFrame.Angles(rad(x), rad(y or 0), rad(z or 0))
-end
-local RUHE = CFrame.identity
+local dreh = FigurBewegung.dreh
 
-local BEWEGUNGEN = {
-	-- Ohne Werkzeug hängt der Arm unten: der Schlag hebt ihn nach vorne und stößt zu
-	Faust = {
-		{ 0, RUHE },
-		{ 0.07, dreh(95, 0, 0, 0.6) },
-		{ 0.12, dreh(85, 0, 0, 0.3) },
-		{ 0.3, RUHE },
-	},
-	Schraubenzieher = {
-		{ 0, RUHE },
-		{ 0.08, dreh(10, 0, 0, 0.5) },
-		{ 0.16, dreh(10, 70, 0, 0.5) },
-		{ 0.24, dreh(10, -30, 0, 0.4) },
-		{ 0.36, RUHE },
-	},
-	Schaufel = {
-		{ 0, RUHE },
-		{ 0.1, dreh(-35, 0, 0, 0.3) }, -- unten reinstechen
-		{ 0.18, dreh(-30, 0, 0, 0.1) },
-		{ 0.3, dreh(55, 0, -10) }, -- Erde nach oben werfen
-		{ 0.45, RUHE },
-	},
-	Spitzhacke = {
-		{ 0, RUHE },
-		{ 0.14, dreh(75, 0, 0) }, -- weit ausholen über den Kopf
-		{ 0.2, dreh(80, 0, 0) },
-		{ 0.27, dreh(-55, 0, 0, 0.3) }, -- runterschlagen
-		{ 0.34, dreh(-50, 0, 0, 0.2) },
-		{ 0.5, RUHE },
-	},
-	Wurf = {
-		{ 0, RUHE },
-		{ 0.15, dreh(150, 0, 0) }, -- ausholen
-		{ 0.25, dreh(40, 0, 0, 0.4) }, -- werfen
-		{ 0.5, RUHE },
-	},
-}
+local seitenwechsel = false -- die Faust schlägt abwechselnd rechts und links
 
-----------------------------------------------------------------------
--- Schultergelenk finden und bewegen
-----------------------------------------------------------------------
-
-local grundC0 = {} -- [Motor6D] = C0 ohne unsere Bewegung (für R15 und R6)
-local schulter = nil
-local aktuelleBewegung = nil -- { Liste, Startzeit }
-local zittern = CFrame.identity -- kleines Zittern beim Bohren
-
-local function schulterSuchen()
-	local figur = spieler.Character
-	if not figur then
-		return nil
+-- Mit Upgrades schlägt man schneller: Dann läuft auch die Bewegung schneller
+local function schlagAbspielen(figur, art, abklingzeit)
+	local dauer = FigurBewegung.dauer(art)
+	if dauer <= 0 then
+		return 1
 	end
-	local motor = nil
-	local oberarm = figur:FindFirstChild("RightUpperArm") -- R15
-	if oberarm then
-		motor = oberarm:FindFirstChild("RightShoulder")
-	else
-		local rumpf = figur:FindFirstChild("Torso") -- R6
-		motor = rumpf and rumpf:FindFirstChild("Right Shoulder")
-	end
-	-- Manche Figuren haben statt Motor6D ein anderes Gelenk (z. B. AnimationConstraint).
-	-- Dann bewegen wir den Arm nicht selbst, sonst gäbe es jedes Bild einen Fehler.
-	if not (motor and motor:IsA("Motor6D")) then
-		return nil
-	end
-	if not grundC0[motor] then
-		grundC0[motor] = motor.C0
-	end
-	return motor
+	local tempo = math.clamp(dauer / math.max(0.05, (abklingzeit or dauer) * 0.95), 1, 3)
+	seitenwechsel = not seitenwechsel
+	FigurBewegung.abspielen(figur, art, tempo, art == "Faust" and seitenwechsel)
+	return tempo
 end
 
--- Zwischen zwei Schlüsselbildern weich überblenden
-local function bewegungBei(liste, t)
-	if t >= liste[#liste][1] then
-		return nil -- fertig
-	end
-	for i = 1, #liste - 1 do
-		local a, b = liste[i], liste[i + 1]
-		if t >= a[1] and t < b[1] then
-			local anteil = (t - a[1]) / (b[1] - a[1])
-			anteil = anteil * anteil * (3 - 2 * anteil) -- weich anfangen und aufhören
-			return a[2]:Lerp(b[2], anteil)
-		end
-	end
-	return RUHE
+-- Haltung beim Bohren: beide Hände am Gerät, leicht vorgebeugt, alles zittert weich
+local function bohrHaltung(jetzt)
+	local a, b = math.noise(jetzt * 22, 0) * 2, math.noise(0, jetzt * 26) * 2
+	return {
+		SchulterR = CFrame.new(a * 0.04, b * 0.04, 0) * dreh(-6 + a * 3, b * 2, 0),
+		SchulterL = dreh(78 + b * 3, 0, 32),
+		EllbogenL = dreh(14 + a * 3),
+		Huefte = dreh(-12 + a * 1.2, 6 + b),
+		Kopf = dreh(5 + b),
+	}
 end
-
-local function abspielen(name)
-	local liste = BEWEGUNGEN[name]
-	if liste then
-		aktuelleBewegung = { liste, os.clock() }
-	end
-end
-
-RunService.RenderStepped:Connect(function()
-	schulter = schulterSuchen()
-	if not schulter then
-		return
-	end
-	local versatz = RUHE
-	if aktuelleBewegung then
-		local teil = bewegungBei(aktuelleBewegung[1], os.clock() - aktuelleBewegung[2])
-		if teil then
-			versatz = teil
-		else
-			aktuelleBewegung = nil
-		end
-	end
-	versatz = versatz * zittern
-	if schulter.Name == "Right Shoulder" then
-		-- R6-Figur: Das Gelenk dreht sich dort um eine andere Achse (Z statt X)
-		local x, y = versatz:ToEulerAnglesXYZ()
-		versatz = CFrame.Angles(0, y, x)
-	end
-	schulter.C0 = grundC0[schulter] * versatz
-end)
-
-spieler.CharacterAdded:Connect(function()
-	aktuelleBewegung = nil
-	zittern = CFrame.identity
-	grundC0 = {} -- neue Figur, neue Gelenke
-end)
 
 ----------------------------------------------------------------------
 -- Effekte: Funken, Erdklumpen, Rauch
@@ -287,12 +182,7 @@ RunService.RenderStepped:Connect(function()
 	local bohrt = spieler:GetAttribute("Halten") == true and os.clock() - letzter < BOHR_NACHLAUF
 	local art = werkzeugArt()
 
-	-- Arm zittert beim Bohrer (bei der Maschine wackelt die Kamera)
-	if bohrt and art == "Bohrer" then
-		zittern = CFrame.new(math.random(-10, 10) / 250, math.random(-10, 10) / 250, 0) * CFrame.Angles(rad(math.random(-10, 10) / 4), 0, 0)
-	else
-		zittern = CFrame.identity
-	end
+	FigurBewegung.dauernd(spieler.Character, if bohrt and art == "Bohrer" then bohrHaltung else nil)
 	local humanoid = spieler.Character and spieler.Character:FindFirstChildOfClass("Humanoid")
 	if humanoid and art == "Maschine" then
 		humanoid.CameraOffset = if bohrt then Vector3.new(math.random(-10, 10) / 120, math.random(-10, 10) / 120, 0) else Vector3.zero
@@ -317,24 +207,57 @@ spieler:GetAttributeChangedSignal("LetzterSchlag"):Connect(function()
 	if art == "Bohrer" or art == "Maschine" then
 		return -- die laufen dauernd (siehe oben)
 	end
-	abspielen(art)
+	local tempo = schlagAbspielen(spieler.Character, art, spieler:GetAttribute("Abklingzeit"))
 	if typeof(punkt) == "Vector3" then
 		if art == "Spitzhacke" then
 			-- Funken genau dann, wenn die Hacke unten ankommt
-			task.delay(0.26, function()
+			task.delay(0.26 / tempo, function()
 				funkenBei(punkt, 14)
 			end)
 		elseif art == "Schaufel" then
-			task.delay(0.25, function()
+			task.delay(0.25 / tempo, function()
 				erdeWerfen(punkt)
 			end)
 		elseif art == "Schraubenzieher" then
-			task.delay(0.1, function()
+			task.delay(0.1 / tempo, function()
 				funkenBei(punkt, 4)
 			end)
 		end
 	end
 end)
+
+----------------------------------------------------------------------
+-- Mitspieler: Ihre Schläge sieht man auch (der Server zählt "SchlagZahl" hoch)
+----------------------------------------------------------------------
+
+local function mitspielerBeobachten(anderer)
+	if anderer == spieler then
+		return
+	end
+	local bohrtBis = 0
+	anderer:GetAttributeChangedSignal("SchlagZahl"):Connect(function()
+		local figur = anderer.Character
+		local kopf = figur and figur:FindFirstChild("Head")
+		local kamera = workspace.CurrentCamera
+		if not kopf or (kopf.Position - kamera.CFrame.Position).Magnitude > 150 then
+			return
+		end
+		local werkzeug = GameConfig.werkzeug(anderer:GetAttribute("Werkzeug") or "")
+		local art = if werkzeug then werkzeug.Art else "Faust"
+		if art == "Bohrer" then
+			bohrtBis = os.clock() + 0.5
+			FigurBewegung.dauernd(figur, function(jetzt)
+				return if jetzt < bohrtBis then bohrHaltung(jetzt) else nil
+			end)
+		elseif art ~= "Maschine" then
+			schlagAbspielen(figur, art, anderer:GetAttribute("Abklingzeit"))
+		end
+	end)
+end
+Players.PlayerAdded:Connect(mitspielerBeobachten)
+for _, anderer in Players:GetPlayers() do
+	mitspielerBeobachten(anderer)
+end
 
 ----------------------------------------------------------------------
 -- Dynamit werfen: Bewegung und eine Stange, die im Bogen zur Stelle fliegt
@@ -347,7 +270,7 @@ spieler:GetAttributeChangedSignal("LetzterWurf"):Connect(function()
 	if typeof(ziel) ~= "Vector3" or not hand then
 		return
 	end
-	abspielen("Wurf")
+	FigurBewegung.abspielen(figur, "Wurf", 1)
 
 	-- Die echte Stange vom Server erscheint sofort am Ziel. Wir verstecken sie,
 	-- bis unsere fliegende Stange dort angekommen ist.

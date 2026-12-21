@@ -6,6 +6,9 @@
 local process = require("@lune/process")
 local M = require("./mock")
 local Welt = require("./welt")
+Welt.konfigAendern = function(G)
+	G.Kasino.Spielbar = true -- im echten Spiel aus, hier wird die Spiellogik geprüft
+end
 local Vector3 = M.Vector3
 
 M.laut = table.find(process.args, "-v") ~= nil

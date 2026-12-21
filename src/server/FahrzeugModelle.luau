@@ -12,6 +12,7 @@
 --                  "Lenkung"   (AngularVelocity): dreht ihn nach links oder rechts und hält ihn gerade
 --   Radgelenk    Motor6D an jedem Holzrad (Attribut Radius): der Client dreht die Räder beim Fahren
 --   Beingelenk   Motor6D an jedem Bein der Zugtiere (Attribut Phase): der Client lässt sie laufen
+--   Kopfgelenk, Schwanzgelenk   Motor6D: der Kopf nickt beim Laufen, der Schwanz schwingt
 --                (siehe src/client/WagenAnimation.client.luau, Tag GameConfig.Tags.WagenAnimation)
 --
 -- Vorne ist immer -Z (wie bei allen Roblox-Teilen). Die Räder stehen bei Y = 0 auf dem Boden.
@@ -236,7 +237,22 @@ local function zugtier(modell, art, x, hintenZ, farbe)
 	end
 	local k = t.Kopf
 	local kopfCF = CFrame.new(halsEnde + Vector3.new(0, 0, -k.Z / 2 + 0.35)) * CFrame.Angles(math.rad(-25), 0, 0)
-	local kopf = deko(modell, "Kopf", k, kopfCF, fell, Enum.Material.SmoothPlastic, nil, rumpf)
+	-- Kopf und Schwanz hängen an Gelenken, damit sie sich beim Laufen bewegen
+	local function beweglich(name, gelenkName, groesse, cf, farbeTeil, punkt)
+		local b = Instance.new("Part")
+		b.Name = name
+		b.Size = groesse
+		b.CFrame = cf
+		b.Color = farbeTeil
+		b.Material = Enum.Material.SmoothPlastic
+		b.Massless = true
+		b.CanCollide = false
+		b.CanQuery = false
+		b.Parent = modell
+		gelenk(gelenkName, rumpf, b, punkt, cf:ToObjectSpace(CFrame.new(punkt))):SetAttribute("Schritt", t.Schritt)
+		return b
+	end
+	local kopf = beweglich("Kopf", "Kopfgelenk", k, kopfCF, fell, halsEnde)
 	deko(modell, "Maul", Vector3.new(k.X * 0.85, k.Y * 0.75, 0.6), kopfCF * CFrame.new(0, -0.08, -k.Z / 2 + 0.25), t.Dunkel, Enum.Material.SmoothPlastic, nil, kopf)
 	for _, seite in { -1, 1 } do
 		deko(modell, "Auge", Vector3.new(0.16, 0.16, 0.16), kopfCF * CFrame.new(seite * k.X / 2, k.Y * 0.2, -k.Z * 0.1), Color3.fromRGB(15, 12, 10), Enum.Material.SmoothPlastic, Enum.PartType.Ball, kopf)
@@ -247,7 +263,14 @@ local function zugtier(modell, art, x, hintenZ, farbe)
 	end
 	-- Schwanz
 	local schwanzLaenge = t.Bein * 0.8
-	deko(modell, "Schwanz", Vector3.new(0.25, schwanzLaenge, 0.25), CFrame.new(x, rumpfY + r.Y * 0.35 - schwanzLaenge / 2, mitteZ + r.Z / 2 + 0.25) * CFrame.Angles(0.2, 0, 0), t.Dunkel, Enum.Material.SmoothPlastic, nil, rumpf)
+	beweglich(
+		"Schwanz",
+		"Schwanzgelenk",
+		Vector3.new(0.25, schwanzLaenge, 0.25),
+		CFrame.new(x, rumpfY + r.Y * 0.35 - schwanzLaenge / 2, mitteZ + r.Z / 2 + 0.25) * CFrame.Angles(0.2, 0, 0),
+		t.Dunkel,
+		Vector3.new(x, rumpfY + r.Y * 0.35, mitteZ + r.Z / 2 + 0.1)
+	)
 	-- Geschirr: rote Decke auf dem Rücken, Kummet um den Hals
 	deko(modell, "Decke", Vector3.new(r.X + 0.12, 0.15, math.min(2, r.Z * 0.45)), CFrame.new(x, t.Bein + r.Y + 0.05, mitteZ + 0.2), STOFF, Enum.Material.Fabric, nil, rumpf)
 	deko(modell, "Deckenrand", Vector3.new(r.X + 0.16, 0.08, math.min(2, r.Z * 0.45) + 0.1), CFrame.new(x, t.Bein + r.Y - 0.02, mitteZ + 0.2), GOLD, Enum.Material.Fabric, nil, rumpf)

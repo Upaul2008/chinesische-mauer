@@ -4,6 +4,9 @@ local M = require("./mock")
 
 local Welt = {}
 
+-- function(GameConfig): ändert vor dem Serverstart Einstellungen, nur für diesen Test
+Welt.konfigAendern = nil
+
 local function alleSkripte(inst, klasse, liste)
 	if inst.ClassName == klasse then
 		table.insert(liste, inst)
@@ -27,6 +30,9 @@ function Welt.serverStarten(sek)
 	local GameConfig = M.modul(shared.GameConfig, "server")
 	if not GameConfig then
 		error("GameConfig lädt nicht: " .. tostring(M.fehler[1] and M.fehler[1].text))
+	end
+	if Welt.konfigAendern then
+		Welt.konfigAendern(GameConfig) -- z. B. Kasino für seine Tests anschalten
 	end
 	M.spawnOrt = (GameConfig.SpawnPosition or M.Vector3.new(0, 0, 0)) + M.Vector3.new(0, 4, 0)
 	for _, s in alleSkripte(server, "Script", {}) do

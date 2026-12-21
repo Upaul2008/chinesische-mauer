@@ -2,7 +2,7 @@
 --
 -- Was dieses Skript macht:
 --   1. Oben in der Mitte steht dein Gold. Bekommst du Gold, hüpft die Zahl kurz.
---   2. Setzt du einen Ziegel, steigt über ihm eine kleine "+4" in der Farbe der Steinart auf.
+--   2. Setzt du einen Ziegel, fliegt er aus deiner Hand an seinen Platz und staubt dort kurz. Dann steigt über ihm eine kleine "+4" in der Farbe der Steinart auf.
 --   3. Unter dem Gold steht, wie lang die Mauer schon ist, wie weit der aktuelle Abschnitt ist
 --      und ab wie vielen Abschnitten der nächste Rebirth geht. Bist du weit weg vom Bauende,
 --      steht dort auch, wie weit es noch ist.
@@ -20,6 +20,7 @@ local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local TouchSteuerung = require(script.Parent.TouchSteuerung)
+local FigurBewegung = require(script.Parent.FigurBewegung)
 local MeilensteinConfig = require(ReplicatedStorage.Shared.MeilensteinConfig)
 
 local spieler = Players.LocalPlayer
@@ -139,8 +140,17 @@ local leaderstats = spieler:WaitForChild("leaderstats")
 local gold = leaderstats:WaitForChild("Gold")
 local letzterWert = gold.Value
 
+-- Die Zahl springt nicht, sie zählt schnell hoch oder runter
+local gezeigt = gold.Value
+RunService.RenderStepped:Connect(function(dt)
+	if gezeigt ~= gold.Value then
+		local rest = gold.Value - gezeigt
+		gezeigt = if math.abs(rest) < 1 then gold.Value else gezeigt + rest * math.min(1, dt * 12)
+		goldText.Text = mitPunkten(if rest > 0 then math.ceil(gezeigt) else gezeigt)
+	end
+end)
+
 local function goldAktualisieren()
-	goldText.Text = mitPunkten(gold.Value)
 	if gold.Value > letzterWert then
 		-- Kurz größer werden und zurückfedern
 		schrift.Scale = grundGroesse() * 1.15
@@ -149,6 +159,7 @@ local function goldAktualisieren()
 	letzterWert = gold.Value
 end
 
+goldText.Text = mitPunkten(gold.Value)
 gold.Changed:Connect(goldAktualisieren)
 goldAktualisieren()
 
@@ -235,8 +246,64 @@ end)
 -- "+4" über dem gesetzten Ziegel
 ----------------------------------------------------------------------
 
+-- Der Ziegel fliegt im Bogen von der Hand an seinen Platz. Bei "Alle setzen" kommen sehr viele auf
+-- einmal, darum fliegen höchstens ein paar gleichzeitig.
+local fliegen = 0
+local letzterFlug = 0
+local MAX_FLUEGE = 7
+
+local function ziegelFliegen(position, farbe)
+	local figur = spieler.Character
+	local hand = figur and (figur:FindFirstChild("RightHand") or figur:FindFirstChild("Right Arm"))
+	if not hand or fliegen >= MAX_FLUEGE or os.clock() - letzterFlug < 0.05 or (hand.Position - position).Magnitude > 70 then
+		return
+	end
+	letzterFlug = os.clock()
+	fliegen += 1
+	FigurBewegung.abspielen(figur, "Setzen", 1.2)
+
+	local g = GameConfig.ZiegelGroesse
+	local ziegel = Instance.new("Part")
+	ziegel.Name = "FliegenderZiegel"
+	ziegel.Size = Vector3.new(g.Z, g.Y, g.X) * 0.98
+	ziegel.Color = farbe
+	ziegel.Material = Enum.Material.Brick
+	ziegel.Anchored = true
+	ziegel.CanCollide = false
+	ziegel.CanQuery = false
+	ziegel.CanTouch = false
+	ziegel.Parent = workspace
+	local staub = Instance.new("ParticleEmitter")
+	staub.Color = ColorSequence.new(farbe:Lerp(Color3.new(1, 1, 1), 0.55))
+	staub.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1.6) })
+	staub.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) })
+	staub.Lifetime = NumberRange.new(0.3, 0.55)
+	staub.Speed = NumberRange.new(2, 5)
+	staub.SpreadAngle = Vector2.new(180, 180)
+	staub.Drag = 5
+	staub.Rate = 0
+	staub.Parent = ziegel
+
+	local start, beginn = hand.Position, os.clock()
+	local hoehe = math.clamp((position - start).Magnitude * 0.25, 1.5, 7)
+	local flug
+	flug = RunService.RenderStepped:Connect(function()
+		local t = math.min(1, (os.clock() - beginn) / 0.28)
+		local p = start:Lerp(position, t) + Vector3.new(0, 4 * hoehe * t * (1 - t), 0)
+		ziegel.CFrame = CFrame.new(p) * CFrame.Angles((1 - t) * 5, (1 - t) * 3, 0)
+		if t >= 1 then
+			flug:Disconnect()
+			fliegen -= 1
+			staub:Emit(7)
+			ziegel.Transparency = 1 -- ab hier sieht man den echten Ziegel
+			Debris:AddItem(ziegel, 0.7)
+		end
+	end)
+end
+
 ziegelGesetztEvent.OnClientEvent:Connect(function(position, betrag, steinartId)
 	local art = GameConfig.steinart(steinartId)
+	ziegelFliegen(position, if art then art.Farbe else Color3.fromRGB(150, 145, 135))
 
 	-- Ein unsichtbarer Halter, an dem die Zahl hängt und nach oben schwebt
 	local halter = Instance.new("Part")

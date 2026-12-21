@@ -352,6 +352,8 @@ function Deko.lampion(oben, eltern, mitLicht, farbe)
 	deko("Boden", Vector3.new(0.9, 0.25, 0.9), CFrame.new(oben + Vector3.new(0, -2.6, 0)), F.Gold, Enum.Material.SmoothPlastic, m)
 	deko("Quaste", Vector3.new(0.25, 0.9, 0.25), CFrame.new(oben + Vector3.new(0, -3.2, 0)), F.Gold, Enum.Material.Fabric, m)
 	nachtlicht(koerper, mitLicht, 18)
+	m:SetAttribute("Oben", oben)
+	CollectionService:AddTag(m, "Pendelt") -- pendelt im Wind (src/client/Umgebung.client.luau)
 	return koerper
 end
 
@@ -554,8 +556,15 @@ function Deko.fahne(boden, eltern, farbe, hoehe)
 	teil("Mast", Vector3.new(0.5, hoehe, 0.5), CFrame.new(boden + Vector3.new(0, hoehe / 2, 0)), F.HolzDunkel, Enum.Material.Wood, m)
 	deko("Spitze", Vector3.new(0.7, 0.7, 0.7), CFrame.new(boden + Vector3.new(0, hoehe + 0.3, 0)), F.Gold, Enum.Material.SmoothPlastic, m)
 	deko("Stange", Vector3.new(3.4, 0.25, 0.25), CFrame.new(boden + Vector3.new(1.7, hoehe - 0.6, 0)), F.HolzDunkel, Enum.Material.Wood, m)
-	deko("Tuch", Vector3.new(3.2, 6, 0.1), CFrame.new(boden + Vector3.new(1.75, hoehe - 3.8, 0)), farbe or F.Stoff, Enum.Material.Fabric, m)
-	deko("Saum", Vector3.new(3.2, 0.4, 0.15), CFrame.new(boden + Vector3.new(1.75, hoehe - 6.6, 0)), F.Gold, Enum.Material.Fabric, m)
+	-- Das Tuch besteht aus Streifen, damit es im Wind weht (src/client/Umgebung.client.luau)
+	local oben = boden + Vector3.new(1.75, hoehe - 0.8, 0)
+	for i = 1, 6 do
+		local streifen = deko("Tuch" .. i, Vector3.new(3.2, 1.06, 0.1), CFrame.new(oben - Vector3.new(0, i - 0.5, 0)), farbe or F.Stoff, Enum.Material.Fabric, m)
+		streifen.CastShadow = i % 2 == 0
+	end
+	deko("Saum", Vector3.new(3.2, 0.4, 0.15), CFrame.new(oben - Vector3.new(0, 5.8, 0)), F.Gold, Enum.Material.Fabric, m)
+	m:SetAttribute("Oben", oben)
+	CollectionService:AddTag(m, "WehendeFahne")
 	return m
 end
 
