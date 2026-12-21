@@ -25,7 +25,8 @@
 --   2. Drückst du dort E, schickt der Server alle Zahlen an den Client (infoFuer), und der zeigt
 --      ein Fenster mit drei Reitern: Rebirth, Siegel-Laden, Prestige.
 --   3. "Neu anfangen" schickt "RebirthBestaetigen", Käufe und Prestige gehen über "RebirthAktion".
---   4. Der Server prüft alles noch einmal, setzt zurück und speichert sofort (DataStore hört auf
+--   4. Der Server prüft alles und startet die große Szene (verwandeln). Mitten im Blitz prüft er noch
+--      einmal, setzt zurück und speichert sofort (DataStore hört auf
 --      Fortschritt.RebirthPassiert).
 --
 -- Einstellungen: GameConfig.Rebirth, GameConfig.SiegelBoni, GameConfig.Prestige
@@ -68,6 +69,7 @@ end
 local fensterEvent = neuesRemoteEvent(GameConfig.Remotes.RebirthFenster)
 local bestaetigenEvent = neuesRemoteEvent(GameConfig.Remotes.RebirthBestaetigen)
 local aktionEvent = neuesRemoteEvent(GameConfig.Remotes.RebirthAktion)
+local verwandlungEvent = neuesRemoteEvent(GameConfig.Remotes.Verwandlung)
 local meldungEvent = neuesRemoteEvent(GameConfig.Remotes.AbbauMeldung)
 
 local function meldung(spieler, text)
@@ -284,6 +286,59 @@ local function zahlText(wert)
 	return (tostring(math.floor(wert * 10 + 0.5) / 10):gsub("%.", ","))
 end
 
+-- Die große Szene: Alle Clients spielen sie ab (src/client/Verwandlung.client.luau), so lange steht die
+-- Figur fest vor dem Altar. Zurückgesetzt wird erst im Blitz.
+--   daten        = was die Clients wissen müssen (Art, Blitz, Dauer, Titel, Untertitel)
+--   nochErlaubt  = prüft kurz vor dem Blitz alles noch einmal (Gold könnte inzwischen weg sein)
+--   ausfuehren   = setzt zurück und gibt den Text für den Hinweis danach zurück
+-- Geht der Spieler vor dem Blitz, ist nichts passiert, und er kann es noch einmal machen.
+local function verwandeln(spieler, daten, nochErlaubt, ausfuehren)
+	local figur = spieler.Character
+	local wurzel = figur and figur:FindFirstChild("HumanoidRootPart")
+	local humanoid = figur and figur:FindFirstChildOfClass("Humanoid")
+	if not wurzel or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	laeuft[spieler] = true
+	humanoid.Sit = false
+	local buehne = p + Einstellungen.BuehneVersatz
+	wurzel.Anchored = true
+	figur:PivotTo(CFrame.lookAt(buehne, buehne + Vector3.new(0, 0, 1)))
+	task.wait(0.15) -- die neue Stelle soll vor dem Start bei allen angekommen sein
+	verwandlungEvent:FireAllClients(spieler, daten)
+	task.wait(daten.Blitz)
+
+	local text, geschafft = nil, false
+	if spieler.Parent then
+		if nochErlaubt() then
+			local ok, ergebnis = pcall(ausfuehren)
+			geschafft = ok
+			if ok then
+				text = ergebnis
+			else
+				warn("[Rebirth] Zurücksetzen ging schief für " .. spieler.Name .. ": " .. tostring(ergebnis))
+			end
+			-- etwas länger als die Szene: Der Client hat dann den Vorhang zu
+			task.wait(daten.Dauer - daten.Blitz + 0.3)
+		else
+			verwandlungEvent:FireAllClients(spieler, { Abbruch = true })
+			text = "Das hat nicht geklappt: Es fehlt inzwischen etwas. Schau noch einmal ins Fenster am Altar."
+		end
+	end
+	if spieler.Parent then
+		if spieler.Character == figur and wurzel.Parent then
+			if geschafft then
+				zumStart(spieler)
+			end
+			wurzel.Anchored = false
+		end
+		if text then
+			meldung(spieler, text)
+		end
+	end
+	laeuft[spieler] = nil
+end
+
 bestaetigenEvent.OnServerEvent:Connect(function(spieler)
 	if laeuft[spieler] or not amAltar(spieler) or not Pruefen.spielstandBereit(spieler) then
 		return
@@ -299,25 +354,34 @@ bestaetigenEvent.OnServerEvent:Connect(function(spieler)
 		meldung(spieler, "Die Opfergabe für den Rebirth kostet " .. b.Preis .. " Gold!")
 		return
 	end
-	laeuft[spieler] = true
-	local punkte = Fortschritt.rebirthPunkte(spieler, (spieler:GetAttribute("Rebirths") or 0) + 1)
-	local neu = GameConfig.rebirthFreischaltungen(Fortschritt.rebirthsGesamt(spieler) + 1)
+	local rebirths = spieler:GetAttribute("Rebirths") or 0
+	local punkte = Fortschritt.rebirthPunkte(spieler, rebirths + 1)
+	local danach = GameConfig.verzauberungsFaktor(rebirths + 1, spieler:GetAttribute("Prestige") or 0)
+	verwandeln(spieler, {
+		Art = "Rebirth",
+		Blitz = Einstellungen.Verwandlung.Blitz,
+		Dauer = Einstellungen.Verwandlung.Dauer,
+		Titel = "REBIRTH " .. rebirths + 1,
+		Untertitel = GameConfig.verzauberungsstufe(rebirths + 1).Name .. "  ·  x" .. zahlText(danach) .. " Gold  ·  +" .. punkte .. " Skillpunkte",
+	}, function()
+		local bereit = bedingungen(spieler)
+		return bereit.MauerOk and bereit.ZiegelOk and bereit.GoldOk
+	end, function()
+		local neu = GameConfig.rebirthFreischaltungen(Fortschritt.rebirthsGesamt(spieler) + 1)
+		local siegel = siegelGewinn(spieler) -- vor dem Abreißen der Mauer ausrechnen
+		allesZuruecksetzen(spieler)
+		-- Werkzeuge und Upgrades zurück, Rebirth zählen, Skillpunkte und Siegel schenken.
+		-- Danach leeren sich Werkstatt und Mitarbeiter, und der Spielstand wird gespeichert.
+		Fortschritt.rebirth(spieler, siegel)
+		local start = startgoldGeben(spieler)
 
-	local siegel = siegelGewinn(spieler) -- vor dem Abreißen der Mauer ausrechnen
-	allesZuruecksetzen(spieler)
-	-- Werkzeuge und Upgrades zurück, Rebirth zählen, Skillpunkte und Siegel schenken.
-	-- Danach leeren sich Werkstatt und Mitarbeiter, und der Spielstand wird gespeichert.
-	Fortschritt.rebirth(spieler, siegel)
-	local start = startgoldGeben(spieler)
-	zumStart(spieler)
-
-	local stufe = GameConfig.verzauberungsstufe(spieler:GetAttribute("Rebirths"))
-	meldung(spieler, "Rebirth " .. (spieler:GetAttribute("Rebirths") or 1) .. "! " .. stufe.Name .. ": x"
-		.. zahlText(spieler:GetAttribute("Verzauberung") or 1) .. " Gold pro Ziegel, +"
-		.. punkte .. " Skillpunkte, +" .. siegel .. " Kaisersiegel"
-		.. (if start > 0 then ", " .. start .. " Startgold." else ".")
-		.. (if #neu > 0 then " Neu freigeschaltet: " .. #neu .. " Dinge (schau im Skilltree!)" else ""))
-	laeuft[spieler] = nil
+		local stufe = GameConfig.verzauberungsstufe(spieler:GetAttribute("Rebirths"))
+		return "Rebirth " .. (spieler:GetAttribute("Rebirths") or 1) .. "! " .. stufe.Name .. ": x"
+			.. zahlText(spieler:GetAttribute("Verzauberung") or 1) .. " Gold pro Ziegel, +"
+			.. punkte .. " Skillpunkte, +" .. siegel .. " Kaisersiegel"
+			.. (if start > 0 then ", " .. start .. " Startgold." else ".")
+			.. (if #neu > 0 then " Neu freigeschaltet: " .. #neu .. " Dinge (schau im Skilltree!)" else "")
+	end)
 end)
 
 local darfAktion = Bremse.neu(5, 10)
@@ -339,16 +403,26 @@ aktionEvent.OnServerEvent:Connect(function(spieler, aktion, id)
 			meldung(spieler, "Für Prestige brauchst du " .. GameConfig.prestigeZiel(d.Prestige.Stufe) .. " Rebirths!")
 			return
 		end
-		laeuft[spieler] = true
-		allesZuruecksetzen(spieler)
-		Fortschritt.prestige(spieler)
-		zumStart(spieler)
-		local stufe = spieler:GetAttribute("Prestige") or 1
-		local titel = GameConfig.prestigeTitel(stufe)
-		meldung(spieler, "PRESTIGE " .. stufe .. "! Du bist jetzt " .. (if titel then titel.Name else "") .. ": x"
-			.. zahlText(spieler:GetAttribute("Verzauberung") or 1) .. " Gold für immer, +"
-			.. GameConfig.Prestige.SkillpunkteProPrestige .. " Skillpunkte.")
-		laeuft[spieler] = nil
+		local neueStufe = (spieler:GetAttribute("Prestige") or 0) + 1
+		local neuerTitel = GameConfig.prestigeTitel(neueStufe)
+		local szene = GameConfig.Prestige.Verwandlung
+		verwandeln(spieler, {
+			Art = "Prestige",
+			Blitz = szene.Blitz,
+			Dauer = szene.Dauer,
+			Titel = "PRESTIGE " .. neueStufe,
+			Untertitel = (if neuerTitel then "★ " .. neuerTitel.Name .. "  ·  " else "") .. "x" .. zahlText(GameConfig.verzauberungsFaktor(0, neueStufe)) .. " Gold für immer",
+		}, function()
+			return prestigeBereit(spieler)
+		end, function()
+			allesZuruecksetzen(spieler)
+			Fortschritt.prestige(spieler)
+			local stufe = spieler:GetAttribute("Prestige") or 1
+			local titel = GameConfig.prestigeTitel(stufe)
+			return "PRESTIGE " .. stufe .. "! Du bist jetzt " .. (if titel then titel.Name else "") .. ": x"
+				.. zahlText(spieler:GetAttribute("Verzauberung") or 1) .. " Gold für immer, +"
+				.. GameConfig.Prestige.SkillpunkteProPrestige .. " Skillpunkte."
+		end)
 	end
 end)
 

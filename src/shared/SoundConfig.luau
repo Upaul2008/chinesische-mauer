@@ -88,6 +88,10 @@ SoundConfig.Effekte = {
 	Gold = { Id = PING, Lautstaerke = 0.35, Tonhoehe = 2.2, Streuung = 0.05, Melodie = { 1, 1.5 } }, -- "kling-kling"
 	Kaufen = { Id = PING, Lautstaerke = 0.45, Tonhoehe = 1.3, Melodie = { 1.5, 1.26, 1 } },
 	Abschnitt = { Id = "rbxassetid://1841827589", Lautstaerke = 0.6 }, -- "Pickaxe (sting b)" (APM)
+	-- Die große Verwandlung bei Rebirth und Prestige
+	VerwandlungLaden = { Id = WUSCH, Lautstaerke = 0.9, Tonhoehe = 0.32 },
+	VerwandlungKnall = { Id = STEIN_AUFPRALL, Lautstaerke = 1.6, Tonhoehe = 0.34 },
+	VerwandlungZischen = { Id = ZISCHEN, Lautstaerke = 0.7, Tonhoehe = 0.6 },
 	Rebirth = { Id = "rbxassetid://1841827515", Lautstaerke = 0.7 }, -- "Pickaxe (sting a)" (APM)
 
 	------------------------------------------------------------------

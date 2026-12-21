@@ -1029,6 +1029,13 @@ end
 -- (Reiter "Siegel-Laden") Boni, die bei jedem Rebirth bleiben. Erst ein Prestige setzt sie zurück.
 -- Siegel pro Rebirth = SiegelBasis + SiegelProExtraAbschnitt * (Abschnitte über dem Ziel),
 -- mal (1 + Prestige * Prestige.SiegelBonusProPrestige). Wer länger baut, bekommt also mehr.
+-- Die große Szene (src/client/Verwandlung.client.luau), Zeiten in Sekunden.
+--   Blitz = dann zerspringt der Kristall, und der Server setzt alles zurück
+--   Dauer = so lange geht die ganze Szene
+GameConfig.Rebirth.Verwandlung = { Blitz = 5, Dauer = 9 }
+-- Hier steht die Figur dabei: vor dem Altar, Blick nach Süden (relativ zum Altar)
+GameConfig.Rebirth.BuehneVersatz = Vector3.new(0, 3, 15)
+
 GameConfig.Rebirth.SiegelBasis = 3
 GameConfig.Rebirth.SiegelProExtraAbschnitt = 1
 
@@ -1092,6 +1099,7 @@ GameConfig.Prestige = {
 	GoldBonusProPrestige = 1.5, -- Gold pro Ziegel mal (1 + Prestige * 1,5): x2,5, x4, x5,5, ...
 	SiegelBonusProPrestige = 0.5, -- +50 % Kaisersiegel pro Rebirth für jedes Prestige
 	SkillpunkteProPrestige = 5,
+	Verwandlung = { Blitz = 6.5, Dauer = 11.5 }, -- wie GameConfig.Rebirth.Verwandlung, nur größer
 	Titel = {
 		{ Name = "Baumeister", Farbe = Color3.fromRGB(120, 200, 255) },
 		{ Name = "Mandarin", Farbe = Color3.fromRGB(90, 230, 150) },
@@ -1484,6 +1492,7 @@ GameConfig.Remotes = {
 	TestGold = "TestGold", -- Client -> Server: nur in Studio, 1000 Gold zum Testen
 	DynamitWerfen = "DynamitWerfen", -- Client -> Server: "Wirf eine Stange Dynamit an diese Stelle"
 	RebirthFenster = "RebirthFenster", -- Server -> Client: "Zeig das Rebirth-Fenster" (mit: ist die Mauer lang genug? wie viele Abschnitte?)
+	Verwandlung = "Verwandlung", -- Server -> alle Clients: "Dieser Spieler verwandelt sich gerade" (die große Szene)
 	RebirthBestaetigen = "RebirthBestaetigen", -- Client -> Server: "Ja, ich will neu anfangen"
 	RebirthAktion = "RebirthAktion", -- Client -> Server: "SiegelKaufen" (mit Bonus-Id) oder "Prestige"
 	AutomatikOeffnen = "AutomatikOeffnen", -- Server -> Client: "Zeig das Fenster vom Arbeiterlager / von der Fabrik"

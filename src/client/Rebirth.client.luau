@@ -8,7 +8,8 @@
 --        Siegel-Laden Boni für Kaisersiegel, die jeden Rebirth überleben
 --        Prestige     die große Stufe über dem Rebirth
 --   2. Ist die Mauer lang genug, kannst du "Neu anfangen" klicken. Sonst ist der Knopf grau.
---      Prestige muss man zweimal klicken (zur Sicherheit).
+--      Vor Rebirth und Prestige kommt eine Sicherheitsabfrage ("Wirklich?"). Erst danach geht es los,
+--      mit der großen Szene aus Verwandlung.client.luau.
 --   3. Unten links steht, wie viele Rebirths du hast, wie viel mehr Gold deine verzauberten
 --      Steine bringen, dein Prestige und deine Kaisersiegel.
 --
@@ -310,11 +311,9 @@ end
 ----------------------------------------------------------------------
 
 local info = nil
-local prestigeSicher = false -- erst nach dem zweiten Klick wirklich Prestige
 
 local function anzeigen(neu)
 	info = neu
-	prestigeSicher = false
 	local stufe = GameConfig.verzauberungsstufe(info.Rebirths)
 	local stufeDanach = GameConfig.verzauberungsstufe(info.Rebirths + 1)
 	local titelJetzt = GameConfig.prestigeTitel(info.Prestige)
@@ -427,25 +426,152 @@ abbrechen.Activated:Connect(function()
 	fenster.Visible = false
 end)
 
-neuAnfangen.Activated:Connect(function()
-	if info and info.Bereit then
-		bestaetigenEvent:FireServer()
+----------------------------------------------------------------------
+-- Sicherheitsabfrage vor Rebirth und Prestige
+----------------------------------------------------------------------
+
+local frageGui = Instance.new("ScreenGui")
+frageGui.Name = "RebirthFrage"
+frageGui.ResetOnSpawn = false
+frageGui.IgnoreGuiInset = true
+frageGui.DisplayOrder = 20
+frageGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+frageGui.Enabled = false
+frageGui.Parent = spieler.PlayerGui
+
+-- Dunkler Hintergrund, der alle Klicks auf die Fenster dahinter abfängt
+local abdunkeln = Instance.new("TextButton")
+abdunkeln.Name = "Abdunkeln"
+abdunkeln.Text = ""
+abdunkeln.AutoButtonColor = false
+abdunkeln.Modal = true
+abdunkeln.BackgroundColor3 = Color3.fromRGB(20, 5, 35)
+abdunkeln.BackgroundTransparency = 0.35
+abdunkeln.Size = UDim2.fromScale(1, 1)
+abdunkeln.Parent = frageGui
+
+local frage = Instance.new("Frame")
+frage.Name = "Frage"
+frage.AnchorPoint = Vector2.new(0.5, 0.5)
+frage.Position = UDim2.fromScale(0.5, 0.5)
+frage.Size = UDim2.fromOffset(400, 0)
+frage.AutomaticSize = Enum.AutomaticSize.Y
+frage.BackgroundColor3 = DUNKEL
+frage.Active = true
+frage.ZIndex = 2
+frage.Parent = frageGui
+ecken(frage, 14)
+TouchSteuerung.fensterAnpassen(frage)
+local frageRand = Instance.new("UIStroke")
+frageRand.Thickness = 3
+frageRand.Color = LILA
+frageRand.Parent = frage
+innen:Clone().Parent = frage
+local frageListe = Instance.new("UIListLayout")
+frageListe.SortOrder = Enum.SortOrder.LayoutOrder
+frageListe.Padding = UDim.new(0, 10)
+frageListe.Parent = frage
+local frageTitel = text(frage, 1, 24, HELL)
+frageTitel.TextXAlignment = Enum.TextXAlignment.Center
+local frageText = text(frage, 2, 15, HELL)
+local frageKnoepfe = Instance.new("Frame")
+frageKnoepfe.BackgroundTransparency = 1
+frageKnoepfe.Size = UDim2.new(1, 0, 0, 48)
+frageKnoepfe.LayoutOrder = 3
+frageKnoepfe.Parent = frage
+local neinKnopf = knopf(frageKnoepfe, "Nein, zurück", Color3.fromRGB(80, 70, 60))
+neinKnopf.Size = UDim2.new(0.45, -4, 1, 0)
+neinKnopf.TextSize = 17
+local jaKnopf = knopf(frageKnoepfe, "Ja!", LILA)
+jaKnopf.AnchorPoint = Vector2.new(1, 0)
+jaKnopf.Position = UDim2.fromScale(1, 0)
+jaKnopf.Size = UDim2.new(0.55, -4, 1, 0)
+jaKnopf.TextSize = 17
+
+local WARTEN = 1.5 -- so lange ist "Ja" noch gesperrt, damit ein Doppelklick nicht aus Versehen durchrutscht
+local frageNummer = 0
+local wennJa = nil
+
+local function frageSchliessen()
+	frageNummer += 1
+	wennJa = nil
+	frageGui.Enabled = false
+end
+
+local function fragen(ueberschrift, erklaerung, jaText, farbe, funktion)
+	frageNummer += 1
+	local nummer = frageNummer
+	frageTitel.Text = ueberschrift
+	frageText.Text = erklaerung
+	frageRand.Color = farbe
+	jaKnopf.TextColor3 = if farbe == GOLD then DUNKEL else Color3.new(1, 1, 1)
+	wennJa = nil
+	knopfAn(jaKnopf, false, farbe)
+	frageGui.Enabled = true
+	task.spawn(function()
+		local bis = os.clock() + WARTEN
+		while nummer == frageNummer and os.clock() < bis do
+			jaKnopf.Text = jaText .. " (" .. math.ceil(bis - os.clock()) .. ")"
+			task.wait(0.1)
+		end
+		if nummer == frageNummer then
+			jaKnopf.Text = jaText
+			knopfAn(jaKnopf, true, farbe)
+			wennJa = funktion
+		end
+	end)
+end
+
+neinKnopf.Activated:Connect(frageSchliessen)
+jaKnopf.Activated:Connect(function()
+	local funktion = wennJa
+	if funktion then
+		frageSchliessen()
 		fenster.Visible = false
+		funktion()
 	end
+end)
+fenster:GetPropertyChangedSignal("Visible"):Connect(function()
+	if not fenster.Visible then
+		frageSchliessen() -- weggelaufen: die Frage geht mit zu
+	end
+end)
+
+neuAnfangen.Activated:Connect(function()
+	if not (info and info.Bereit) then
+		return
+	end
+	fragen(
+		"Wirklich Rebirth " .. info.Rebirths + 1 .. "?",
+		'<font color="#FF9682"><b>Weg sind dann:</b> dein ganzes Gold, Steine, Ziegel, Werkzeuge, Upgrades, Mitarbeiter und die Mauer.</font>'
+			.. '\n\n<font color="#D2AAFF"><b>Dafür für immer stärker:</b> x' .. zahl(info.VerzDanach) .. " Gold pro Ziegel, +"
+			.. info.Punkte .. " Skillpunkte, +" .. info.SiegelGewinn .. " Kaisersiegel.</font>"
+			.. "\n\nDas kann man nicht rückgängig machen.",
+		"Ja, Rebirth!",
+		LILA,
+		function()
+			bestaetigenEvent:FireServer()
+		end
+	)
 end)
 
 prestigeKnopf.Activated:Connect(function()
 	if not (info and info.PrestigeBereit) then
 		return
 	end
-	if not prestigeSicher then
-		prestigeSicher = true
-		prestigeKnopf.Text = "Wirklich? Nochmal klicken!"
-		prestigeKnopf.BackgroundColor3 = Color3.fromRGB(230, 90, 60)
-		return
-	end
-	aktionEvent:FireServer("Prestige")
-	fenster.Visible = false
+	local naechster = GameConfig.prestigeTitel(info.Prestige + 1)
+	fragen(
+		"Wirklich Prestige " .. info.Prestige + 1 .. "?",
+		'<font color="#FF9682"><b>Weg ist dann:</b> alles wie beim Rebirth, dazu alle deine Rebirths, Kaisersiegel und Siegel-Boni.</font>'
+			.. '\n\n<font color="#FFC83C"><b>Dafür für immer:</b> Titel „' .. naechster.Name .. "“, Aura, x" .. zahl(info.PrestigeVerzDanach)
+			.. " Gold pro Ziegel und mehr Siegel bei jedem Rebirth.</font>"
+			.. "\n\nDas kann man nicht rückgängig machen.",
+		"Ja, Prestige!",
+		GOLD,
+		function()
+			aktionEvent:FireServer("Prestige")
+		end
+	)
 end)
 
 RunService.RenderStepped:Connect(function()

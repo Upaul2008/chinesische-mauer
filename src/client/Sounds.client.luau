@@ -373,10 +373,30 @@ spieler:GetAttributeChangedSignal("MauerAbschnitte"):Connect(function()
 	abschnitteVorher = neu
 end)
 
+-- Die große Szene bei Rebirth und Prestige (setzt Verwandlung.client.luau)
+spieler:GetAttributeChangedSignal("VerwandlungTon"):Connect(function()
+	local phase = spieler:GetAttribute("VerwandlungTon")
+	ruhigBis = math.max(ruhigBis, os.clock() + 3) -- beim Zurücksetzen nicht "Gekauft!" klingeln lassen
+	if phase == "Laden" then
+		-- tiefes Rauschen, das immer höher und lauter wird
+		for i = 0, 3 do
+			task.delay(i * 1.15, function()
+				if spieler:GetAttribute("VerwandlungTon") == "Laden" then
+					spielen("VerwandlungLaden", nil, 1 + i * 0.35)
+				end
+			end)
+		end
+	elseif phase == "Blitz" then
+		spielen("VerwandlungKnall")
+		spielen("VerwandlungZischen")
+		spielen("Rebirth")
+	end
+end)
+
 local rebirthsVorher = spieler:GetAttribute("Rebirths") or 0
 spieler:GetAttributeChangedSignal("Rebirths"):Connect(function()
 	local neu = spieler:GetAttribute("Rebirths") or 0
-	if neu > rebirthsVorher and not ruhig() then
+	if neu > rebirthsVorher and not ruhig() and not spieler:GetAttribute("VerwandlungTon") then
 		spielen("Rebirth")
 		ruhigBis = os.clock() + 3 -- beim Zurücksetzen nicht "Gekauft!" klingeln lassen
 	end
