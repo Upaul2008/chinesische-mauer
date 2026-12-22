@@ -465,6 +465,10 @@ RunService.RenderStepped:Connect(function(dt)
 	local uhr = uhrzeit()
 	local art = wetterArt()
 	local nacht = WetterConfig.nachtWert(uhr)
+	local istNacht = nacht >= 0.5
+	-- Bei der Verwandlung (Rebirth, Prestige) wird es für diesen Spieler lila Nacht: 0 = normal, 1 = ganz
+	local szene = spieler:GetAttribute("SzenenNacht") or 0
+	nacht = math.max(nacht, szene)
 
 	-- Wetterwerte langsam angleichen (etwa 15 Sekunden für einen ganzen Wechsel)
 	local weich = 1 - math.exp(-dt / 5)
@@ -481,6 +485,9 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	local sonne = sonnenZeit(uhr)
+	if szene > 0 then
+		sonne = mischen(sonne, if sonne < 6 then 0 else 23.9, szene) -- die Sonne rast über den Himmel
+	end
 	Lighting.ClockTime = sonne
 	Lighting.EnvironmentDiffuseScale = 0.5 * (1 - nacht) -- nachts ist der Himmel schwarz und würde alles verdunkeln
 	Lighting.Brightness = mischen(TAG.Helligkeit, NACHT.Helligkeit, nacht) * hell + blitz * 6
@@ -495,6 +502,10 @@ RunService.RenderStepped:Connect(function(dt)
 	atmosphaere.Haze = aktuell.Dunst * 2.6 + aktuell.Regen * 0.8
 	atmosphaere.Color = TAG.Atmo:Lerp(NACHT.Atmo, nacht):Lerp(GOLD.Atmo, gold * 0.8):Lerp(SCHLECHT, schlecht * 0.6)
 	atmosphaere.Decay = TAG.Abfall:Lerp(NACHT.Abfall, nacht):Lerp(GOLD.Abfall, gold * 0.75)
+	if szene > 0 then
+		atmosphaere.Color = atmosphaere.Color:Lerp(farbe(150, 70, 230), szene * 0.8)
+		atmosphaere.Decay = atmosphaere.Decay:Lerp(farbe(90, 20, 160), szene * 0.8)
+	end
 	atmosphaere.Glare = (1 - aktuell.Wolken) * (0.4 + gold * 1.2)
 	atmosphaere.Offset = 0.25
 
@@ -518,7 +529,6 @@ RunService.RenderStepped:Connect(function(dt)
 		spielerLicht.Enabled = spielerLicht.Brightness > 0.05
 	end
 
-	local istNacht = nacht >= 0.5
 	if warNacht ~= nil and istNacht ~= warNacht then
 		melden(if istNacht then "Es wird Nacht. Die Fackeln brennen." else "Ein neuer Tag beginnt!")
 	end

@@ -131,7 +131,7 @@ local function weltBauen(figur, wurzel, daten)
 		local gui = Instance.new("SurfaceGui")
 		gui.Face = Enum.NormalId.Top
 		gui.LightInfluence = 0
-		gui.Brightness = 3
+		gui.Brightness = 1.3
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		gui.PixelsPerStud = 50
 		gui.Parent = platte
@@ -427,6 +427,14 @@ local function regieBauen(figur, wurzel, daten, start, effekte)
 		end
 	end
 
+	-- Schilder und Namen in der Welt stören die Szene
+	for _, schild in workspace:GetDescendants() do
+		if schild:IsA("BillboardGui") and schild.Enabled then
+			schild.Enabled = false
+			table.insert(versteckt, schild)
+		end
+	end
+
 	local ton = Instance.new("ColorCorrectionEffect")
 	ton.Parent = Lighting
 	local unscharf = Instance.new("BlurEffect")
@@ -544,12 +552,13 @@ local function regieBauen(figur, wurzel, daten, start, effekte)
 
 		local laden = weich(anteil(t, 0.3, blitz - 0.3))
 		local vorbei = weich(anteil(s, 0.2, 2))
+		spieler:SetAttribute("SzenenNacht", weich(anteil(t, 0.7, 3))) -- TagNacht.client.luau macht es dunkel
 		local lila = if s < 0 then laden else 1 - vorbei * 0.65
 		ton.TintColor = WEISS:Lerp(Color3.fromRGB(196, 150, 255), lila * 0.75)
-		ton.Brightness = if s < 0 then -0.16 * laden else 0.22 * math.exp(-s * 3)
+		ton.Brightness = if s < 0 then -0.05 * laden else 0.22 * math.exp(-s * 3)
 		ton.Contrast = 0.22 * lila
 		ton.Saturation = 0.18 * lila
-		glanz.Intensity = if s < 0 then laden * 0.5 else mischen(1.6, 0.45, raus(anteil(s, 0, 1.2)))
+		glanz.Intensity = if s < 0 then laden * 0.3 else mischen(1.4, 0.3, raus(anteil(s, 0, 1.2)))
 		unscharf.Size = if s < 0 then 10 * weich(anteil(t, 0.2, 0.8)) * (1 - anteil(t, 0.9, 1.5)) else 26 * math.exp(-s * 5)
 		licht.BackgroundTransparency = if s < 0 then 1 - 0.35 * anteil(t, blitz - 0.12, blitz) else mischen(0.04, 1, raus(anteil(s, 0.06, 0.85)))
 
@@ -571,6 +580,7 @@ local function regieBauen(figur, wurzel, daten, start, effekte)
 	end
 
 	local function aufraeumen()
+		spieler:SetAttribute("SzenenNacht", nil)
 		ton:Destroy()
 		unscharf:Destroy()
 		glanz:Destroy()
