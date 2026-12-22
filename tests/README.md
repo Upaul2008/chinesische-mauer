@@ -16,6 +16,7 @@ lune run tests/spielablauf      # Abbau -> Werkstatt -> Mauer -> Gold, Mitarbeit
 lune run tests/speichern        # Spielstände: alte laden vollständig, Störungen, zwei Server gleichzeitig,
                                 # Kasino-Gold beim Verlassen und Herunterfahren (~25 Sekunden)
 lune run tests/sicherheit       # falsche Eingaben vom Client (NaN, fremde Grube, ...) richten nichts an
+lune run tests/verwandlung      # Rebirth und Prestige: Sicherheitsabfrage, große Szene, Abbruch
 lune run tests/grabmaschine     # Grabmaschine als Fahrzeug: holen (X), einsteigen, graben,
                                 # aussteigen, wegpacken (19 Prüfungen)
 lune run tests/fahrzeuge        # Wagen: Händler, Upgrades, Kollision, Festmachen, Beladen, Postkutsche,
