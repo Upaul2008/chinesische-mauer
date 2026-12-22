@@ -395,7 +395,9 @@ local function weltBauen(figur, wurzel, daten)
 
 		for i, glied in drache do
 			local z = (t - 1.6) * 1.15 - (i - 1) * 0.075 + (if s > 0 then s * s * 0.35 else 0)
-			local ort, voraus = drachenOrt(z), drachenOrt(z + 0.05)
+			-- im Blitz schießt er nach oben, damit er danach nicht vor der Figur hängt
+			local hoch = Vector3.new(0, raus(anteil(s, 0, 0.7)) * 9, 0)
+			local ort, voraus = drachenOrt(z) + hoch, drachenOrt(z + 0.05) + hoch
 			local cf = CFrame.lookAt(ort, voraus)
 			glied.Teil.CFrame = cf
 			local sichtbar = 1 - anteil(z, 0, 0.35) + anteil(t, dauer - 1.2, dauer - 0.5)
@@ -446,6 +448,14 @@ local function regieBauen(figur, wurzel, daten, start, effekte)
 			table.insert(versteckt, schild)
 		end
 	end
+
+	-- auch das Namensschild, das beim Prestige mitten in der Szene neu an die Figur kommt
+	local schildNeu = figur.DescendantAdded:Connect(function(neu)
+		if neu:IsA("BillboardGui") then
+			neu.Enabled = false
+			table.insert(versteckt, neu)
+		end
+	end)
 
 	local ton = Instance.new("ColorCorrectionEffect")
 	ton.Parent = Lighting
@@ -593,6 +603,7 @@ local function regieBauen(figur, wurzel, daten, start, effekte)
 
 	local function aufraeumen()
 		spieler:SetAttribute("SzenenNacht", nil)
+		schildNeu:Disconnect()
 		ton:Destroy()
 		unscharf:Destroy()
 		glanz:Destroy()
