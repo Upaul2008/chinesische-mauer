@@ -486,7 +486,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 	local sonne = sonnenZeit(uhr)
 	if szene > 0 then
-		sonne = mischen(sonne, if sonne < 6 then 0 else 23.9, szene) -- die Sonne rast über den Himmel
+		sonne = mischen(sonne, if sonne < 12 then 5.75 else 18.25, szene) -- die Sonne rast zum Horizont, der Himmel glüht noch
 	end
 	Lighting.ClockTime = sonne
 	Lighting.EnvironmentDiffuseScale = 0.5 * (1 - nacht) -- nachts ist der Himmel schwarz und würde alles verdunkeln

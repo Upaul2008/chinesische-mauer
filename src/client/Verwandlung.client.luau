@@ -29,13 +29,14 @@ local SICHTWEITE = 300 -- weiter weg sieht ein Mitspieler die Szene nicht
 local KRISTALLE = if istHandy then 24 else 46
 local STEINE = if istHandy then 8 else 16
 local BAENDER = if istHandy then 4 else 7
-local DRACHENGLIEDER = if istHandy then 20 else 34
+local DRACHENGLIEDER = if istHandy then 26 else 44
 local ZEICHEN = { "福", "龍", "天", "地", "火", "水", "金", "木" }
 
 local LILA = Color3.fromRGB(165, 70, 255)
 local HELLLILA = Color3.fromRGB(215, 160, 255)
 local TIEFLILA = Color3.fromRGB(80, 25, 150)
 local GOLD = Color3.fromRGB(255, 200, 70)
+local GLUTGOLD = Color3.fromRGB(255, 135, 20) -- für Neon: helles Gold wirkt dort zitronengelb
 local WEISS = Color3.new(1, 1, 1)
 local TAU = math.pi * 2
 
@@ -62,7 +63,7 @@ end
 
 local function weltBauen(figur, wurzel, daten)
 	local prestige = daten.Art == "Prestige"
-	local farbe = if prestige then GOLD else LILA
+	local farbe = if prestige then GLUTGOLD else LILA
 	local blitz, dauer = daten.Blitz, daten.Dauer
 	local start = wurzel.CFrame
 	local fuss = start.Position - Vector3.new(0, 2.9, 0)
@@ -169,7 +170,7 @@ local function weltBauen(figur, wurzel, daten)
 		local r = math.sqrt(1 - y * y)
 		local w = i * 2.39996
 		local richtung = Vector3.new(math.cos(w) * r, y, math.sin(w) * r)
-		local k = teil("WedgePart", Vector3.new(0.5, math.random(12, 21) / 10, math.random(9, 15) / 10), LILA:Lerp(if i % 3 == 0 then HELLLILA else TIEFLILA, math.random() * 0.7), if i % 3 == 0 then NEON else Enum.Material.Glass, 0.1)
+		local k = teil("WedgePart", Vector3.new(0.5, math.random(12, 21) / 10, math.random(9, 15) / 10), LILA:Lerp(if i % 3 == 0 then TIEFLILA else HELLLILA, math.random() * 0.8), if i % 3 == 0 then NEON else Enum.Material.Glass, 0.1)
 		kristalle[i] = {
 			Teil = k,
 			Groesse = k.Size,
@@ -221,19 +222,30 @@ local function weltBauen(figur, wurzel, daten)
 	if prestige then
 		for i = 1, DRACHENGLIEDER do
 			local x = (i - 1) / (DRACHENGLIEDER - 1)
-			local dick = 1.15 * (1 - x) ^ 0.7 + 0.2
-			local g = teil("Part", Vector3.new(dick, dick, dick * 1.5), GOLD:Lerp(LILA, x * 0.8), if i % 2 == 0 then Enum.Material.Metal else NEON)
+			-- schlanker Hals, dicker Bauch, spitzer Schwanz
+			local dick = 0.35 + 1.25 * math.sin(math.pi * math.min(1, 0.32 + x * 0.68)) ^ 0.8
+			local schuppe = Color3.fromRGB(255, 185, 45):Lerp(Color3.fromRGB(190, 60, 215), x * 0.7)
+			local g = teil("Part", Vector3.one * dick * 1.15, if i % 2 == 0 then schuppe else schuppe:Lerp(WEISS, 0.25), Enum.Material.SmoothPlastic)
 			g.Shape = Enum.PartType.Ball
 			drache[i] = { Teil = g }
+			if i > 1 and i % 2 == 0 then
+				-- leuchtende Zacken auf dem Rücken
+				table.insert(drache[i], {
+					Teil = teil("WedgePart", Vector3.new(0.14, dick * 0.75, dick * 0.9), GLUTGOLD:Lerp(LILA, x), NEON),
+					Versatz = CFrame.new(0, dick * 0.8, 0.1),
+				})
+			end
 		end
 		local function amKopf(groesse, cf, f, material)
 			table.insert(drache[1], { Teil = teil("Part", groesse, f, material), Versatz = cf })
 		end
-		amKopf(Vector3.new(1.1, 0.8, 1.8), CFrame.new(0, -0.05, -1), GOLD, Enum.Material.Metal)
+		amKopf(Vector3.new(1.7, 1.3, 1.7), CFrame.new(0, 0.1, -0.5), GOLD, Enum.Material.SmoothPlastic)
+		amKopf(Vector3.new(1.2, 0.55, 1.5), CFrame.new(0, 0, -1.9), GOLD, Enum.Material.SmoothPlastic)
+		amKopf(Vector3.new(1, 0.25, 1.4), CFrame.new(0, -0.55, -1.7) * CFrame.Angles(math.rad(-22), 0, 0), Color3.fromRGB(200, 50, 50), Enum.Material.SmoothPlastic)
 		for _, s in { -1, 1 } do
-			amKopf(Vector3.new(0.16, 0.16, 1.7), CFrame.new(s * 0.45, 0.75, 0.6) * CFrame.Angles(math.rad(35), s * 0.3, 0), Color3.fromRGB(255, 240, 200), NEON)
-			amKopf(Vector3.new(0.3, 0.3, 0.3), CFrame.new(s * 0.42, 0.3, -1), Color3.fromRGB(255, 60, 200), NEON)
-			amKopf(Vector3.new(0.07, 0.07, 2.6), CFrame.new(s * 0.7, -0.2, -1.2) * CFrame.Angles(0, s * -0.7, 0), GOLD, NEON)
+			amKopf(Vector3.new(0.2, 0.2, 2.4), CFrame.new(s * 0.6, 1.2, 0.7) * CFrame.Angles(math.rad(35), s * 0.3, 0), Color3.fromRGB(255, 240, 200), NEON)
+			amKopf(Vector3.new(0.35, 0.35, 0.35), CFrame.new(s * 0.72, 0.5, -1.3), Color3.fromRGB(255, 60, 200), NEON)
+			amKopf(Vector3.new(0.09, 0.09, 3.2), CFrame.new(s * 1.3, 0, -1.2) * CFrame.Angles(0, s * 0.7, 0), GLUTGOLD, NEON)
 		end
 	end
 	local function drachenOrt(z)
@@ -302,7 +314,7 @@ local function weltBauen(figur, wurzel, daten)
 			end
 			schein.FillTransparency = mischen(0, 1, raus(anteil(s, 0.1, 2.2)))
 			schein.OutlineTransparency = weich(anteil(t, dauer - 1.6, dauer - 0.5))
-			licht.Brightness = mischen(14, 2.5, raus(anteil(s, 0, 1.2))) * (1 - anteil(t, dauer - 0.8, dauer))
+			licht.Brightness = mischen(14, 4, raus(anteil(s, 0, 1.2))) * (1 - anteil(t, dauer - 0.8, dauer))
 			funken.Rate = 45 * (1 - anteil(t, dauer - 1.5, dauer - 0.6))
 		end
 
@@ -382,7 +394,7 @@ local function weltBauen(figur, wurzel, daten)
 		welle.Transparency = if wx > 0 then math.min(1, 0.5 + wx * 0.55) else 1
 
 		for i, glied in drache do
-			local z = (t - 1.6) * 1.15 - (i - 1) * 0.085 + (if s > 0 then s * s * 0.35 else 0)
+			local z = (t - 1.6) * 1.15 - (i - 1) * 0.075 + (if s > 0 then s * s * 0.35 else 0)
 			local ort, voraus = drachenOrt(z), drachenOrt(z + 0.05)
 			local cf = CFrame.lookAt(ort, voraus)
 			glied.Teil.CFrame = cf
@@ -442,7 +454,7 @@ local function regieBauen(figur, wurzel, daten, start, effekte)
 	unscharf.Parent = Lighting
 	local glanz = Instance.new("BloomEffect")
 	glanz.Threshold = 1.2
-	glanz.Size = 40
+	glanz.Size = 24
 	glanz.Intensity = 0
 	glanz.Parent = Lighting
 
@@ -556,9 +568,9 @@ local function regieBauen(figur, wurzel, daten, start, effekte)
 		local lila = if s < 0 then laden else 1 - vorbei * 0.65
 		ton.TintColor = WEISS:Lerp(Color3.fromRGB(196, 150, 255), lila * 0.75)
 		ton.Brightness = if s < 0 then -0.05 * laden else 0.22 * math.exp(-s * 3)
-		ton.Contrast = 0.22 * lila
+		ton.Contrast = 0.1 * lila
 		ton.Saturation = 0.18 * lila
-		glanz.Intensity = if s < 0 then laden * 0.3 else mischen(1.4, 0.3, raus(anteil(s, 0, 1.2)))
+		glanz.Intensity = if s < 0 then laden * 0.15 else mischen(1.4, 0.15, raus(anteil(s, 0, 1.2)))
 		unscharf.Size = if s < 0 then 10 * weich(anteil(t, 0.2, 0.8)) * (1 - anteil(t, 0.9, 1.5)) else 26 * math.exp(-s * 5)
 		licht.BackgroundTransparency = if s < 0 then 1 - 0.35 * anteil(t, blitz - 0.12, blitz) else mischen(0.04, 1, raus(anteil(s, 0.06, 0.85)))
 
